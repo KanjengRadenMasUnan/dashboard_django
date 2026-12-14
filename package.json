@@ -1,0 +1,17 @@
+{
+  "name": "dashboard-kurs-komoditas",
+  "private": true,
+  "scripts": {
+    "copy:plotly": "cp node_modules/plotly.js-dist-min/plotly.min.js static/js/plotly.min.js",
+    "build:css": "npx @tailwindcss/cli -i ./static/src/input.css -o ./static/css/output.css --minify",
+    "watch:css": "npx @tailwindcss/cli -i ./static/src/input.css -o ./static/css/output.css --watch",
+    "build": "npm run copy:plotly && npm run build:css"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.0.0",
+    "tailwindcss": "^4.0.0"
+  },
+  "dependencies": {
+    "plotly.js-dist-min": "^2.35.2"
+  }
+}

@@ -1,0 +1,212 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Analisis EDA — MacroKurs Analitik{% endblock %}
+
+{% block content %}
+<div class="space-y-5">
+
+  <!-- Header & Filter Ringkas -->
+  <div class="bento-card p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div>
+      <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#F2FBF2] text-emerald-700 text-[11px] font-semibold mb-2">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+        <span>Exploratory Data Analysis</span>
+      </div>
+      <h1 class="text-lg sm:text-xl font-bold text-[#111314] tracking-tight">Statistik Deskriptif, Outlier IQR & Korelasi</h1>
+      <p class="text-xs text-slate-500 mt-0.5">Periode aktif: {{ filters.start_date }} s.d. {{ filters.end_date }} • Sektor: {{ filters.kategori }}</p>
+    </div>
+
+    <form method="get" class="flex flex-wrap items-center gap-2">
+      <select name="kategori" class="px-3 py-1.5 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700">
+        <option value="Semua" {% if filters.kategori == 'Semua' %}selected{% endif %}>Semua Sektor</option>
+        {% for kat in filters.kategori_list %}
+          <option value="{{ kat }}" {% if filters.kategori == kat %}selected{% endif %}>{{ kat }}</option>
+        {% endfor %}
+      </select>
+      <select name="komoditas" class="px-3 py-1.5 rounded-full border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700">
+        <option value="Semua" {% if filters.komoditas == 'Semua' %}selected{% endif %}>Semua Komoditas</option>
+        {% for kom in filters.komoditas_list %}
+          <option value="{{ kom }}" {% if filters.komoditas == kom %}selected{% endif %}>{{ kom }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="px-4 py-1.5 rounded-full bg-[#111314] hover:bg-slate-800 text-white text-xs font-semibold transition cursor-pointer">
+        Filter
+      </button>
+      <a href="{% url 'eda' %}" class="px-3 py-1.5 rounded-full border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-600">Reset</a>
+    </form>
+  </div>
+
+  <!-- Baris Bento 2 Kolom: Heatmap Korelasi & Ringkasan Outlier IQR -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+    <!-- Heatmap Matriks Korelasi Pearson (7 Kolom) -->
+    <div class="bento-card p-5 sm:p-6 lg:col-span-7">
+      <div class="flex items-center justify-between mb-1">
+        <h2 class="text-sm font-bold text-[#111314]">Matriks Korelasi Pearson (Heatmap)</h2>
+        <span class="px-2.5 py-0.5 rounded-full bg-[#F2F7FF] text-blue-700 text-[11px] font-semibold">-1.0 s.d. +1.0</span>
+      </div>
+      <p class="text-xs text-slate-400 mb-3">Mengukur kekuatan hubungan linear antar variabel kurs USD/IDR, harga komoditas, dan return harian.</p>
+      <div id="chart-corr-heatmap" class="w-full h-80"></div>
+    </div>
+
+    <!-- Deteksi Outlier Metode IQR (5 Kolom) -->
+    <div class="bento-card p-5 sm:p-6 lg:col-span-5 flex flex-col justify-between">
+      <div>
+        <div class="flex items-center justify-between mb-1">
+          <h2 class="text-sm font-bold text-[#111314]">Deteksi Outlier (Metode IQR)</h2>
+          <span class="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-semibold">1.5 × IQR</span>
+        </div>
+        <p class="text-xs text-slate-400 mb-4">Batas normal perubahan persentase harian sebelum dikategorikan sebagai anomali.</p>
+
+        <div class="space-y-3">
+          {% for o in eda.outlier_summary %}
+          <div class="p-3.5 rounded-2xl bg-slate-50/90 border border-slate-100 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-xs font-bold text-[#111314] truncate">{{ o.komoditas }}</p>
+              <p class="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                Batas normal: <span class="text-rose-600 font-medium">{{ o.lower_bound }}%</span> s.d. <span class="text-emerald-600 font-medium">+{{ o.upper_bound }}%</span>
+              </p>
+            </div>
+            <div class="text-right shrink-0">
+              <span class="px-2.5 py-1 rounded-full bg-[#111314] text-white text-[11px] font-bold tabular-nums">
+                {{ o.outlier_count }} hari
+              </span>
+              <p class="text-[10px] text-slate-400 mt-1 tabular-nums">IQR: {{ o.iqr }}%</p>
+            </div>
+          </div>
+          {% empty %}
+          <p class="text-xs text-slate-400 py-8 text-center">Data tidak tersedia untuk perhitungan IQR.</p>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="mt-4 pt-3 border-t border-slate-100 text-[11px] text-slate-400 flex justify-between">
+        <span>Rumus Bawah: Q1 − 1.5×IQR</span>
+        <span>Rumus Atas: Q3 + 1.5×IQR</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tabel Statistik Deskriptif -->
+  <div class="bento-card p-5 sm:p-6">
+    <div class="flex items-center justify-between mb-4">
+      <div>
+        <h2 class="text-sm font-bold text-[#111314]">Statistik Deskriptif Variabel Utama</h2>
+        <p class="text-xs text-slate-400">Ringkasan pemusatan dan sebaran data hasil pipeline Pandas (<code class="text-slate-600">.describe()</code>).</p>
+      </div>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full text-xs text-left tabular-nums">
+        <thead>
+          <tr class="text-[11px] uppercase tracking-wider text-slate-400 border-b border-slate-100">
+            <th class="py-3 pr-4 font-semibold">Variabel</th>
+            <th class="py-3 px-3 text-right font-semibold">Count</th>
+            <th class="py-3 px-3 text-right font-semibold">Mean</th>
+            <th class="py-3 px-3 text-right font-semibold">Std Dev</th>
+            <th class="py-3 px-3 text-right font-semibold">Min</th>
+            <th class="py-3 px-3 text-right font-semibold">Q1 (25%)</th>
+            <th class="py-3 px-3 text-right font-semibold">Median (50%)</th>
+            <th class="py-3 px-3 text-right font-semibold">Q3 (75%)</th>
+            <th class="py-3 pl-3 text-right font-semibold">Max</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for r in eda.desc_rows %}
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-3 pr-4 font-semibold text-[#111314]">{{ r.variable }}</td>
+            <td class="py-3 px-3 text-right text-slate-500">{{ r.count }}</td>
+            <td class="py-3 px-3 text-right font-semibold text-[#111314]">{{ r.mean }}</td>
+            <td class="py-3 px-3 text-right text-slate-600">{{ r.std }}</td>
+            <td class="py-3 px-3 text-right text-slate-600">{{ r.min }}</td>
+            <td class="py-3 px-3 text-right text-slate-600">{{ r.q25 }}</td>
+            <td class="py-3 px-3 text-right font-medium text-blue-700">{{ r.median }}</td>
+            <td class="py-3 px-3 text-right text-slate-600">{{ r.q75 }}</td>
+            <td class="py-3 pl-3 text-right font-semibold text-[#111314]">{{ r.max }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Tabel 15 Kejadian Outlier Paling Ekstrem -->
+  <div class="bento-card p-5 sm:p-6">
+    <div class="flex items-center justify-between mb-4">
+      <div>
+        <h2 class="text-sm font-bold text-[#111314]">15 Kejadian Lonjakan & Penurunan Harian Paling Ekstrem</h2>
+        <p class="text-xs text-slate-400">Diurutkan berdasarkan magnitudo perubahan persentase harian terbesar di luar batas IQR.</p>
+      </div>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full text-xs text-left tabular-nums">
+        <thead>
+          <tr class="text-[11px] uppercase tracking-wider text-slate-400 border-b border-slate-100">
+            <th class="py-3 pr-4 font-semibold">Tanggal</th>
+            <th class="py-3 px-3 font-semibold">Komoditas</th>
+            <th class="py-3 px-3 font-semibold">Sektor</th>
+            <th class="py-3 px-3 text-right font-semibold">Kurs USD/IDR</th>
+            <th class="py-3 px-3 text-right font-semibold">Harga (USD)</th>
+            <th class="py-3 pl-3 text-right font-semibold">Return Harian</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for ev in eda.extreme_events %}
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-3 pr-4 font-semibold text-[#111314]">{{ ev.tanggal }}</td>
+            <td class="py-3 px-3 text-slate-800">{{ ev.komoditas }}</td>
+            <td class="py-3 px-3">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-medium {% if ev.kategori == 'Energi' %}bg-[#FEF3C7] text-amber-800{% elif ev.kategori == 'Logam' %}bg-[#DBEAFE] text-blue-800{% else %}bg-[#DDF4DD] text-emerald-800{% endif %}">
+                {{ ev.kategori }}
+              </span>
+            </td>
+            <td class="py-3 px-3 text-right text-slate-600">Rp {{ ev.kurs }}</td>
+            <td class="py-3 px-3 text-right text-slate-600">${{ ev.harga_usd }}</td>
+            <td class="py-3 pl-3 text-right font-bold {% if ev.daily_return >= 0 %}text-emerald-600{% else %}text-rose-600{% endif %}">
+              {% if ev.daily_return >= 0 %}+{% endif %}{{ ev.daily_return }}%
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+{{ eda.corr_matrix|json_script:"corr-data" }}
+<script>
+  const corr = JSON.parse(document.getElementById("corr-data").textContent || "{}");
+  if (corr && corr.z) {
+    Plotly.newPlot("chart-corr-heatmap", [{
+      z: corr.z,
+      x: corr.labels,
+      y: corr.labels,
+      type: "heatmap",
+      colorscale: [
+        [0.0, "#F43F5E"],
+        [0.5, "#F8FAFC"],
+        [1.0, "#10B981"]
+      ],
+      zmin: -1,
+      zmax: 1,
+      text: corr.z.map(row => row.map(v => v.toFixed(2))),
+      texttemplate: "%{text}",
+      textfont: { family: "Plus Jakarta Sans, sans-serif", size: 11, color: "#111314" },
+      showscale: true,
+      hoverlabel: {
+        bgcolor: "#FFFFFF",
+        bordercolor: "#E2E8F0",
+        font: { family: "Plus Jakarta Sans, sans-serif", size: 12, color: "#111314" }
+      }
+    }], {
+      margin: { t: 10, r: 20, b: 85, l: 145 },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "rgba(0,0,0,0)",
+      font: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#64748B" },
+      xaxis: { tickangle: -20 },
+      yaxis: { autorange: "reversed" }
+    }, { responsive: true, displayModeBar: false });
+  }
+</script>
+{% endblock %}

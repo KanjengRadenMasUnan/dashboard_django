@@ -1,0 +1,675 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Dashboard — MacroKurs Analitik{% endblock %}
+
+{% block content %}
+<!-- ==================== BARIS 1: GRID BENTO HERO 3 KOLOM ==================== -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+  <!-- KOLOM KIRI (3 KOLOM GRID) -->
+  <div class="lg:col-span-3 space-y-5">
+
+    <!-- KPI 1: Rata-rata Kurs USD/IDR -->
+    <div class="bento-card p-5 flex items-center justify-between">
+      <div>
+        <div class="flex items-center gap-1.5 text-xs font-medium text-slate-500">
+          <span>Rata-rata Kurs USD/IDR</span>
+          <svg class="w-3.5 h-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </div>
+        <p class="text-2xl font-bold text-[#111314] tracking-tight mt-2 tabular-nums">
+          Rp {{ kpis.avg_kurs|floatformat:2 }}
+        </p>
+        <div class="flex items-center gap-1.5 mt-2 text-xs font-medium tabular-nums">
+          {% if kpis.kurs_change_pct >= 0 %}
+            <span class="text-emerald-600 font-semibold">↗ +{{ kpis.kurs_change_pct }}%</span>
+          {% else %}
+            <span class="text-rose-600 font-semibold">↘ {{ kpis.kurs_change_pct }}%</span>
+          {% endif %}
+          <span class="text-slate-400">periode terpilih</span>
+        </div>
+      </div>
+
+      <div class="w-12 h-12 rounded-2xl bg-[#DDF4DD] text-[#1D5B3A] flex items-center justify-center shrink-0">
+        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <rect x="2" y="6" width="20" height="12" rx="3" />
+          <circle cx="12" cy="12" r="2.5" />
+          <path d="M6 12h.01M18 12h.01" />
+        </svg>
+      </div>
+    </div>
+
+    <!-- KPI 2: Dark Spotlight Card (Volatilitas Puncak) -->
+    <div class="bento-card-dark p-5 flex flex-col justify-between min-h-[172px] relative overflow-hidden">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2 text-xs font-medium text-white/80">
+          <span>Volatilitas Puncak</span>
+          <svg class="w-3.5 h-3.5 text-[#6FB3AC]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+          </svg>
+        </div>
+        <div class="flex items-center -space-x-2">
+          <span class="w-5 h-5 rounded-full bg-[#EF4444]/90 inline-block"></span>
+          <span class="w-5 h-5 rounded-full bg-[#F59E0B]/90 inline-block"></span>
+        </div>
+      </div>
+
+      <div class="my-4">
+        <p class="text-2xl font-bold tracking-tight text-white tabular-nums">
+          {{ kpis.max_volatility_pct }}% <span class="text-xs font-normal text-white/60">/ hari</span>
+        </p>
+        <p class="text-xs text-white/65 mt-1 truncate" title="{{ kpis.max_volatility_label }}">
+          {{ kpis.max_volatility_label }}
+        </p>
+      </div>
+
+      <div class="flex items-center justify-between pt-2 border-t border-white/10 text-xs">
+        <span class="text-white/55 tabular-nums">{{ kpis.total_rows }} baris aktif</span>
+        <a href="{% url 'eda' %}" class="inline-flex items-center gap-1.5 text-white/90 hover:text-white font-medium">
+          <span>Cek Outlier</span>
+          <span class="w-5 h-5 rounded-full border border-white/30 flex items-center justify-center text-[10px]">→</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- Daftar Komoditas Terpantau -->
+    <div class="bento-card p-5">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-sm font-bold text-[#111314]">Komoditas Terpantau</h2>
+        <button type="button" onclick="toggleFilterPanel()" class="px-2.5 py-1 rounded-full border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-slate-700 transition cursor-pointer">
+          + Filter
+        </button>
+      </div>
+
+      <div class="space-y-3.5">
+        {% for item in bento.commodity_cards %}
+        <a href="?kategori={{ item.kategori }}&komoditas={{ item.nama }}" class="flex items-center justify-between group">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-2xl {{ item.bg }} {{ item.text }} flex items-center justify-center font-bold text-xs shrink-0">
+              {{ item.nama|slice:":2"|upper }}
+            </div>
+            <div class="min-w-0">
+              <p class="text-xs font-semibold text-[#111314] truncate group-hover:text-blue-600 transition">{{ item.nama }}</p>
+              <p class="text-[11px] text-slate-400">{{ item.kategori }} • ${{ item.harga_usd }}</p>
+            </div>
+          </div>
+          <div class="text-right shrink-0 ml-2 tabular-nums">
+            <p class="text-xs font-bold text-[#111314]">Rp {{ item.harga_idr }}</p>
+            <p class="text-[10px] font-semibold {% if item.return_pct >= 0 %}text-emerald-600{% else %}text-rose-500{% endif %}">
+              {% if item.return_pct >= 0 %}+{% endif %}{{ item.return_pct }}%
+            </p>
+          </div>
+        </a>
+        {% empty %}
+        <p class="text-xs text-slate-400 py-4 text-center">Dataset masih kosong.</p>
+        {% endfor %}
+      </div>
+
+      <a href="{% url 'eda' %}" class="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-[#111314] hover:text-blue-600 transition">
+        <span>Lihat statistik lengkap</span>
+        <span>›</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- KOLOM TENGAH (6 KOLOM GRID) -->
+  <div class="lg:col-span-6 space-y-5">
+
+    <!-- Kartu Utama "Overview" -->
+    <div class="bento-card p-5 sm:p-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+          <h1 class="text-base font-bold text-[#111314]">Overview</h1>
+          <p class="text-xs text-slate-400">{{ filters.start_date }} s.d. {{ filters.end_date }} • {{ filters.komoditas }}</p>
+        </div>
+
+        <button type="button" onclick="toggleFilterPanel()"
+                class="px-3 py-1.5 rounded-full border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition cursor-pointer">
+          <span>Filter Periode</span>
+          <svg class="w-3.5 h-3.5 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Panel Filter Interaktif -->
+      <form id="filter-drawer" method="get" class="{% if not has_active_filter %}hidden{% endif %} mb-4 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-end">
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-500 mb-1">Mulai</label>
+          <input type="date" name="start_date" value="{{ filters.start_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-500 mb-1">Akhir</label>
+          <input type="date" name="end_date" value="{{ filters.end_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-500 mb-1">Sektor</label>
+          <select name="kategori" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs">
+            <option value="Semua" {% if filters.kategori == 'Semua' %}selected{% endif %}>Semua Sektor</option>
+            {% for kat in filters.kategori_list %}
+              <option value="{{ kat }}" {% if filters.kategori == kat %}selected{% endif %}>{{ kat }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-500 mb-1">Komoditas</label>
+          <select name="komoditas" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs">
+            <option value="Semua" {% if filters.komoditas == 'Semua' %}selected{% endif %}>Semua Komoditas</option>
+            {% for kom in filters.komoditas_list %}
+              <option value="{{ kom }}" {% if filters.komoditas == kom %}selected{% endif %}>{{ kom }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="sm:col-span-2 lg:col-span-4 flex justify-end gap-2 pt-1">
+          <a href="{% url 'index' %}" class="px-3 py-1.5 rounded-full text-xs font-medium text-slate-600 hover:bg-slate-200/70 transition">Reset</a>
+          <button type="submit" class="px-4 py-1.5 rounded-full bg-[#111314] hover:bg-slate-800 text-white text-xs font-semibold transition cursor-pointer">
+            Terapkan Filter
+          </button>
+        </div>
+      </form>
+
+      <!-- 2 Sub-Kartu Pastel -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-3">
+        <div class="rounded-2xl bg-[#F2FBF2] p-4">
+          <div class="flex items-center gap-1.5 text-xs font-medium text-slate-600">
+            <span class="w-2 h-2 rounded-full bg-[#22C55E]"></span>
+            <span>Rata-rata Kurs USD/IDR</span>
+          </div>
+          <div class="flex items-baseline gap-2.5 mt-2 tabular-nums">
+            <p class="text-xl font-bold text-[#111314]">Rp {{ kpis.avg_kurs|floatformat:2 }}</p>
+            <span class="px-2 py-0.5 rounded-full bg-[#DDF4DD] text-emerald-700 text-[11px] font-semibold">
+              {% if kpis.kurs_change_pct >= 0 %}+{% endif %}{{ kpis.kurs_change_pct }}%
+            </span>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-[#F2F7FF] p-4">
+          <div class="flex items-center gap-1.5 text-xs font-medium text-slate-600">
+            <span class="w-2 h-2 rounded-full bg-[#3B82F6]"></span>
+            <span>Rata-rata Harga IDR</span>
+          </div>
+          <div class="flex items-baseline gap-2.5 mt-2 tabular-nums">
+            <p class="text-xl font-bold text-[#111314]">Rp {{ kpis.avg_harga_idr|floatformat:2 }}</p>
+            <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[11px] font-semibold">Konversi</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Grafik 1: Smooth Spline Area Chart (Dual-Axis) -->
+      <div id="chart-overview-main" class="w-full h-64"></div>
+    </div>
+
+    <!-- Kartu Bawah Tengah: Observasi Historis Terbaru -->
+    <div class="bento-card p-5 sm:p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-sm font-bold text-[#111314]">Observasi Historis Terbaru</h2>
+        <a href="{% url 'export_csv' %}?start_date={{ filters.start_date }}&end_date={{ filters.end_date }}&kategori={{ filters.kategori }}&komoditas={{ filters.komoditas }}"
+           class="text-xs font-semibold text-blue-600 hover:underline">
+          Unduh CSV
+        </a>
+      </div>
+
+      <div class="divide-y divide-slate-100">
+        {% for row in recent_rows %}
+        <div class="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-2xl {% if row.kategori == 'Energi' %}bg-[#FEF3C7] text-amber-700{% elif row.kategori == 'Logam' %}bg-[#DBEAFE] text-blue-700{% else %}bg-[#DDF4DD] text-emerald-700{% endif %} flex items-center justify-center font-bold text-xs shrink-0">
+              {{ row.kategori|slice:":2"|upper }}
+            </div>
+            <div class="min-w-0">
+              <p class="text-xs font-semibold text-[#111314] truncate">{{ row.komoditas }}</p>
+              <p class="text-[11px] text-slate-400">{{ row.tanggal }} • Kurs Rp {{ row.kurs_usd_idr }}</p>
+            </div>
+          </div>
+
+          <div class="text-right tabular-nums shrink-0">
+            <p class="text-xs font-bold text-[#111314]">Rp {{ row.harga_idr }}</p>
+            <p class="text-[11px] font-semibold {% if row.daily_return >= 0 %}text-emerald-600{% else %}text-rose-500{% endif %}">
+              {% if row.daily_return >= 0 %}+{% endif %}{{ row.daily_return }}%
+            </p>
+          </div>
+        </div>
+        {% empty %}
+        <p class="text-xs text-slate-400 py-4 text-center">Belum ada observasi data.</p>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <!-- KOLOM KANAN (3 KOLOM GRID) -->
+  <div class="lg:col-span-3 space-y-5">
+
+    <!-- Kartu Hitam "Aksi Cepat" -->
+    <div class="bento-card-dark p-5">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-sm font-bold text-white">Aksi Cepat</h2>
+        <button type="button" onclick="openUploadModal()" title="Unggah CSV Baru"
+                class="w-7 h-7 rounded-full bg-[#A7E8BD] hover:bg-[#91dfa9] text-[#111314] font-bold flex items-center justify-center text-sm transition cursor-pointer">
+          +
+        </button>
+      </div>
+
+      <div class="grid grid-cols-4 gap-2 text-center">
+        <button type="button" onclick="openUploadModal()" class="group flex flex-col items-center gap-1.5 cursor-pointer">
+          <div class="w-12 h-12 rounded-2xl bg-[#9CE2B4] group-hover:scale-105 text-[#111314] flex items-center justify-center transition">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+          </div>
+          <span class="text-[10px] font-medium text-white/80">Impor CSV</span>
+        </button>
+
+        <a href="{% url 'export_csv' %}?start_date={{ filters.start_date }}&end_date={{ filters.end_date }}&kategori={{ filters.kategori }}&komoditas={{ filters.komoditas }}"
+           class="group flex flex-col items-center gap-1.5">
+          <div class="w-12 h-12 rounded-2xl bg-[#9BD4F5] group-hover:scale-105 text-[#111314] flex items-center justify-center transition">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+          </div>
+          <span class="text-[10px] font-medium text-white/80">Ekspor CSV</span>
+        </a>
+
+        <a href="{% url 'export_pdf' %}?start_date={{ filters.start_date }}&end_date={{ filters.end_date }}&kategori={{ filters.kategori }}&komoditas={{ filters.komoditas }}"
+           class="group flex flex-col items-center gap-1.5">
+          <div class="w-12 h-12 rounded-2xl bg-[#FCD36A] group-hover:scale-105 text-[#111314] flex items-center justify-center transition">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+            </svg>
+          </div>
+          <span class="text-[10px] font-medium text-white/80">Laporan PDF</span>
+        </a>
+
+        <a href="{% url 'index' %}" class="group flex flex-col items-center gap-1.5">
+          <div class="w-12 h-12 rounded-2xl bg-[#C4B5FD] group-hover:scale-105 text-[#111314] flex items-center justify-center transition">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="1 4 1 10 7 10" />
+              <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+            </svg>
+          </div>
+          <span class="text-[10px] font-medium text-white/80">Reset</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- Kartu "Proporsi Sektor" dengan Donut Chart -->
+    <div class="bento-card p-5">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="text-sm font-bold text-[#111314]">Proporsi Sektor</h2>
+        <span class="px-2.5 py-1 rounded-full border border-slate-200 text-[11px] font-medium text-slate-600">
+          Observasi
+        </span>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 items-center">
+        <div id="chart-sector-donut" class="h-36"></div>
+
+        <div class="space-y-2.5 pl-1">
+          {% for sec in bento.sector_breakdown %}
+          <div class="flex items-center justify-between text-xs">
+            <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0 {{ sec.dot_class }}"></span>
+              <span class="text-slate-600 truncate">{{ sec.kategori }}</span>
+            </div>
+            <span class="font-bold text-[#111314] tabular-nums">{{ sec.pct }}%</span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Kartu "Pipeline Pandas" -->
+    <div class="bento-card p-5">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-sm font-bold text-[#111314]">Pipeline Pandas</h2>
+        <a href="{% url 'about' %}" class="text-xs font-semibold text-blue-600 hover:underline">Detail</a>
+      </div>
+
+      <div class="space-y-3.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 text-xs font-bold">01</div>
+            <div class="min-w-0">
+              <p class="text-xs font-semibold text-[#111314] truncate">Pembersihan Duplikat</p>
+              <p class="text-[11px] text-slate-400 truncate">drop_duplicates & tipe data</p>
+            </div>
+          </div>
+          <span class="text-[11px] font-semibold text-emerald-600 shrink-0">Valid</span>
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 text-xs font-bold">02</div>
+            <div class="min-w-0">
+              <p class="text-xs font-semibold text-[#111314] truncate">Konversi Harga IDR</p>
+              <p class="text-[11px] text-slate-400 truncate">Harga_USD × Kurs_USD_IDR</p>
+            </div>
+          </div>
+          <span class="text-[11px] font-semibold text-emerald-600 shrink-0">Aktif</span>
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 text-xs font-bold">03</div>
+            <div class="min-w-0">
+              <p class="text-xs font-semibold text-[#111314] truncate">Normalisasi Base=100</p>
+              <p class="text-[11px] text-slate-400 truncate">Indeks lintas komoditas</p>
+            </div>
+          </div>
+          <span class="text-[11px] font-semibold text-emerald-600 shrink-0">Siap</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== BARIS 2: GRAFIK ANALITIK LANJUTAN (SYARAT WAJIB) ==================== -->
+<div class="mt-5 grid grid-cols-1 lg:grid-cols-2 gap-5">
+
+  <!-- Grafik 2: Grouped Bar Chart (Perbandingan Pertumbuhan YoY %) -->
+  <div class="bento-card p-5 sm:p-6">
+    <div class="flex items-center justify-between mb-1">
+      <h2 class="text-sm font-bold text-[#111314]">Perbandingan Pertumbuhan Tahunan (YoY %)</h2>
+      <span class="px-2.5 py-0.5 rounded-full bg-[#F2FBF2] text-emerald-700 text-[11px] font-semibold">Bar Chart</span>
+    </div>
+    <p class="text-xs text-slate-400 mb-3">Persentase perubahan rata-rata harga konversi Rupiah antar tahun.</p>
+    <div id="chart-bar-yoy" class="w-full h-64"></div>
+  </div>
+
+  <!-- Grafik 3: Normalized Multi-Line Chart (Base = 100) -->
+  <div class="bento-card p-5 sm:p-6">
+    <div class="flex items-center justify-between mb-1">
+      <h2 class="text-sm font-bold text-[#111314]">Performa Terindeks Lintas Aset (Base = 100)</h2>
+      <span class="px-2.5 py-0.5 rounded-full bg-[#F2F7FF] text-blue-700 text-[11px] font-semibold">Multi-Line</span>
+    </div>
+    <p class="text-xs text-slate-400 mb-3">Menyamakan titik awal seluruh komoditas & kurs ke indeks 100.</p>
+    <div id="chart-normalized" class="w-full h-64"></div>
+  </div>
+
+  <!-- Grafik 4: Boxplot & Histogram Distribusi Daily Return (%) -->
+  <div class="bento-card p-5 sm:p-6">
+    <div class="flex items-center justify-between gap-2 mb-1">
+      <h2 class="text-sm font-bold text-[#111314]">Distribusi Volatilitas Harian (Daily Return %)</h2>
+      <div class="inline-flex rounded-full bg-slate-100 p-0.5 text-[11px] font-semibold">
+        <button type="button" id="btn-dist-box" onclick="switchDistChart('box')" class="px-2.5 py-1 rounded-full bg-white text-[#111314] shadow-2xs cursor-pointer">Boxplot</button>
+        <button type="button" id="btn-dist-hist" onclick="switchDistChart('hist')" class="px-2.5 py-1 rounded-full text-slate-500 cursor-pointer">Histogram</button>
+      </div>
+    </div>
+    <p class="text-xs text-slate-400 mb-3">Sebaran kuartil, kepadatan frekuensi, dan pencilan ekstrem harian.</p>
+    <div id="chart-boxplot" class="w-full h-64"></div>
+    <div id="chart-histogram" class="w-full h-64 hidden"></div>
+  </div>
+
+  <!-- Grafik 5: Scatter Plot Hubungan Kurs vs Harga IDR -->
+  <div class="bento-card p-5 sm:p-6">
+    <div class="flex items-center justify-between mb-1">
+      <h2 class="text-sm font-bold text-[#111314]">Hubungan Kurs USD/IDR vs. Harga Konversi IDR</h2>
+      <span class="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-semibold">Scatter Plot</span>
+    </div>
+    <p class="text-xs text-slate-400 mb-3">Pola sebaran hubungan antara pelemahan Rupiah dan nilai komoditas.</p>
+    <div id="chart-scatter" class="w-full h-64"></div>
+  </div>
+
+</div>
+
+<!-- MODAL UPLOAD CSV -->
+<div id="upload-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+  <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-xl">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="text-base font-bold text-[#111314]">Perbarui Dataset via CSV</h3>
+      <button type="button" onclick="closeUploadModal()" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">✕</button>
+    </div>
+    <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+      Unggah file CSV dengan kolom <code class="bg-slate-100 px-1 rounded">Tanggal, Kategori, Komoditas, Kurs_USD_IDR, Harga_USD</code>. Data akan dibersihkan otomatis oleh pipeline Pandas.
+    </p>
+    <form method="post" action="{% url 'upload_csv' %}" enctype="multipart/form-data" class="space-y-4">
+      {% csrf_token %}
+      <input type="file" name="csv_file" accept=".csv" required class="w-full text-xs text-slate-600 border border-slate-200 rounded-2xl p-3 file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-[#E4F5E2] file:text-[#111314]" />
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeUploadModal()" class="px-4 py-2 rounded-full text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer">Batal</button>
+        <button type="submit" class="px-5 py-2 rounded-full bg-[#111314] hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer">Proses & Simpan</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{{ charts_payload|json_script:"charts-data" }}
+<script>
+  function toggleFilterPanel() {
+    document.getElementById("filter-drawer").classList.toggle("hidden");
+  }
+  function openUploadModal() {
+    document.getElementById("upload-modal").classList.remove("hidden");
+  }
+  function closeUploadModal() {
+    document.getElementById("upload-modal").classList.add("hidden");
+  }
+  function switchDistChart(mode) {
+    const boxEl = document.getElementById("chart-boxplot");
+    const histEl = document.getElementById("chart-histogram");
+    const btnBox = document.getElementById("btn-dist-box");
+    const btnHist = document.getElementById("btn-dist-hist");
+    if (mode === "box") {
+      boxEl.classList.remove("hidden");
+      histEl.classList.add("hidden");
+      btnBox.className = "px-2.5 py-1 rounded-full bg-white text-[#111314] shadow-2xs cursor-pointer";
+      btnHist.className = "px-2.5 py-1 rounded-full text-slate-500 cursor-pointer";
+      Plotly.Plots.resize(boxEl);
+    } else {
+      histEl.classList.remove("hidden");
+      boxEl.classList.add("hidden");
+      btnHist.className = "px-2.5 py-1 rounded-full bg-white text-[#111314] shadow-2xs cursor-pointer";
+      btnBox.className = "px-2.5 py-1 rounded-full text-slate-500 cursor-pointer";
+      Plotly.Plots.resize(histEl);
+    }
+  }
+
+  const payload = JSON.parse(document.getElementById("charts-data").textContent || "{}");
+  const finovaColors = ["#22C55E", "#3B82F6", "#F59E0B", "#8B5CF6", "#0D9488"];
+  const sharedFont = { family: "Plus Jakarta Sans, Inter, sans-serif", size: 11, color: "#64748B" };
+  const floatingTooltip = {
+    bgcolor: "#FFFFFF",
+    bordercolor: "#E2E8F0",
+    font: { family: "Plus Jakarta Sans, sans-serif", size: 12, color: "#111314" }
+  };
+  const cfg = { responsive: true, displayModeBar: false };
+
+  // 1. OVERVIEW SMOOTH SPLINE AREA CHART (GAYA FINOVA)
+  if (payload.dual_axis) {
+    Plotly.newPlot("chart-overview-main", [
+      {
+        x: payload.dual_axis.dates,
+        y: payload.dual_axis.kurs,
+        name: "Kurs USD/IDR",
+        type: "scatter",
+        mode: "lines",
+        line: { color: "#22C55E", width: 2.5, shape: "spline", smoothing: 1.2 },
+        fill: "tozeroy",
+        fillcolor: "rgba(34, 197, 94, 0.11)",
+        hovertemplate: "Rp %{y:,.2f}<extra>Kurs USD/IDR</extra>"
+      },
+      {
+        x: payload.dual_axis.dates,
+        y: payload.dual_axis.secondary,
+        name: payload.dual_axis.secondary_title,
+        yaxis: "y2",
+        type: "scatter",
+        mode: "lines",
+        line: { color: "#3B82F6", width: 2.5, shape: "spline", smoothing: 1.2 },
+        fill: "tozeroy",
+        fillcolor: "rgba(59, 130, 246, 0.09)",
+        hovertemplate: "%{y:,.2f}<extra>" + payload.dual_axis.secondary_title + "</extra>"
+      }
+    ], {
+      margin: { t: 10, r: 42, b: 32, l: 48 },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "rgba(0,0,0,0)",
+      font: sharedFont,
+      showlegend: false,
+      hovermode: "x unified",
+      hoverlabel: floatingTooltip,
+      xaxis: {
+        showgrid: false,
+        zeroline: false,
+        nticks: 6,
+        tickfont: { size: 10, color: "#94A3B8" }
+      },
+      yaxis: {
+        range: payload.dual_axis.kurs_range,
+        gridcolor: "#F1F5F9",
+        zeroline: false,
+        tickformat: ".2s",
+        tickfont: { size: 10, color: "#94A3B8" }
+      },
+      yaxis2: {
+        range: payload.dual_axis.secondary_range,
+        overlaying: "y",
+        side: "right",
+        showgrid: false,
+        zeroline: false,
+        tickformat: ".2s",
+        tickfont: { size: 10, color: "#94A3B8" }
+      }
+    }, cfg);
+  }
+
+  // 2. DONUT CHART PROPORSI SEKTOR
+  if (payload.sector_donut) {
+    Plotly.newPlot("chart-sector-donut", [{
+      labels: payload.sector_donut.labels,
+      values: payload.sector_donut.values,
+      type: "pie",
+      hole: 0.65,
+      marker: { colors: ["#22C55E", "#3B82F6", "#8B5CF6", "#F59E0B"] },
+      textinfo: "none",
+      hoverlabel: floatingTooltip,
+      hovertemplate: "<b>%{label}</b><br>%{value} observasi (%{percent})<extra></extra>"
+    }], {
+      margin: { t: 4, r: 4, b: 4, l: 4 },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      showlegend: false,
+      annotations: [{
+        text: "<b>" + payload.sector_donut.total.toLocaleString("id-ID") + "</b><br><span style='font-size:10px;color:#64748B'>Total</span>",
+        x: 0.5,
+        y: 0.5,
+        font: { family: "Plus Jakarta Sans, sans-serif", size: 13, color: "#111314" },
+        showarrow: false
+      }]
+    }, cfg);
+  }
+
+  // 3. GROUPED BAR CHART (YoY %)
+  if (payload.bar_series) {
+    Plotly.newPlot("chart-bar-yoy", payload.bar_series.map((s, idx) => ({
+      x: s.years,
+      y: s.values,
+      name: s.name,
+      type: "bar",
+      marker: { color: finovaColors[idx % finovaColors.length], line: { width: 0 } }
+    })), {
+      margin: { t: 12, r: 16, b: 48, l: 45 },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "rgba(0,0,0,0)",
+      font: sharedFont,
+      barmode: "group",
+      bargap: 0.25,
+      hoverlabel: floatingTooltip,
+      legend: { orientation: "h", y: -0.22, font: { size: 10 } },
+      xaxis: { showgrid: false },
+      yaxis: { gridcolor: "#F1F5F9", zerolinecolor: "#CBD5E1", ticksuffix: "%" }
+    }, cfg);
+  }
+
+  // 4. NORMALIZED MULTI-LINE (BASE = 100)
+  if (payload.norm_series) {
+    Plotly.newPlot("chart-normalized", payload.norm_series.map((s, idx) => ({
+      x: s.dates,
+      y: s.values,
+      name: s.name,
+      type: "scatter",
+      mode: "lines",
+      line: {
+        color: s.is_kurs ? "#111314" : finovaColors[idx % finovaColors.length],
+        width: s.is_kurs ? 2.4 : 1.8,
+        dash: s.is_kurs ? "dot" : "solid",
+        shape: "spline",
+        smoothing: 0.8
+      }
+    })), {
+      margin: { t: 12, r: 16, b: 48, l: 45 },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "rgba(0,0,0,0)",
+      font: sharedFont,
+      hovermode: "x unified",
+      hoverlabel: floatingTooltip,
+      legend: { orientation: "h", y: -0.22, font: { size: 10 } },
+      xaxis: { showgrid: false, nticks: 6 },
+      yaxis: { gridcolor: "#F1F5F9", zeroline: false }
+    }, cfg);
+  }
+
+  // 5. BOXPLOT & HISTOGRAM DISTRIBUSI
+  if (payload.dist_series) {
+    Plotly.newPlot("chart-boxplot", payload.dist_series.map((s, idx) => ({
+      y: s.returns,
+      name: s.name,
+      type: "box",
+      boxpoints: "outliers",
+      marker: { color: finovaColors[idx % finovaColors.length], size: 4 }
+    })), {
+      margin: { t: 12, r: 16, b: 40, l: 45 },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "rgba(0,0,0,0)",
+      font: sharedFont,
+      showlegend: false,
+      hoverlabel: floatingTooltip,
+      yaxis: { gridcolor: "#F1F5F9", ticksuffix: "%" }
+    }, cfg);
+
+    Plotly.newPlot("chart-histogram", payload.dist_series.map((s, idx) => ({
+      x: s.returns,
+      name: s.name,
+      type: "histogram",
+      opacity: 0.65,
+      nbinsx: 45,
+      marker: { color: finovaColors[idx % finovaColors.length] }
+    })), {
+      margin: { t: 12, r: 16, b: 48, l: 45 },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "rgba(0,0,0,0)",
+      font: sharedFont,
+      barmode: "overlay",
+      hoverlabel: floatingTooltip,
+      legend: { orientation: "h", y: -0.22, font: { size: 10 } },
+      xaxis: { ticksuffix: "%" },
+      yaxis: { gridcolor: "#F1F5F9" }
+    }, cfg);
+  }
+
+  // 6. SCATTER PLOT HUBUNGAN KURS VS HARGA IDR
+  if (payload.scatter_series) {
+    Plotly.newPlot("chart-scatter", payload.scatter_series.map((s, idx) => ({
+      x: s.x,
+      y: s.y,
+      name: s.name,
+      mode: "markers",
+      type: "scatter",
+      marker: { color: finovaColors[idx % finovaColors.length], size: 5.5, opacity: 0.7 }
+    })), {
+      margin: { t: 12, r: 16, b: 48, l: 55 },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "rgba(0,0,0,0)",
+      font: sharedFont,
+      hoverlabel: floatingTooltip,
+      legend: { orientation: "h", y: -0.22, font: { size: 10 } },
+      xaxis: { gridcolor: "#F1F5F9", title: { text: "Kurs USD/IDR", font: { size: 10 } } },
+      yaxis: { gridcolor: "#F1F5F9", tickformat: ".2s" }
+    }, cfg);
+  }
+</script>
+{% endblock %}
