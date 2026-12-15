@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
+  <defs>
+    <linearGradient id="oilSky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1E293B" />
+      <stop offset="55%" stop-color="#7C2D12" />
+      <stop offset="100%" stop-color="#EA580C" />
+    </linearGradient>
+    <linearGradient id="barrelGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0F172A" />
+      <stop offset="50%" stop-color="#334155" />
+      <stop offset="100%" stop-color="#0F172A" />
+    </linearGradient>
+  </defs>
+  <rect width="320" height="180" fill="url(#oilSky)" />
+  <circle cx="245" cy="54" r="28" fill="#FDBA74" opacity="0.28" />
+  
+  <path d="M185 152 L212 88 L235 152 Z" fill="none" stroke="#0F172A" stroke-width="5" stroke-linejoin="round" />
+  <line x1="165" y1="78" x2="262" y2="104" stroke="#0F172A" stroke-width="6" stroke-linecap="round" />
+  <path d="M258 84 Q276 102 262 122 L252 114 Z" fill="#0F172A" />
+  <line x1="264" y1="118" x2="264" y2="152" stroke="#0F172A" stroke-width="3" />
+  
+  <rect x="64" y="72" width="56" height="80" rx="6" fill="url(#barrelGrad)" />
+  <rect x="61" y="90" width="62" height="5" rx="2" fill="#F97316" />
+  <rect x="61" y="124" width="62" height="5" rx="2" fill="#F97316" />
+  <path d="M92 98 C92 98 83 109 83 114 A9 9 0 0 0 101 114 C101 109 92 98 92 98 Z" fill="#FB923C" />
+  <rect x="0" y="150" width="320" height="30" fill="#090D16" />
+</svg>

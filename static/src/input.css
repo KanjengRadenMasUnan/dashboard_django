@@ -2,17 +2,21 @@
 
 @layer base {
   :root {
-    --bg-obsidian: #0d0f10;
-    --bg-mint: #e4f5e2;
-    --accent-teal: #6fb3ac;
-    --accent-teal-dark: #5c9e97;
-    --card-dark: #111314;
-    --card-dark-elevated: #1b1e20;
+    --bg-outer: #dfe5ed;
+    --surface-dark: #121418;
+    --surface-dark-card: #191c22;
+    --border-dark: #262a33;
+    --surface-light-well: #f2f4f8;
+    --surface-card: #ffffff;
+    --border-subtle: #e2e8f0;
+    --text-primary: #0f172a;
+    --accent-blue: #0072b2;
+    --accent-orange: #d55e00;
   }
 
   body {
-    background-color: var(--bg-obsidian);
-    color: #111314;
+    background-color: var(--bg-outer);
+    color: var(--text-primary);
     font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
@@ -22,16 +26,31 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Efek halus untuk floating pill dan kartu */
-.bento-card {
-  background-color: #ffffff;
-  border-radius: 1.35rem;
-  box-shadow: 0 2px 10px rgba(17, 19, 20, 0.03);
+/* Cangkang utama gelap yang membungkus header, grafik hero, dan wadah kartu bawah */
+.app-terminal-shell {
+  background-color: var(--surface-dark);
+  border-radius: 1.75rem;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
 }
 
-.bento-card-dark {
-  background-color: var(--card-dark);
-  color: #ffffff;
+/* Wadah terang di bagian bawah dalam bingkai gelap */
+.bento-light-well {
+  background-color: var(--surface-light-well);
   border-radius: 1.35rem;
-  box-shadow: 0 6px 20px rgba(13, 15, 16, 0.14);
+}
+
+/* Kartu putih bersih di dalam wadah bawah */
+.bento-card {
+  background-color: var(--surface-card);
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 1.15rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+}
+
+/* Kartu aksen gelap untuk halaman analisis/insight */
+.bento-card-dark {
+  background-color: var(--surface-dark);
+  color: #ffffff;
+  border: 1px solid var(--border-dark);
+  border-radius: 1.15rem;
 }

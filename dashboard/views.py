@@ -20,8 +20,10 @@ from .services.data_pipeline import (
     compute_insights,
     compute_kpis,
     enrich_dataframe,
+    fmt_id,
+    fmt_id_signed,
+    get_commodity_meta,
 )
-
 
 
 def login_view(request):
@@ -45,15 +47,18 @@ def logout_view(request):
     return redirect("login")
 
 
-def _get_filtered_dataframe(request):
+def _get_filtered_dataframe(request, default_komoditas: str = "Semua"):
     qs = KomoditasKurs.objects.all().values(
         "tanggal", "tahun", "bulan", "kategori", "komoditas", "kurs_usd_idr", "harga_usd", "harga_idr"
     )
     df_all = pd.DataFrame(list(qs))
     if df_all.empty:
-        return df_all, {
+        return df_all, df_all, {
             "start_date": "",
             "end_date": "",
+            "min_date": "",
+            "max_date": "",
+            "range_key": "ALL",
             "kategori": "Semua",
             "komoditas": "Semua",
             "kategori_list": [],
@@ -61,32 +66,53 @@ def _get_filtered_dataframe(request):
         }
 
     df_all["tanggal"] = pd.to_datetime(df_all["tanggal"])
-    min_date = df_all["tanggal"].min().strftime("%Y-%m-%d")
-    max_date = df_all["tanggal"].max().strftime("%Y-%m-%d")
+    min_dt = df_all["tanggal"].min()
+    max_dt = df_all["tanggal"].max()
+    min_date = min_dt.strftime("%Y-%m-%d")
+    max_date = max_dt.strftime("%Y-%m-%d")
 
-    start_date = request.GET.get("start_date") or min_date
-    end_date = request.GET.get("end_date") or max_date
+    range_key = (request.GET.get("range") or "").upper()
+    range_days_map = {
+        "1M": 30,
+        "3M": 90,
+        "6M": 180,
+        "1Y": 365,
+        "3Y": 1095,
+    }
+
+    if range_key in range_days_map:
+        calc_start = max(min_dt, max_dt - pd.Timedelta(days=range_days_map[range_key]))
+        start_date = calc_start.strftime("%Y-%m-%d")
+        end_date = max_date
+    else:
+        start_date = request.GET.get("start_date") or min_date
+        end_date = request.GET.get("end_date") or max_date
+        if not range_key:
+            range_key = "ALL" if (start_date == min_date and end_date == max_date) else "CUSTOM"
+
     kategori = request.GET.get("kategori") or "Semua"
-    komoditas = request.GET.get("komoditas") or "Semua"
+    komoditas = request.GET.get("komoditas") or default_komoditas
 
     kategori_list = sorted(df_all["kategori"].unique().tolist())
 
-    df_filtered = df_all[
+    df_date_window = df_all[
         (df_all["tanggal"] >= pd.to_datetime(start_date))
         & (df_all["tanggal"] <= pd.to_datetime(end_date))
     ].copy()
 
+    df_filtered = df_date_window.copy()
     if kategori != "Semua" and kategori in kategori_list:
         df_filtered = df_filtered[df_filtered["kategori"] == kategori]
     else:
         kategori = "Semua"
 
-    komoditas_list = sorted(df_filtered["komoditas"].unique().tolist())
+    komoditas_list = sorted(df_date_window["komoditas"].unique().tolist())
     if komoditas != "Semua" and komoditas in komoditas_list:
         df_filtered = df_filtered[df_filtered["komoditas"] == komoditas]
     else:
         komoditas = "Semua"
 
+    df_window_enriched = enrich_dataframe(df_date_window) if not df_date_window.empty else df_date_window
     df_enriched = enrich_dataframe(df_filtered) if not df_filtered.empty else df_filtered
 
     filter_ctx = {
@@ -94,55 +120,79 @@ def _get_filtered_dataframe(request):
         "end_date": end_date,
         "min_date": min_date,
         "max_date": max_date,
+        "range_key": range_key,
         "kategori": kategori,
         "komoditas": komoditas,
         "kategori_list": kategori_list,
         "komoditas_list": komoditas_list,
     }
-    return df_enriched, filter_ctx
+    return df_enriched, df_window_enriched, filter_ctx
 
 
 @login_required
 def index_view(request):
-    df, filter_ctx = _get_filtered_dataframe(request)
+    df, df_window, filter_ctx = _get_filtered_dataframe(request, default_komoditas="Emas")
     kpis = compute_kpis(df)
     charts_payload = build_charts_payload(df, filter_ctx["komoditas"])
-    bento = compute_bento_summary(df)
+    bento = compute_bento_summary(df_window, df)
+
+    active_meta = get_commodity_meta(filter_ctx["komoditas"])
 
     recent_rows = []
-    if not df.empty:
-        tail_df = df.sort_values(["tanggal", "komoditas"], ascending=[False, True]).head(6)
+    extreme_rows = []
+    source_recent = df_window if not df_window.empty else df
+    if not source_recent.empty:
+        tail_df = source_recent.sort_values(["tanggal", "komoditas"], ascending=[False, True]).head(5)
         for _, r in tail_df.iterrows():
+            ret_val = float(r["daily_return_komoditas_pct"])
+            meta = get_commodity_meta(r["komoditas"])
             recent_rows.append(
                 {
                     "tanggal": r["tanggal"].strftime("%d %b %Y"),
                     "kategori": r["kategori"],
                     "komoditas": r["komoditas"],
-                    "kurs_usd_idr": f"{r['kurs_usd_idr']:,.2f}",
-                    "harga_usd": f"{r['harga_usd']:,.2f}",
-                    "harga_idr": f"{r['harga_idr']:,.2f}",
-                    "daily_return": round(float(r["daily_return_komoditas_pct"]), 2),
+                    "ticker": meta["ticker"],
+                    "image": meta["image"],
+                    "kurs_usd_idr": fmt_id(r["kurs_usd_idr"], 2),
+                    "harga_usd": fmt_id(r["harga_usd"], 2),
+                    "harga_idr": fmt_id(r["harga_idr"], 0),
+                    "daily_return": round(ret_val, 2),
+                    "daily_return_fmt": fmt_id_signed(ret_val, 2),
                 }
             )
 
-    has_active_filter = (
-        filter_ctx["kategori"] != "Semua"
-        or filter_ctx["komoditas"] != "Semua"
-        or bool(request.GET.get("start_date"))
-        or bool(request.GET.get("end_date"))
-    )
+        vol_df = source_recent.copy()
+        vol_df["abs_ret"] = vol_df["daily_return_komoditas_pct"].abs()
+        top_vol_df = vol_df.sort_values("abs_ret", ascending=False).head(5)
+        for _, r in top_vol_df.iterrows():
+            ret_val = float(r["daily_return_komoditas_pct"])
+            meta = get_commodity_meta(r["komoditas"])
+            extreme_rows.append(
+                {
+                    "tanggal": r["tanggal"].strftime("%d %b %Y"),
+                    "kategori": r["kategori"],
+                    "komoditas": r["komoditas"],
+                    "ticker": meta["ticker"],
+                    "image": meta["image"],
+                    "kurs_usd_idr": fmt_id(r["kurs_usd_idr"], 2),
+                    "harga_usd": fmt_id(r["harga_usd"], 2),
+                    "harga_idr": fmt_id(r["harga_idr"], 0),
+                    "daily_return": round(ret_val, 2),
+                    "daily_return_fmt": fmt_id_signed(ret_val, 2),
+                }
+            )
 
     context = {
         "active_page": "dashboard",
         "filters": filter_ctx,
-        "has_active_filter": has_active_filter,
+        "active_meta": active_meta,
         "kpis": kpis,
         "bento": bento,
         "charts_payload": charts_payload,
         "recent_rows": recent_rows,
+        "extreme_rows": extreme_rows,
     }
     return render(request, "dashboard/index.html", context)
-
 
 
 @login_required
@@ -180,7 +230,7 @@ def upload_csv_view(request):
 
 @login_required
 def export_csv_view(request):
-    df, filter_ctx = _get_filtered_dataframe(request)
+    df, _, _ = _get_filtered_dataframe(request)
     response = HttpResponse(content_type="text/csv")
     response["Content-Disposition"] = 'attachment; filename="laporan_kurs_komoditas.csv"'
 
@@ -220,7 +270,7 @@ def export_csv_view(request):
 
 @login_required
 def export_pdf_view(request):
-    df, filter_ctx = _get_filtered_dataframe(request)
+    df, _, filter_ctx = _get_filtered_dataframe(request)
     kpis = compute_kpis(df)
     insights = compute_insights(df)
 
@@ -241,11 +291,12 @@ def export_pdf_view(request):
 
     kpi_data = [
         ["Indikator Utama (KPI)", "Nilai"],
-        ["Rata-rata Kurs USD/IDR", f"Rp {kpis['avg_kurs']:,.2f}"],
-        ["Perubahan Kurs Periode Terpilih", f"{kpis['kurs_change_pct']:+.2f}%"],
-        ["Rata-rata Harga Konversi (IDR)", f"Rp {kpis['avg_harga_idr']:,.2f}"],
-        ["Volatilitas Harian Tertinggi", f"{kpis['max_volatility_pct']:.2f}% ({kpis['max_volatility_label']})"],
+        ["Rata-rata Kurs USD/IDR", f"Rp {kpis['avg_kurs_fmt']}"],
+        ["Perubahan Kurs Periode Terpilih", f"{fmt_id_signed(kpis['kurs_change_pct'], 2)}%"],
+        ["Rata-rata Harga Konversi (IDR)", f"Rp {kpis['avg_harga_idr_fmt']}"],
+        ["Volatilitas Harian Tertinggi", f"{fmt_id(kpis['max_volatility_pct'], 2)}% ({kpis['max_volatility_label']})"],
     ]
+
     kpi_table = Table(kpi_data, colWidths=[240, 260])
     kpi_table.setStyle(
         TableStyle(
@@ -277,7 +328,7 @@ def export_pdf_view(request):
 
 @login_required
 def eda_view(request):
-    df, filter_ctx = _get_filtered_dataframe(request)
+    df, _, filter_ctx = _get_filtered_dataframe(request)
     eda_data = compute_eda(df)
     context = {
         "active_page": "eda",
@@ -289,7 +340,7 @@ def eda_view(request):
 
 @login_required
 def insight_view(request):
-    df, filter_ctx = _get_filtered_dataframe(request)
+    df, _, filter_ctx = _get_filtered_dataframe(request)
     insights = compute_insights(df)
     context = {
         "active_page": "insight",
@@ -304,6 +355,6 @@ def about_view(request):
     total_records = KomoditasKurs.objects.count()
     context = {
         "active_page": "about",
-        "total_records": total_records,
+        "total_records": fmt_id(total_records, 0),
     }
     return render(request, "dashboard/about.html", context)

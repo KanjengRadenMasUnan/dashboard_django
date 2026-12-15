@@ -1,0 +1,2951 @@
+================================================================================
+FILE: manage.py
+================================================================================
+
+#!/usr/bin/env python
+"""Django's command-line utility for administrative tasks."""
+import os
+import sys
+
+
+def main():
+    """Run administrative tasks."""
+    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
+    try:
+        from django.core.management import execute_from_command_line
+    except ImportError as exc:
+        raise ImportError(
+            "Couldn't import Django. Are you sure it's installed and "
+            "available on your PYTHONPATH environment variable? Did you "
+            "forget to activate a virtual environment?"
+        ) from exc
+    execute_from_command_line(sys.argv)
+
+
+if __name__ == '__main__':
+    main()
+
+
+================================================================================
+FILE: requirements.txt
+================================================================================
+
+django>=5.1,<6.0
+pandas>=2.2
+numpy>=1.26
+yfinance>=0.2.50
+reportlab>=4.2
+whitenoise>=6.7
+gunicorn>=23.0
+
+
+================================================================================
+FILE: package.json
+================================================================================
+
+{
+  "name": "dashboard-kurs-komoditas",
+  "private": true,
+  "scripts": {
+    "copy:plotly": "cp node_modules/plotly.js-dist-min/plotly.min.js static/js/plotly.min.js",
+    "build:css": "npx @tailwindcss/cli -i ./static/src/input.css -o ./static/css/output.css --minify",
+    "watch:css": "npx @tailwindcss/cli -i ./static/src/input.css -o ./static/css/output.css --watch",
+    "build": "npm run copy:plotly && npm run build:css"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.0.0",
+    "tailwindcss": "^4.0.0"
+  },
+  "dependencies": {
+    "plotly.js-dist-min": "^2.35.2"
+  }
+}
+
+
+================================================================================
+FILE: fetch_data.py
+================================================================================
+
+import pandas as pd
+import yfinance as yf
+
+TICKERS = {
+    "IDR=X": ("Kurs USD/IDR", "Mata Uang"),
+    "CL=F": ("Minyak Mentah WTI", "Energi"),
+    "GC=F": ("Emas", "Logam"),
+    "HG=F": ("Tembaga", "Logam"),
+    "ZL=F": ("Minyak Nabati (Soybean Oil)", "Pertanian"),
+}
+
+
+def main():
+    print("Mengunduh data historis 5 tahun terakhir dari Yahoo Finance...")
+    raw_series = {}
+
+    for symbol, (nama, _) in TICKERS.items():
+        df_temp = yf.Ticker(symbol).history(period="5y")
+        if df_temp.empty:
+            raise RuntimeError(f"Gagal mengunduh data untuk ticker {symbol}")
+        df_temp.index = df_temp.index.tz_localize(None).normalize()
+        raw_series[symbol] = df_temp["Close"]
+
+    df_wide = pd.DataFrame(raw_series)
+    df_wide = df_wide.ffill().dropna()
+
+    records = []
+    for symbol, (nama, kategori) in TICKERS.items():
+        if symbol == "IDR=X":
+            continue
+        for tanggal, row in df_wide.iterrows():
+            kurs = float(row["IDR=X"])
+            harga_usd = float(row[symbol])
+            records.append(
+                {
+                    "Tanggal": tanggal.strftime("%Y-%m-%d"),
+                    "Tahun": int(tanggal.year),
+                    "Bulan": int(tanggal.month),
+                    "Kategori": kategori,
+                    "Komoditas": nama,
+                    "Kurs_USD_IDR": round(kurs, 2),
+                    "Harga_USD": round(harga_usd, 4),
+                    "Harga_IDR": round(harga_usd * kurs, 2),
+                }
+            )
+
+    df_final = pd.DataFrame(records)
+    output_file = "dataset_kurs_komoditas.csv"
+    df_final.to_csv(output_file, index=False)
+    print(f"Selesai! {len(df_final)} baris disimpan ke {output_file}.")
+
+
+if __name__ == "__main__":
+    main()
+
+
+================================================================================
+FILE: config/__init__.py
+================================================================================
+
+
+
+================================================================================
+FILE: config/asgi.py
+================================================================================
+
+"""
+ASGI config for config project.
+
+It exposes the ASGI callable as a module-level variable named ``application``.
+
+For more information on this file, see
+https://docs.djangoproject.com/en/5.2/howto/deployment/asgi/
+"""
+
+import os
+
+from django.core.asgi import get_asgi_application
+
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
+
+application = get_asgi_application()
+
+
+================================================================================
+FILE: config/settings.py
+================================================================================
+
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+SECRET_KEY = "django-insecure-ubah-kunci-ini-saat-deployment-produksi"
+DEBUG = True
+ALLOWED_HOSTS = ["*"]
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "dashboard",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.debug",
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+                "dashboard.context_processors.global_shell_stats",
+            ],
+        },
+    },
+]
+
+
+WSGI_APPLICATION = "config.wsgi.application"
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": BASE_DIR / "db.sqlite3",
+    }
+}
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+]
+
+LANGUAGE_CODE = "id"
+TIME_ZONE = "Asia/Jakarta"
+USE_I18N = True
+USE_TZ = True
+
+STATIC_URL = "static/"
+STATICFILES_DIRS = [BASE_DIR / "static"]
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "index"
+LOGOUT_REDIRECT_URL = "login"
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+
+================================================================================
+FILE: config/urls.py
+================================================================================
+
+from django.contrib import admin
+from django.urls import include, path
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("", include("dashboard.urls")),
+]
+
+
+================================================================================
+FILE: config/wsgi.py
+================================================================================
+
+"""
+WSGI config for config project.
+
+It exposes the WSGI callable as a module-level variable named ``application``.
+
+For more information on this file, see
+https://docs.djangoproject.com/en/5.2/howto/deployment/wsgi/
+"""
+
+import os
+
+from django.core.wsgi import get_wsgi_application
+
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
+
+application = get_wsgi_application()
+
+
+================================================================================
+FILE: dashboard/__init__.py
+================================================================================
+
+
+
+================================================================================
+FILE: dashboard/admin.py
+================================================================================
+
+from django.contrib import admin
+
+# Register your models here.
+
+
+================================================================================
+FILE: dashboard/apps.py
+================================================================================
+
+from django.apps import AppConfig
+
+
+class DashboardConfig(AppConfig):
+    default_auto_field = 'django.db.models.BigAutoField'
+    name = 'dashboard'
+
+
+================================================================================
+FILE: dashboard/context_processors.py
+================================================================================
+
+from .models import KomoditasKurs
+from .services.data_pipeline import fmt_id
+
+
+def global_shell_stats(request):
+    total_rows = KomoditasKurs.objects.count()
+    latest = KomoditasKurs.objects.order_by("-tanggal").first()
+    latest_kurs = fmt_id(latest.kurs_usd_idr, 2) if latest else "0,00"
+    latest_date = latest.tanggal.strftime("%d %b %Y") if latest else "-"
+
+    return {
+        "global_total_rows": fmt_id(total_rows, 0),
+        "global_latest_kurs": latest_kurs,
+        "global_latest_date": latest_date,
+    }
+
+
+================================================================================
+FILE: dashboard/models.py
+================================================================================
+
+from django.db import models
+
+
+class KomoditasKurs(models.Model):
+    tanggal = models.DateField(db_index=True)
+    tahun = models.IntegerField(db_index=True)
+    bulan = models.IntegerField()
+    kategori = models.CharField(max_length=50, db_index=True)
+    komoditas = models.CharField(max_length=100, db_index=True)
+    kurs_usd_idr = models.FloatField()
+    harga_usd = models.FloatField()
+    harga_idr = models.FloatField()
+
+    class Meta:
+        ordering = ["tanggal", "komoditas"]
+        unique_together = ("tanggal", "komoditas")
+
+    def __str__(self):
+        return f"{self.tanggal} - {self.komoditas} (Rp {self.harga_idr:,.2f})"
+
+
+================================================================================
+FILE: dashboard/tests.py
+================================================================================
+
+from django.test import TestCase
+
+# Create your tests here.
+
+
+================================================================================
+FILE: dashboard/urls.py
+================================================================================
+
+from django.urls import path
+from . import views
+
+urlpatterns = [
+    path("login/", views.login_view, name="login"),
+    path("logout/", views.logout_view, name="logout"),
+    path("", views.index_view, name="index"),
+    path("upload-csv/", views.upload_csv_view, name="upload_csv"),
+    path("export/csv/", views.export_csv_view, name="export_csv"),
+    path("export/pdf/", views.export_pdf_view, name="export_pdf"),
+    path("eda/", views.eda_view, name="eda"),
+    path("insight/", views.insight_view, name="insight"),
+    path("about/", views.about_view, name="about"),
+]
+
+
+================================================================================
+FILE: dashboard/views.py
+================================================================================
+
+import csv
+from io import BytesIO
+import pandas as pd
+from django.contrib import messages
+from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.decorators import login_required
+from django.http import HttpResponse
+from django.shortcuts import redirect, render
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+from .models import KomoditasKurs
+from .services.data_pipeline import (
+    build_charts_payload,
+    clean_raw_dataframe,
+    compute_bento_summary,
+    compute_eda,
+    compute_insights,
+    compute_kpis,
+    enrich_dataframe,
+    fmt_id,
+    fmt_id_signed,
+)
+
+
+def login_view(request):
+    if request.user.is_authenticated:
+        return redirect("index")
+
+    if request.method == "POST":
+        username = request.POST.get("username", "").strip()
+        password = request.POST.get("password", "")
+        user = authenticate(request, username=username, password=password)
+        if user is not None:
+            login(request, user)
+            return redirect("index")
+        messages.error(request, "Username atau password salah. Gunakan admin / admin123.")
+
+    return render(request, "dashboard/login.html")
+
+
+def logout_view(request):
+    logout(request)
+    return redirect("login")
+
+
+def _get_filtered_dataframe(request, default_komoditas: str = "Semua"):
+    qs = KomoditasKurs.objects.all().values(
+        "tanggal", "tahun", "bulan", "kategori", "komoditas", "kurs_usd_idr", "harga_usd", "harga_idr"
+    )
+    df_all = pd.DataFrame(list(qs))
+    if df_all.empty:
+        return df_all, {
+            "start_date": "",
+            "end_date": "",
+            "kategori": "Semua",
+            "komoditas": "Semua",
+            "kategori_list": [],
+            "komoditas_list": [],
+        }
+
+    df_all["tanggal"] = pd.to_datetime(df_all["tanggal"])
+    min_date = df_all["tanggal"].min().strftime("%Y-%m-%d")
+    max_date = df_all["tanggal"].max().strftime("%Y-%m-%d")
+
+    start_date = request.GET.get("start_date") or min_date
+    end_date = request.GET.get("end_date") or max_date
+    kategori = request.GET.get("kategori") or "Semua"
+    komoditas = request.GET.get("komoditas") or default_komoditas
+
+    kategori_list = sorted(df_all["kategori"].unique().tolist())
+
+    df_filtered = df_all[
+        (df_all["tanggal"] >= pd.to_datetime(start_date))
+        & (df_all["tanggal"] <= pd.to_datetime(end_date))
+    ].copy()
+
+    if kategori != "Semua" and kategori in kategori_list:
+        df_filtered = df_filtered[df_filtered["kategori"] == kategori]
+    else:
+        kategori = "Semua"
+
+    komoditas_list = sorted(df_filtered["komoditas"].unique().tolist())
+    if komoditas != "Semua" and komoditas in komoditas_list:
+        df_filtered = df_filtered[df_filtered["komoditas"] == komoditas]
+    else:
+        komoditas = "Semua"
+
+    df_enriched = enrich_dataframe(df_filtered) if not df_filtered.empty else df_filtered
+
+    filter_ctx = {
+        "start_date": start_date,
+        "end_date": end_date,
+        "min_date": min_date,
+        "max_date": max_date,
+        "kategori": kategori,
+        "komoditas": komoditas,
+        "kategori_list": kategori_list,
+        "komoditas_list": komoditas_list,
+    }
+    return df_enriched, filter_ctx
+
+
+
+@login_required
+def index_view(request):
+    df, filter_ctx = _get_filtered_dataframe(request, default_komoditas="Emas")
+    kpis = compute_kpis(df)
+    charts_payload = build_charts_payload(df, filter_ctx["komoditas"])
+    bento = compute_bento_summary(df)
+
+    recent_rows = []
+    if not df.empty:
+        tail_df = df.sort_values(["tanggal", "komoditas"], ascending=[False, True]).head(6)
+        for _, r in tail_df.iterrows():
+            ret_val = float(r["daily_return_komoditas_pct"])
+            recent_rows.append(
+                {
+                    "tanggal": r["tanggal"].strftime("%d %b %Y"),
+                    "kategori": r["kategori"],
+                    "komoditas": r["komoditas"],
+                    "kurs_usd_idr": fmt_id(r["kurs_usd_idr"], 2),
+                    "harga_usd": fmt_id(r["harga_usd"], 2),
+                    "harga_idr": fmt_id(r["harga_idr"], 0),
+                    "daily_return": round(ret_val, 2),
+                    "daily_return_fmt": fmt_id_signed(ret_val, 2),
+                }
+            )
+
+    has_active_filter = (
+        filter_ctx["kategori"] != "Semua"
+        or (filter_ctx["komoditas"] != "Emas" and bool(request.GET.get("komoditas")))
+        or bool(request.GET.get("start_date"))
+        or bool(request.GET.get("end_date"))
+    )
+
+    context = {
+        "active_page": "dashboard",
+        "filters": filter_ctx,
+        "has_active_filter": has_active_filter,
+        "kpis": kpis,
+        "bento": bento,
+        "charts_payload": charts_payload,
+        "recent_rows": recent_rows,
+    }
+    return render(request, "dashboard/index.html", context)
+
+
+
+
+@login_required
+def upload_csv_view(request):
+    if request.method == "POST" and request.FILES.get("csv_file"):
+        csv_file = request.FILES["csv_file"]
+        try:
+            df_raw = pd.read_csv(csv_file)
+            df_clean = clean_raw_dataframe(df_raw)
+
+            KomoditasKurs.objects.all().delete()
+            objs = [
+                KomoditasKurs(
+                    tanggal=row["tanggal"].date(),
+                    tahun=int(row["tahun"]),
+                    bulan=int(row["bulan"]),
+                    kategori=row["kategori"],
+                    komoditas=row["komoditas"],
+                    kurs_usd_idr=float(row["kurs_usd_idr"]),
+                    harga_usd=float(row["harga_usd"]),
+                    harga_idr=float(row["harga_idr"]),
+                )
+                for _, row in df_clean.iterrows()
+            ]
+            KomoditasKurs.objects.bulk_create(objs, batch_size=1000)
+            messages.success(
+                request,
+                f"Pipeline Pandas berhasil memproses dan menyimpan {len(objs)} baris bersih ke database.",
+            )
+        except Exception as exc:
+            messages.error(request, f"Gagal memproses CSV: {exc}")
+
+    return redirect("index")
+
+
+@login_required
+def export_csv_view(request):
+    df, filter_ctx = _get_filtered_dataframe(request)
+    response = HttpResponse(content_type="text/csv")
+    response["Content-Disposition"] = 'attachment; filename="laporan_kurs_komoditas.csv"'
+
+    writer = csv.writer(response)
+    writer.writerow(
+        [
+            "Tanggal",
+            "Tahun",
+            "Bulan",
+            "Kategori",
+            "Komoditas",
+            "Kurs_USD_IDR",
+            "Harga_USD",
+            "Harga_IDR",
+            "Daily_Return_Kurs_Pct",
+            "Daily_Return_Komoditas_Pct",
+        ]
+    )
+    if not df.empty:
+        for _, r in df.iterrows():
+            writer.writerow(
+                [
+                    r["tanggal"].strftime("%Y-%m-%d"),
+                    r["tahun"],
+                    r["bulan"],
+                    r["kategori"],
+                    r["komoditas"],
+                    round(r["kurs_usd_idr"], 2),
+                    round(r["harga_usd"], 4),
+                    round(r["harga_idr"], 2),
+                    round(r["daily_return_kurs_pct"], 4),
+                    round(r["daily_return_komoditas_pct"], 4),
+                ]
+            )
+    return response
+
+
+@login_required
+def export_pdf_view(request):
+    df, filter_ctx = _get_filtered_dataframe(request)
+    kpis = compute_kpis(df)
+    insights = compute_insights(df)
+
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=36, leftMargin=36, topMargin=36, bottomMargin=36)
+    styles = getSampleStyleSheet()
+    elements = []
+
+    elements.append(Paragraph("Laporan Analitik Nilai Tukar USD/IDR & Harga Komoditas Global", styles["Title"]))
+    elements.append(
+        Paragraph(
+            f"Periode: {filter_ctx['start_date']} s.d. {filter_ctx['end_date']} | "
+            f"Kategori: {filter_ctx['kategori']} | Komoditas: {filter_ctx['komoditas']}",
+            styles["Normal"],
+        )
+    )
+    elements.append(Spacer(1, 14))
+
+    kpi_data = [
+        ["Indikator Utama (KPI)", "Nilai"],
+        ["Rata-rata Kurs USD/IDR", f"Rp {kpis['avg_kurs_fmt']}"],
+        ["Perubahan Kurs Periode Terpilih", f"{fmt_id_signed(kpis['kurs_change_pct'], 2)}%"],
+        ["Rata-rata Harga Konversi (IDR)", f"Rp {kpis['avg_harga_idr_fmt']}"],
+        ["Volatilitas Harian Tertinggi", f"{fmt_id(kpis['max_volatility_pct'], 2)}% ({kpis['max_volatility_label']})"],
+    ]
+
+    kpi_table = Table(kpi_data, colWidths=[240, 260])
+    kpi_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f172a")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
+                ("PADDING", (0, 0), (-1, -1), 8),
+            ]
+        )
+    )
+    elements.append(kpi_table)
+    elements.append(Spacer(1, 16))
+
+    elements.append(Paragraph("Ringkasan Insight Analitik", styles["Heading2"]))
+    for item in insights:
+        elements.append(Paragraph(f"<b>{item['judul']}</b> ({item['angka']})", styles["Normal"]))
+        elements.append(Paragraph(item["temuan"], styles["Normal"]))
+        elements.append(Spacer(1, 8))
+
+    doc.build(elements)
+    buffer.seek(0)
+
+    response = HttpResponse(buffer, content_type="application/pdf")
+    response["Content-Disposition"] = 'attachment; filename="ringkasan_kurs_komoditas.pdf"'
+    return response
+
+
+@login_required
+def eda_view(request):
+    df, filter_ctx = _get_filtered_dataframe(request)
+    eda_data = compute_eda(df)
+    context = {
+        "active_page": "eda",
+        "filters": filter_ctx,
+        "eda": eda_data,
+    }
+    return render(request, "dashboard/eda.html", context)
+
+
+@login_required
+def insight_view(request):
+    df, filter_ctx = _get_filtered_dataframe(request)
+    insights = compute_insights(df)
+    context = {
+        "active_page": "insight",
+        "filters": filter_ctx,
+        "insights": insights,
+    }
+    return render(request, "dashboard/insight.html", context)
+
+
+@login_required
+def about_view(request):
+    total_records = KomoditasKurs.objects.count()
+    context = {
+        "active_page": "about",
+        "total_records": fmt_id(total_records, 0),
+    }
+    return render(request, "dashboard/about.html", context)
+
+
+
+================================================================================
+FILE: dashboard/management/commands/init_data.py
+================================================================================
+
+from pathlib import Path
+import pandas as pd
+from django.contrib.auth.models import User
+from django.core.management.base import BaseCommand
+from dashboard.models import KomoditasKurs
+from dashboard.services.data_pipeline import clean_raw_dataframe
+
+
+class Command(BaseCommand):
+    help = "Membuat akun admin default dan mengimpor dataset_kurs_komoditas.csv ke database."
+
+    def handle(self, *args, **options):
+        if not User.objects.filter(username="admin").exists():
+            User.objects.create_superuser("admin", "admin@example.com", "admin123")
+            self.stdout.write(self.style.SUCCESS("Akun default dibuat: admin / admin123"))
+
+        csv_path = Path("dataset_kurs_komoditas.csv")
+        if not csv_path.exists():
+            self.stdout.write(
+                self.style.WARNING("File dataset_kurs_komoditas.csv belum ada. Jalankan fetch_data.py dulu.")
+            )
+            return
+
+        if KomoditasKurs.objects.exists():
+            self.stdout.write("Database sudah berisi data. Melewati impor awal.")
+            return
+
+        df_raw = pd.read_csv(csv_path)
+        df_clean = clean_raw_dataframe(df_raw)
+
+        objs = [
+            KomoditasKurs(
+                tanggal=row["tanggal"].date(),
+                tahun=int(row["tahun"]),
+                bulan=int(row["bulan"]),
+                kategori=row["kategori"],
+                komoditas=row["komoditas"],
+                kurs_usd_idr=float(row["kurs_usd_idr"]),
+                harga_usd=float(row["harga_usd"]),
+                harga_idr=float(row["harga_idr"]),
+            )
+            for _, row in df_clean.iterrows()
+        ]
+        KomoditasKurs.objects.bulk_create(objs, batch_size=1000)
+        self.stdout.write(self.style.SUCCESS(f"Berhasil mengimpor {len(objs)} baris ke SQLite."))
+
+
+================================================================================
+FILE: dashboard/migrations/__init__.py
+================================================================================
+
+
+
+================================================================================
+FILE: dashboard/migrations/0001_initial.py
+================================================================================
+
+# Generated by Django 5.2.20 on 2026-12-14 14:19
+
+from django.db import migrations, models
+
+
+class Migration(migrations.Migration):
+
+    initial = True
+
+    dependencies = [
+    ]
+
+    operations = [
+        migrations.CreateModel(
+            name='KomoditasKurs',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('tanggal', models.DateField(db_index=True)),
+                ('tahun', models.IntegerField(db_index=True)),
+                ('bulan', models.IntegerField()),
+                ('kategori', models.CharField(db_index=True, max_length=50)),
+                ('komoditas', models.CharField(db_index=True, max_length=100)),
+                ('kurs_usd_idr', models.FloatField()),
+                ('harga_usd', models.FloatField()),
+                ('harga_idr', models.FloatField()),
+            ],
+            options={
+                'ordering': ['tanggal', 'komoditas'],
+                'unique_together': {('tanggal', 'komoditas')},
+            },
+        ),
+    ]
+
+
+================================================================================
+FILE: dashboard/services/data_pipeline.py
+================================================================================
+
+import numpy as np
+import pandas as pd
+
+REQUIRED_COLUMNS = ["tanggal", "kategori", "komoditas", "kurs_usd_idr", "harga_usd"]
+
+
+def fmt_id(value: float, decimals: int = 2) -> str:
+    """Format angka ke standar Indonesia: titik untuk ribuan, koma untuk desimal."""
+    formatted = f"{float(value):,.{decimals}f}"
+    return formatted.replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def fmt_id_signed(value: float, decimals: int = 2) -> str:
+    """Format angka bertanda (+/-) ke standar Indonesia."""
+    val = float(value)
+    sign = "+" if val >= 0 else "-"
+    return f"{sign}{fmt_id(abs(val), decimals)}"
+
+
+def clean_raw_dataframe(df_raw: pd.DataFrame) -> pd.DataFrame:
+    """Pipeline pembersihan data mentah CSV menggunakan Pandas."""
+    if df_raw is None or df_raw.empty:
+        return pd.DataFrame(columns=REQUIRED_COLUMNS)
+
+    df = df_raw.copy()
+    df.columns = [str(c).strip().lower().replace(" ", "_") for c in df.columns]
+
+    missing_cols = [c for c in REQUIRED_COLUMNS if c not in df.columns]
+    if missing_cols:
+        raise ValueError(f"Kolom wajib tidak ditemukan pada CSV: {', '.join(missing_cols)}")
+
+    df = df[REQUIRED_COLUMNS].copy()
+    df["tanggal"] = pd.to_datetime(df["tanggal"], errors="coerce")
+    if getattr(df["tanggal"].dt, "tz", None) is not None:
+        df["tanggal"] = df["tanggal"].dt.tz_localize(None)
+
+    df["kategori"] = df["kategori"].astype(str).str.strip()
+    df["komoditas"] = df["komoditas"].astype(str).str.strip()
+    df["kurs_usd_idr"] = pd.to_numeric(df["kurs_usd_idr"], errors="coerce")
+    df["harga_usd"] = pd.to_numeric(df["harga_usd"], errors="coerce")
+
+    df = df.dropna(subset=REQUIRED_COLUMNS)
+    df = df[(df["kurs_usd_idr"] > 0) & (df["harga_usd"] > 0)]
+    df = df[(df["kategori"] != "") & (df["komoditas"] != "")]
+
+    df = df.sort_values(["komoditas", "tanggal"]).drop_duplicates(
+        subset=["tanggal", "komoditas"], keep="last"
+    )
+    return df.reset_index(drop=True)
+
+
+def enrich_dataframe(df: pd.DataFrame) -> pd.DataFrame:
+    """Menghitung metrik turunan: Harga_IDR, Daily Return %, Tahun, dan Indeks Base=100."""
+    if df is None or df.empty:
+        return pd.DataFrame()
+
+    out = df.copy()
+    out["tanggal"] = pd.to_datetime(out["tanggal"])
+    out["kurs_usd_idr"] = pd.to_numeric(out["kurs_usd_idr"], errors="coerce")
+    out["harga_usd"] = pd.to_numeric(out["harga_usd"], errors="coerce")
+    out = out.sort_values(["komoditas", "tanggal"]).reset_index(drop=True)
+
+    out["harga_idr"] = out["harga_usd"] * out["kurs_usd_idr"]
+    out["tahun"] = out["tanggal"].dt.year
+    out["bulan"] = out["tanggal"].dt.to_period("M").astype(str)
+
+    out["daily_return_kurs_pct"] = (
+        out.groupby("komoditas")["kurs_usd_idr"].pct_change().fillna(0.0) * 100.0
+    )
+    out["daily_return_komoditas_pct"] = (
+        out.groupby("komoditas")["harga_idr"].pct_change().fillna(0.0) * 100.0
+    )
+
+    first_harga = out.groupby("komoditas")["harga_idr"].transform("first")
+    out["norm_index"] = np.where(
+        first_harga > 0, (out["harga_idr"] / first_harga) * 100.0, 100.0
+    )
+    return out
+
+
+def compute_kpis(df: pd.DataFrame) -> dict:
+    """Menghitung 4 indikator utama (KPI) beserta format angka standar Indonesia."""
+    if df is None or df.empty:
+        return {
+            "avg_kurs": 0.0,
+            "avg_kurs_fmt": "0,00",
+            "kurs_change_pct": 0.0,
+            "kurs_change_pct_fmt": "+0,00",
+            "avg_harga_idr": 0.0,
+            "avg_harga_idr_fmt": "0",
+            "max_volatility_pct": 0.0,
+            "max_volatility_pct_fmt": "0,00",
+            "max_volatility_label": "-",
+            "total_rows": 0,
+            "total_rows_fmt": "0",
+        }
+
+    avg_kurs = float(df["kurs_usd_idr"].mean())
+
+    kurs_ts = (
+        df[["tanggal", "kurs_usd_idr"]]
+        .drop_duplicates(subset=["tanggal"])
+        .sort_values("tanggal")
+    )
+    first_kurs = float(kurs_ts["kurs_usd_idr"].iloc[0])
+    last_kurs = float(kurs_ts["kurs_usd_idr"].iloc[-1])
+    kurs_change_pct = ((last_kurs - first_kurs) / first_kurs) * 100.0 if first_kurs > 0 else 0.0
+
+    avg_harga_idr = float(df["harga_idr"].mean())
+
+    abs_ret = df["daily_return_komoditas_pct"].abs()
+    max_idx = abs_ret.idxmax()
+    max_row = df.loc[max_idx]
+    max_vol = float(abs_ret.max())
+
+    return {
+        "avg_kurs": round(avg_kurs, 2),
+        "avg_kurs_fmt": fmt_id(avg_kurs, 2),
+        "kurs_change_pct": round(kurs_change_pct, 2),
+        "kurs_change_pct_fmt": fmt_id_signed(kurs_change_pct, 2),
+        "avg_harga_idr": round(avg_harga_idr, 2),
+        "avg_harga_idr_fmt": fmt_id(avg_harga_idr, 0),
+        "max_volatility_pct": round(max_vol, 2),
+        "max_volatility_pct_fmt": fmt_id(max_vol, 2),
+        "max_volatility_label": f"{max_row['komoditas']} ({max_row['tanggal'].strftime('%d %b %Y')})",
+        "total_rows": int(len(df)),
+        "total_rows_fmt": fmt_id(len(df), 0),
+    }
+
+
+def compute_bento_summary(df: pd.DataFrame) -> dict:
+    """Ringkasan daftar komoditas & proporsi sektor dengan palet Okabe-Ito ramah buta warna."""
+    if df is None or df.empty:
+        return {"commodity_cards": [], "sector_breakdown": []}
+
+    palette = [
+        {"bg": "bg-[#E0F2FE]", "text": "text-[#0369A1]", "dot_class": "bg-[#0072B2]"},
+        {"bg": "bg-[#FFEDD5]", "text": "text-[#9A3412]", "dot_class": "bg-[#D55E00]"},
+        {"bg": "bg-[#CCFBF1]", "text": "text-[#0F766E]", "dot_class": "bg-[#009E73]"},
+        {"bg": "bg-[#FCE7F3]", "text": "text-[#9D174D]", "dot_class": "bg-[#CC79A7]"},
+    ]
+
+    commodity_cards = []
+    df_sorted = df.sort_values("tanggal")
+    for idx, (kom, grp) in enumerate(df_sorted.groupby("komoditas")):
+        last_row = grp.iloc[-1]
+        style = palette[idx % len(palette)]
+        ret_val = float(last_row["daily_return_komoditas_pct"])
+        commodity_cards.append(
+            {
+                "nama": kom,
+                "kategori": last_row["kategori"],
+                "harga_idr": fmt_id(last_row["harga_idr"], 0),
+                "harga_usd": fmt_id(last_row["harga_usd"], 2),
+                "return_pct": round(ret_val, 2),
+                "return_pct_fmt": fmt_id_signed(ret_val, 2),
+                "bg": style["bg"],
+                "text": style["text"],
+            }
+        )
+
+    sector_counts = df.groupby("kategori")["harga_idr"].count()
+    total_obs = int(sector_counts.sum()) or 1
+    sector_breakdown = []
+    for idx, (kat, cnt) in enumerate(sector_counts.items()):
+        style = palette[idx % len(palette)]
+        pct = round((int(cnt) / total_obs) * 100, 1)
+        sector_breakdown.append(
+            {
+                "kategori": kat,
+                "count": fmt_id(cnt, 0),
+                "pct": fmt_id(pct, 1),
+                "dot_class": style["dot_class"],
+            }
+        )
+
+    return {
+        "commodity_cards": commodity_cards,
+        "sector_breakdown": sector_breakdown,
+    }
+
+
+def _padded_range(series: pd.Series, pad_ratio: float = 0.08) -> list:
+    vmin = float(series.min())
+    vmax = float(series.max())
+    if vmin == vmax:
+        delta = abs(vmin) * 0.05 or 1.0
+        return [round(vmin - delta, 2), round(vmax + delta, 2)]
+    pad = (vmax - vmin) * pad_ratio
+    return [round(vmin - pad, 2), round(vmax + pad, 2)]
+
+
+def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua") -> dict:
+    """Menyusun payload JSON untuk seluruh grafik Plotly dengan agregasi kerapatan otomatis."""
+    if df is None or df.empty:
+        return {}
+
+    span_days = int((df["tanggal"].max() - df["tanggal"].min()).days)
+
+    # 1. Dual-Axis Overview (agregasi mingguan otomatis jika rentang > 1 tahun)
+    if filters_komoditas != "Semua" and len(df["komoditas"].unique()) == 1:
+        ts = df[["tanggal", "kurs_usd_idr", "harga_idr"]].sort_values("tanggal").set_index("tanggal")
+        if span_days > 365:
+            ts = ts.resample("W-FRI").last().dropna()
+        ts = ts.reset_index()
+        sec_values = ts["harga_idr"].round(2).tolist()
+        sec_title = f"Harga {filters_komoditas} (IDR)"
+    else:
+        ts = (
+            df.groupby("tanggal", as_index=False)
+            .agg(kurs_usd_idr=("kurs_usd_idr", "mean"), norm_index=("norm_index", "mean"))
+            .sort_values("tanggal")
+            .set_index("tanggal")
+        )
+        if span_days > 365:
+            ts = ts.resample("W-FRI").mean().dropna()
+        ts = ts.reset_index()
+        sec_values = ts["norm_index"].round(2).tolist()
+        sec_title = "Indeks Gabungan (Base=100)"
+
+    dual_axis = {
+        "dates": ts["tanggal"].dt.strftime("%Y-%m-%d").tolist(),
+        "kurs": ts["kurs_usd_idr"].round(2).tolist(),
+        "secondary": sec_values,
+        "secondary_title": sec_title,
+        "kurs_range": _padded_range(ts["kurs_usd_idr"]),
+        "secondary_range": _padded_range(pd.Series(sec_values)),
+    }
+
+    # 2. Donut Chart Proporsi Sektor
+    sec_counts = df.groupby("kategori")["harga_idr"].count()
+    sector_donut = {
+        "labels": sec_counts.index.tolist(),
+        "values": [int(v) for v in sec_counts.values.tolist()],
+        "total": int(sec_counts.sum()),
+    }
+
+    # 3. Grouped Bar Chart Pertumbuhan Tahunan (YoY %)
+    bar_series = []
+    kurs_yearly = (
+        df[["tanggal", "tahun", "kurs_usd_idr"]]
+        .drop_duplicates(subset=["tanggal"])
+        .groupby("tahun")["kurs_usd_idr"]
+        .mean()
+        .sort_index()
+    )
+    kurs_yoy = kurs_yearly.pct_change() * 100.0
+    if len(kurs_yoy) > 1:
+        kurs_yoy = kurs_yoy.iloc[1:]
+    else:
+        kurs_yoy = kurs_yoy.fillna(0.0)
+    bar_series.append(
+        {
+            "name": "Kurs USD/IDR",
+            "years": [str(y) for y in kurs_yoy.index.tolist()],
+            "values": kurs_yoy.round(2).tolist(),
+        }
+    )
+
+    for kom, grp in df.groupby("komoditas"):
+        yr_mean = grp.groupby("tahun")["harga_idr"].mean().sort_index()
+        yr_yoy = yr_mean.pct_change() * 100.0
+        if len(yr_yoy) > 1:
+            yr_yoy = yr_yoy.iloc[1:]
+        else:
+            yr_yoy = yr_yoy.fillna(0.0)
+        bar_series.append(
+            {
+                "name": kom,
+                "years": [str(y) for y in yr_yoy.index.tolist()],
+                "values": yr_yoy.round(2).tolist(),
+            }
+        )
+
+    # 4. Normalized Multi-Line (Base = 100) dengan Resampling Otomatis agar Tidak Rapat
+    if span_days > 365:
+        resample_rule = "ME"  # Akhir bulan (~60 titik untuk 5 tahun)
+        granularity_label = "Bulanan"
+    elif span_days > 90:
+        resample_rule = "W-FRI"  # Akhir pekan (~13-52 titik)
+        granularity_label = "Mingguan"
+    else:
+        resample_rule = None  # Harian untuk rentang pendek
+        granularity_label = "Harian"
+
+    norm_series = []
+    kurs_df = (
+        df[["tanggal", "kurs_usd_idr"]]
+        .drop_duplicates(subset=["tanggal"])
+        .sort_values("tanggal")
+        .set_index("tanggal")
+    )
+    if resample_rule:
+        kurs_df = kurs_df.resample(resample_rule).last().dropna()
+    kurs_df = kurs_df.reset_index()
+
+    if not kurs_df.empty and kurs_df["kurs_usd_idr"].iloc[0] > 0:
+        base_k = float(kurs_df["kurs_usd_idr"].iloc[0])
+        kurs_vals = (kurs_df["kurs_usd_idr"] / base_k * 100.0).round(2).tolist()
+        norm_series.append(
+            {
+                "name": "Kurs USD/IDR",
+                "dates": kurs_df["tanggal"].dt.strftime("%Y-%m-%d").tolist(),
+                "values": kurs_vals,
+                "last_date": kurs_df["tanggal"].dt.strftime("%Y-%m-%d").iloc[-1],
+                "last_val": kurs_vals[-1],
+                "is_kurs": True,
+            }
+        )
+
+    for kom, grp in df.groupby("komoditas"):
+        g = grp[["tanggal", "harga_idr"]].sort_values("tanggal").set_index("tanggal")
+        if resample_rule:
+            g = g.resample(resample_rule).last().dropna()
+        g = g.reset_index()
+        if not g.empty and g["harga_idr"].iloc[0] > 0:
+            base_c = float(g["harga_idr"].iloc[0])
+            kom_vals = (g["harga_idr"] / base_c * 100.0).round(2).tolist()
+            norm_series.append(
+                {
+                    "name": f"{kom} (IDR)",
+                    "dates": g["tanggal"].dt.strftime("%Y-%m-%d").tolist(),
+                    "values": kom_vals,
+                    "last_date": g["tanggal"].dt.strftime("%Y-%m-%d").iloc[-1],
+                    "last_val": kom_vals[-1],
+                    "is_kurs": False,
+                }
+            )
+
+    # 5. Boxplot & Histogram Distribusi Daily Return (%)
+    dist_series = []
+    for kom, grp in df.groupby("komoditas"):
+        dist_series.append(
+            {
+                "name": kom,
+                "returns": grp["daily_return_komoditas_pct"].round(3).tolist(),
+            }
+        )
+
+    # 6. Scatter Plot Kurs USD/IDR vs Harga Konversi IDR
+    scatter_series = []
+    for kom, grp in df.groupby("komoditas"):
+        g = grp.sort_values("tanggal")
+        if len(g) > 450:
+            step = max(1, len(g) // 450)
+            g = g.iloc[::step]
+        scatter_series.append(
+            {
+                "name": kom,
+                "x": g["kurs_usd_idr"].round(2).tolist(),
+                "y": g["harga_idr"].round(2).tolist(),
+            }
+        )
+
+    return {
+        "dual_axis": dual_axis,
+        "sector_donut": sector_donut,
+        "bar_series": bar_series,
+        "norm_series": norm_series,
+        "norm_granularity": granularity_label,
+        "dist_series": dist_series,
+        "scatter_series": scatter_series,
+    }
+
+
+def compute_eda(df: pd.DataFrame) -> dict:
+    """Statistik deskriptif, deteksi outlier IQR, dan matriks korelasi Pearson."""
+    if df is None or df.empty:
+        return {"desc_rows": [], "outlier_summary": [], "extreme_events": [], "corr_matrix": {}}
+
+    target_cols = {
+        "kurs_usd_idr": "Kurs USD/IDR (Rp)",
+        "harga_usd": "Harga Komoditas (USD)",
+        "harga_idr": "Harga Konversi (IDR)",
+        "daily_return_kurs_pct": "Daily Return Kurs (%)",
+        "daily_return_komoditas_pct": "Daily Return Komoditas (%)",
+    }
+    desc = df[list(target_cols.keys())].describe().T
+    desc_rows = []
+    for col, label in target_cols.items():
+        row = desc.loc[col]
+        desc_rows.append(
+            {
+                "variable": label,
+                "count": fmt_id(row["count"], 0),
+                "mean": fmt_id(row["mean"], 2),
+                "std": fmt_id(row["std"], 2),
+                "min": fmt_id(row["min"], 2),
+                "q25": fmt_id(row["25%"], 2),
+                "median": fmt_id(row["50%"], 2),
+                "q75": fmt_id(row["75%"], 2),
+                "max": fmt_id(row["max"], 2),
+            }
+        )
+
+    outlier_summary = []
+    outlier_frames = []
+    for kom, grp in df.groupby("komoditas"):
+        s = grp["daily_return_komoditas_pct"]
+        q1 = float(s.quantile(0.25))
+        q3 = float(s.quantile(0.75))
+        iqr = q3 - q1
+        lower = q1 - 1.5 * iqr
+        upper = q3 + 1.5 * iqr
+        mask = (s < lower) | (s > upper)
+        outlier_frames.append(grp[mask])
+        outlier_summary.append(
+            {
+                "komoditas": kom,
+                "q1": fmt_id(q1, 2),
+                "q3": fmt_id(q3, 2),
+                "iqr": fmt_id(iqr, 2),
+                "lower_bound": fmt_id(lower, 2),
+                "upper_bound": fmt_id_signed(upper, 2),
+                "outlier_count": fmt_id(mask.sum(), 0),
+            }
+        )
+
+    df_outliers = pd.concat(outlier_frames, ignore_index=True) if outlier_frames else pd.DataFrame()
+    extreme_events = []
+    if not df_outliers.empty:
+        df_outliers["abs_ret"] = df_outliers["daily_return_komoditas_pct"].abs()
+        top_out = df_outliers.sort_values("abs_ret", ascending=False).head(15)
+        for _, r in top_out.iterrows():
+            ret_val = float(r["daily_return_komoditas_pct"])
+            extreme_events.append(
+                {
+                    "tanggal": r["tanggal"].strftime("%d %b %Y"),
+                    "komoditas": r["komoditas"],
+                    "kategori": r["kategori"],
+                    "kurs": fmt_id(r["kurs_usd_idr"], 2),
+                    "harga_usd": fmt_id(r["harga_usd"], 2),
+                    "daily_return": round(ret_val, 2),
+                    "daily_return_fmt": fmt_id_signed(ret_val, 2),
+                }
+            )
+
+    corr_cols = list(target_cols.keys())
+    corr_labels = list(target_cols.values())
+    corr_df = df[corr_cols].corr().round(3)
+    corr_matrix = {
+        "labels": corr_labels,
+        "z": corr_df.values.tolist(),
+    }
+
+    return {
+        "desc_rows": desc_rows,
+        "outlier_summary": outlier_summary,
+        "extreme_events": extreme_events,
+        "corr_matrix": corr_matrix,
+    }
+
+
+def compute_insights(df: pd.DataFrame) -> list:
+    """Menghasilkan 4 temuan berbasis angka aktual menggunakan bahasa korelasional."""
+    if df is None or df.empty:
+        return []
+
+    findings = []
+
+    # Temuan 1: Korelasi Kurs USD/IDR dengan Harga USD vs Harga IDR
+    corr_usd = float(df["kurs_usd_idr"].corr(df["harga_usd"]))
+    corr_idr = float(df["kurs_usd_idr"].corr(df["harga_idr"]))
+    arah_usd = "negatif" if corr_usd < 0 else "positif"
+    findings.append(
+        {
+            "judul": "1. Hubungan Nilai Tukar USD/IDR dengan Harga Global (USD) dan Konversi Rupiah (IDR)",
+            "angka": f"r (USD) = {fmt_id_signed(corr_usd, 3)} | r (IDR) = {fmt_id_signed(corr_idr, 3)}",
+            "temuan": (
+                f"Pergerakan kurs USD/IDR berhubungan {arah_usd} dengan harga komoditas global dalam Dolar AS "
+                f"(koefisien korelasi Pearson r = {fmt_id_signed(corr_usd, 3)}), sementara pada harga konversi domestik (IDR) "
+                f"variabel kurs berhubungan dengan nilai r = {fmt_id_signed(corr_idr, 3)}."
+            ),
+            "rekomendasi": (
+                "Pelaku usaha impor bahan baku perlu melakukan lindung nilai (hedging) valas ketika kurs USD/IDR "
+                "mendekati batas atas kuartil, karena pelemahan Rupiah tetap menahan harga domestik di level tinggi "
+                "meskipun harga komoditas global terkoreksi."
+            ),
+        }
+    )
+
+    # Temuan 2: Komoditas dengan Kenaikan Harga Rupiah Tertinggi Sepanjang Periode
+    perf_list = []
+    for kom, grp in df.groupby("komoditas"):
+        grp_s = grp.sort_values("tanggal")
+        pct_usd = ((grp_s["harga_usd"].iloc[-1] - grp_s["harga_usd"].iloc[0]) / grp_s["harga_usd"].iloc[0]) * 100.0
+        pct_idr = ((grp_s["harga_idr"].iloc[-1] - grp_s["harga_idr"].iloc[0]) / grp_s["harga_idr"].iloc[0]) * 100.0
+        perf_list.append((kom, pct_usd, pct_idr))
+
+    perf_list.sort(key=lambda x: x[2], reverse=True)
+    top_kom, top_usd, top_idr = perf_list[0]
+    selisih_konversi = top_idr - top_usd
+
+    findings.append(
+        {
+            "judul": f"2. Efek Konversi Rupiah Paling Tinggi Terlihat pada Komoditas {top_kom}",
+            "angka": f"IDR: {fmt_id_signed(top_idr, 2)}% | USD: {fmt_id_signed(top_usd, 2)}%",
+            "temuan": (
+                f"Sepanjang periode analisis, kenaikan harga {top_kom} dalam satuan Rupiah ({fmt_id_signed(top_idr, 2)}%) "
+                f"berhubungan erat dengan akumulasi pelemahan kurs USD/IDR, menciptakan selisih nilai "
+                f"konversi sebesar {fmt_id_signed(selisih_konversi, 2)} poin persentase dibandingkan harga globalnya ({fmt_id_signed(top_usd, 2)}%)."
+            ),
+            "rekomendasi": (
+                f"Gunakan indikator harga {top_kom} dalam satuan Rupiah (bukan hanya harga acuan bursa internasional) "
+                "saat menyusun anggaran pengadaan tahunan maupun proyeksi margin ekspor."
+            ),
+        }
+    )
+
+    # Temuan 3: Komoditas Paling Volatil Berdasarkan Standar Deviasi Daily Return
+    vol_df = (
+        df.groupby("komoditas")["daily_return_komoditas_pct"]
+        .std()
+        .sort_values(ascending=False)
+    )
+    most_vol_kom = vol_df.index[0]
+    most_vol_std = float(vol_df.iloc[0])
+    least_vol_kom = vol_df.index[-1]
+    least_vol_std = float(vol_df.iloc[-1])
+
+    findings.append(
+        {
+            "judul": f"3. Volatilitas Harian Tertinggi Berhubungan dengan Sektor {most_vol_kom}",
+            "angka": f"Std. Deviasi: {fmt_id(most_vol_std, 2)}% / hari",
+            "temuan": (
+                f"Fluktuasi return harian paling ekstrem berhubungan dengan karakteristik pasar {most_vol_kom} "
+                f"(standar deviasi harian {fmt_id(most_vol_std, 2)}%), lebih tinggi dibandingkan {least_vol_kom} "
+                f"yang tercatat lebih stabil ({fmt_id(least_vol_std, 2)}% per hari)."
+            ),
+            "rekomendasi": (
+                f"Terapkan kebijakan persediaan penyangga (buffer stock) dinamis untuk komoditas {most_vol_kom} "
+                "dan hindari pembelian spot dalam volume besar pada hari dengan lonjakan volatilitas di atas batas IQR."
+            ),
+        }
+    )
+
+    # Temuan 4: Pola Tahunan Kurs USD/IDR & Dampak Rata-rata Sektor
+    yearly_kurs = df.groupby("tahun")["kurs_usd_idr"].mean()
+    peak_year = int(yearly_kurs.idxmax())
+    peak_kurs_val = float(yearly_kurs.max())
+    low_year = int(yearly_kurs.idxmin())
+    low_kurs_val = float(yearly_kurs.min())
+
+    findings.append(
+        {
+            "judul": "4. Pergeseran Rata-rata Tahunan Kurs USD/IDR Berhubungan dengan Biaya Lintas Sektor",
+            "angka": f"Puncak {peak_year}: Rp {fmt_id(peak_kurs_val, 0)} | Terendah {low_year}: Rp {fmt_id(low_kurs_val, 0)}",
+            "temuan": (
+                f"Rata-rata tahunan kurs USD/IDR bergerak dari Rp {fmt_id(low_kurs_val, 2)} pada tahun {low_year} "
+                f"menuju Rp {fmt_id(peak_kurs_val, 2)} pada tahun {peak_year}, yang berhubungan langsung dengan kenaikan "
+                "rata-rata harga konversi Rupiah pada sektor Energi, Logam, maupun Pertanian."
+            ),
+            "rekomendasi": (
+                "Evaluasi ulang kontrak pembelian jangka panjang setiap pergantian semester dengan memasukkan "
+                "klausul penyesuaian kurs (currency adjustment clause) bila deviasi kurs melebihi 3,00%."
+            ),
+        }
+    )
+
+    return findings
+
+
+================================================================================
+FILE: dashboard/templates/dashboard/base.html
+================================================================================
+
+{% load static %}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}MacroKurs — Analitik Nilai Tukar & Komoditas{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{% static 'css/output.css' %}" />
+  <script src="{% static 'js/plotly.min.js' %}"></script>
+</head>
+<body class="bg-[#F8FAFC] text-[#0F172A] min-h-screen flex flex-col">
+
+  <!-- BILAH NAVIGASI ATAS YANG TENANG & BERSIH -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+
+      <!-- Logo & Identitas Aplikasi -->
+      <a href="{% url 'index' %}" class="flex items-center gap-2.5 shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-[#0072B2] text-white flex items-center justify-center font-extrabold text-base tracking-tight">
+          M
+        </div>
+        <div>
+          <span class="text-base sm:text-lg font-extrabold tracking-tight text-[#0F172A] block leading-none">
+            Macro<span class="text-[#0072B2]">Kurs</span>
+          </span>
+          <span class="text-[11px] font-medium text-slate-500 hidden sm:block mt-0.5">
+            Analitik USD/IDR & Komoditas
+          </span>
+        </div>
+      </a>
+
+      <!-- Menu Navigasi Desktop -->
+      <nav class="hidden md:flex items-center gap-1.5 bg-slate-100 p-1 rounded-full border border-slate-200/80">
+        <a href="{% url 'index' %}"
+           class="px-4 py-1.5 rounded-full text-xs font-bold flex items-center gap-2 transition {% if active_page == 'dashboard' %}bg-white text-[#0072B2] shadow-2xs{% else %}text-slate-700 hover:text-[#0F172A]{% endif %}">
+          <span>Dashboard Utama</span>
+        </a>
+
+        <a href="{% url 'eda' %}"
+           class="px-4 py-1.5 rounded-full text-xs font-bold flex items-center gap-2 transition {% if active_page == 'eda' %}bg-white text-[#0072B2] shadow-2xs{% else %}text-slate-700 hover:text-[#0F172A]{% endif %}">
+          <span>Analisis Statistik (EDA)</span>
+        </a>
+
+        <a href="{% url 'insight' %}"
+           class="px-4 py-1.5 rounded-full text-xs font-bold flex items-center gap-2 transition {% if active_page == 'insight' %}bg-white text-[#0072B2] shadow-2xs{% else %}text-slate-700 hover:text-[#0F172A]{% endif %}">
+          <span>Kesimpulan & Saran</span>
+        </a>
+
+        <a href="{% url 'about' %}"
+           class="px-4 py-1.5 rounded-full text-xs font-bold flex items-center gap-2 transition {% if active_page == 'about' %}bg-white text-[#0072B2] shadow-2xs{% else %}text-slate-700 hover:text-[#0F172A]{% endif %}">
+          <span>Tentang Data</span>
+        </a>
+      </nav>
+
+      <!-- Profil Pengguna & Keluar -->
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="flex items-center gap-2 pl-2 pr-3 py-1 rounded-full bg-slate-100 border border-slate-200">
+          <div class="w-6 h-6 rounded-full bg-[#0F172A] text-white text-xs font-extrabold flex items-center justify-center uppercase">
+            {{ request.user.username|slice:":1" }}
+          </div>
+          <span class="text-xs font-bold text-slate-800 hidden sm:inline">{{ request.user.username }}</span>
+        </div>
+
+        <a href="{% url 'logout' %}" title="Keluar dari aplikasi"
+           class="px-3 py-1.5 rounded-full border border-slate-300 hover:bg-rose-50 hover:border-rose-300 hover:text-rose-700 text-xs font-bold text-slate-700 transition">
+          Keluar
+        </a>
+      </div>
+    </div>
+
+    <!-- Menu Navigasi Mobile -->
+    <nav class="flex md:hidden items-center gap-1.5 overflow-x-auto px-4 py-2.5 border-t border-slate-100 bg-slate-50">
+      <a href="{% url 'index' %}"
+         class="px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'dashboard' %}bg-[#0072B2] text-white{% else %}bg-white border border-slate-200 text-slate-700{% endif %}">
+        Dashboard Utama
+      </a>
+      <a href="{% url 'eda' %}"
+         class="px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'eda' %}bg-[#0072B2] text-white{% else %}bg-white border border-slate-200 text-slate-700{% endif %}">
+        Analisis Statistik (EDA)
+      </a>
+      <a href="{% url 'insight' %}"
+         class="px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'insight' %}bg-[#0072B2] text-white{% else %}bg-white border border-slate-200 text-slate-700{% endif %}">
+        Kesimpulan & Saran
+      </a>
+      <a href="{% url 'about' %}"
+         class="px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'about' %}bg-[#0072B2] text-white{% else %}bg-white border border-slate-200 text-slate-700{% endif %}">
+        Tentang Data
+      </a>
+    </nav>
+  </header>
+
+  <!-- WADAH KONTEN UTAMA -->
+  <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6">
+
+    <!-- Notifikasi Flash Message -->
+    {% if messages %}
+      <div class="mb-5 space-y-2">
+        {% for message in messages %}
+          <div class="px-4 py-3 rounded-xl text-xs sm:text-sm font-semibold border {% if message.tags == 'error' %}bg-rose-50 border-rose-200 text-rose-800{% else %}bg-[#F0F9FF] border-[#BAE6FD] text-[#0369A1]{% endif %}">
+            {{ message }}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- FOOTER RINGKAS STATUS DATASET -->
+  <footer class="bg-white border-t border-slate-200 mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-semibold text-slate-600 tabular-nums">
+      <div class="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <span>Cakupan: <strong class="text-[#0F172A]">4 Komoditas Global</strong> (Energi, Logam, Pertanian)</span>
+        <span>Total Data: <strong class="text-[#0F172A]">{{ global_total_rows }} Observasi</strong></span>
+        <span>Kurs Terakhir ({{ global_latest_date }}): <strong class="text-[#0072B2]">Rp {{ global_latest_kurs }}</strong></span>
+      </div>
+      <span class="text-slate-500">MacroKurs Analitik • Django & Pandas</span>
+    </div>
+  </footer>
+
+</body>
+</html>
+
+
+================================================================================
+FILE: dashboard/templates/dashboard/index.html
+================================================================================
+
+{% extends "dashboard/base.html" %}
+{% block title %}Dashboard Utama — MacroKurs Analitik{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+  <!-- ==================== TINGKAT 1: HEADER RINGKAS, PILIHAN CEPAT & FILTER ==================== -->
+  <section class="bento-card p-5 sm:p-6 space-y-5">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div>
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F0F9FF] border border-[#BAE6FD] text-[#0369A1] text-xs font-bold mb-2">
+          <span class="w-1.5 h-1.5 rounded-full bg-[#0072B2]"></span>
+          <span>Pemantauan Kurs USD/IDR & Komoditas Global</span>
+        </span>
+        <h1 class="text-xl sm:text-2xl font-extrabold text-[#0F172A] tracking-tight">
+          Dampak Pergerakan Dolar terhadap Harga Komoditas di Indonesia
+        </h1>
+        <p class="text-xs sm:text-sm font-medium text-slate-600 mt-1">
+          Periode aktif: <strong class="text-[#0F172A]">{{ filters.start_date }}</strong> s.d. <strong class="text-[#0F172A]">{{ filters.end_date }}</strong> • Fokus saat ini: <strong class="text-[#0072B2]">{{ filters.komoditas }}</strong>
+        </p>
+      </div>
+
+      <!-- Tombol Pengelolaan Data & Laporan -->
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button type="button" onclick="openUploadModal()"
+                class="px-3.5 py-2 rounded-full border border-slate-300 hover:bg-slate-100 text-xs font-bold text-slate-800 transition cursor-pointer">
+          + Impor CSV
+        </button>
+        <a href="{% url 'export_csv' %}?start_date={{ filters.start_date }}&end_date={{ filters.end_date }}&kategori={{ filters.kategori }}&komoditas={{ filters.komoditas }}"
+           class="px-3.5 py-2 rounded-full border border-slate-300 hover:bg-slate-100 text-xs font-bold text-slate-800 transition">
+          Unduh CSV
+        </a>
+        <a href="{% url 'export_pdf' %}?start_date={{ filters.start_date }}&end_date={{ filters.end_date }}&kategori={{ filters.kategori }}&komoditas={{ filters.komoditas }}"
+           class="px-4 py-2 rounded-full bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold transition">
+          Unduh Laporan PDF
+        </a>
+      </div>
+    </div>
+
+    <!-- Pilihan Cepat 4 Komoditas (1 Klik untuk Ganti Fokus Presentasi) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      {% for item in bento.commodity_cards %}
+      <a href="?kategori={{ item.kategori }}&komoditas={{ item.nama }}&start_date={{ filters.start_date }}&end_date={{ filters.end_date }}"
+         class="p-3.5 rounded-xl border transition flex items-center justify-between gap-2 {% if filters.komoditas == item.nama %}bg-[#F0F9FF] border-[#0072B2] ring-1 ring-[#0072B2]{% else %}bg-slate-50/70 border-slate-200 hover:bg-white hover:border-slate-300{% endif %}">
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="text-xs font-extrabold text-[#0F172A] truncate">{{ item.nama }}</span>
+          </div>
+          <p class="text-[11px] font-semibold text-slate-500 mt-0.5 tabular-nums">{{ item.kategori }} • ${{ item.harga_usd }}</p>
+        </div>
+        <div class="text-right shrink-0 tabular-nums">
+          <p class="text-xs font-extrabold text-[#0F172A]">Rp {{ item.harga_idr }}</p>
+          <p class="text-[11px] font-bold {% if item.return_pct >= 0 %}text-[#0072B2]{% else %}text-[#D55E00]{% endif %}">
+            {% if item.return_pct >= 0 %}▲{% else %}▼{% endif %} {{ item.return_pct_fmt }}%
+          </p>
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+
+    <!-- Baris Filter Periode & Kategori yang Langsung Terbuka -->
+    <form method="get" class="pt-4 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+      <div class="lg:col-span-3">
+        <label class="block text-xs font-bold text-slate-700 mb-1">Dari Tanggal</label>
+        <input type="date" name="start_date" value="{{ filters.start_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
+               class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-800" />
+      </div>
+      <div class="lg:col-span-3">
+        <label class="block text-xs font-bold text-slate-700 mb-1">Sampai Tanggal</label>
+        <input type="date" name="end_date" value="{{ filters.end_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
+               class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-800" />
+      </div>
+      <div class="lg:col-span-2">
+        <label class="block text-xs font-bold text-slate-700 mb-1">Sektor</label>
+        <select name="kategori" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-800">
+          <option value="Semua" {% if filters.kategori == 'Semua' %}selected{% endif %}>Semua Sektor</option>
+          {% for kat in filters.kategori_list %}
+            <option value="{{ kat }}" {% if filters.kategori == kat %}selected{% endif %}>{{ kat }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="lg:col-span-2">
+        <label class="block text-xs font-bold text-slate-700 mb-1">Komoditas</label>
+        <select name="komoditas" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-800">
+          <option value="Semua" {% if filters.komoditas == 'Semua' %}selected{% endif %}>Semua Komoditas</option>
+          {% for kom in filters.komoditas_list %}
+            <option value="{{ kom }}" {% if filters.komoditas == kom %}selected{% endif %}>{{ kom }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="lg:col-span-2 flex items-center gap-2">
+        <button type="submit" class="flex-1 px-4 py-2 rounded-xl bg-[#0072B2] hover:bg-[#0369A1] text-white text-xs font-bold transition cursor-pointer">
+          Terapkan
+        </button>
+        <a href="{% url 'index' %}" class="px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-100 text-xs font-bold text-slate-700 transition">
+          Reset
+        </a>
+      </div>
+    </form>
+  </section>
+
+  <!-- ==================== TINGKAT 2: 4 KARTU KPI SEJAJAR ==================== -->
+  <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <!-- KPI 1 -->
+    <div class="bento-card p-5">
+      <p class="text-xs font-bold uppercase tracking-wider text-slate-500">1. Rata-rata Kurs Dolar</p>
+      <p class="text-2xl font-extrabold text-[#0F172A] mt-2 tabular-nums">Rp {{ kpis.avg_kurs_fmt }}</p>
+      <p class="text-xs font-medium text-slate-600 mt-1.5">Nilai tukar rata-rata 1 USD ke Rupiah</p>
+    </div>
+
+    <!-- KPI 2 -->
+    <div class="bento-card p-5">
+      <p class="text-xs font-bold uppercase tracking-wider text-slate-500">2. Perubahan Kurs Periode</p>
+      <p class="text-2xl font-extrabold mt-2 tabular-nums {% if kpis.kurs_change_pct >= 0 %}text-[#D55E00]{% else %}text-[#0072B2]{% endif %}">
+        {% if kpis.kurs_change_pct >= 0 %}▲{% else %}▼{% endif %} {{ kpis.kurs_change_pct_fmt }}%
+      </p>
+      <p class="text-xs font-medium text-slate-600 mt-1.5">
+        {% if kpis.kurs_change_pct >= 0 %}Rupiah melemah terhadap Dolar AS{% else %}Rupiah menguat terhadap Dolar AS{% endif %}
+      </p>
+    </div>
+
+    <!-- KPI 3 -->
+    <div class="bento-card p-5">
+      <p class="text-xs font-bold uppercase tracking-wider text-slate-500">3. Rata-rata Harga ({{ filters.komoditas }})</p>
+      <p class="text-2xl font-extrabold text-[#0F172A] mt-2 tabular-nums">Rp {{ kpis.avg_harga_idr_fmt }}</p>
+      <p class="text-xs font-medium text-slate-600 mt-1.5">Hasil konversi Harga Dunia × Kurs IDR</p>
+    </div>
+
+    <!-- KPI 4 -->
+    <div class="bento-card p-5">
+      <div class="flex items-center justify-between">
+        <p class="text-xs font-bold uppercase tracking-wider text-slate-500">4. Lonjakan Harian Tertinggi</p>
+        <a href="{% url 'eda' %}" class="text-xs font-bold text-[#0072B2] hover:underline">Detail →</a>
+      </div>
+      <p class="text-2xl font-extrabold text-[#0F172A] mt-2 tabular-nums">
+        {{ kpis.max_volatility_pct_fmt }}% <span class="text-xs font-semibold text-slate-500">/ hari</span>
+      </p>
+      <p class="text-xs font-semibold text-slate-700 mt-1.5 truncate" title="{{ kpis.max_volatility_label }}">
+        {{ kpis.max_volatility_label }}
+      </p>
+    </div>
+  </section>
+
+  <!-- ==================== TINGKAT 3: GRAFIK UTAMA TUNGGAL YANG LEGA ==================== -->
+  <section class="bento-card p-5 sm:p-6">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+      <div>
+        <h2 class="text-lg font-extrabold text-[#0F172A]">
+          Pergerakan Kurs USD/IDR vs. Harga {{ filters.komoditas }} dalam Rupiah
+        </h2>
+        <p class="text-xs sm:text-sm font-medium text-slate-600 mt-0.5">
+          Garis biru solid menunjukkan nilai tukar Dolar (sumbu kiri), sedangkan garis oranye putus-putus menunjukkan harga komoditas dalam Rupiah (sumbu kanan).
+        </p>
+      </div>
+
+      <button type="button"
+              onclick="openChartModal('chart-overview-main', 'Pergerakan Kurs USD/IDR vs. Harga {{ filters.komoditas }} dalam Rupiah', 'Perbandingan arah pergerakan kurs Dolar (biru solid) terhadap harga komoditas dalam satuan Rupiah (oranye putus-putus).')"
+              class="px-4 py-2 rounded-full bg-[#F0F9FF] hover:bg-[#E0F2FE] border border-[#BAE6FD] text-[#0369A1] text-xs font-bold self-start sm:self-auto shrink-0 transition cursor-pointer">
+        Perbesar Layar Penuh ⛶
+      </button>
+    </div>
+
+    <!-- Legenda Ringkas 2 Garis -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+      <div class="px-4 py-3 rounded-xl bg-[#F0F9FF] border border-[#BAE6FD] flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <span class="w-5 h-1 bg-[#0072B2] rounded-full inline-block"></span>
+          <span class="text-xs font-bold text-[#0F172A]">Kurs USD/IDR (Sumbu Kiri)</span>
+        </div>
+        <span class="text-xs font-extrabold text-[#0369A1] tabular-nums">Rata-rata Rp {{ kpis.avg_kurs_fmt }}</span>
+      </div>
+
+      <div class="px-4 py-3 rounded-xl bg-[#FFF7ED] border border-[#FED7AA] flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <span class="w-5 h-0.5 border-t-2 border-dashed border-[#D55E00] inline-block"></span>
+          <span class="text-xs font-bold text-[#0F172A]">Harga Konversi IDR (Sumbu Kanan)</span>
+        </div>
+        <span class="text-xs font-extrabold text-[#9A3412] tabular-nums">Rata-rata Rp {{ kpis.avg_harga_idr_fmt }}</span>
+      </div>
+    </div>
+
+    <div id="chart-overview-main"
+         onclick="if (!event.target.closest('.legend')) openChartModal('chart-overview-main', 'Pergerakan Kurs USD/IDR vs. Harga {{ filters.komoditas }} dalam Rupiah', 'Perbandingan arah pergerakan kurs Dolar (biru solid) terhadap harga komoditas dalam satuan Rupiah (oranye putus-putus).')"
+         title="Klik grafik untuk memperbesar layar penuh"
+         class="w-full h-80 cursor-zoom-in"></div>
+  </section>
+
+  <!-- ==================== TINGKAT 4: 4 GRAFIK LANJUTAN DALAM SISTEM TAB ==================== -->
+  <section class="bento-card p-5 sm:p-6">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-200">
+      <div>
+        <h2 class="text-lg font-extrabold text-[#0F172A]">Eksplorasi Grafik Lanjutan</h2>
+        <p class="text-xs sm:text-sm font-medium text-slate-600 mt-0.5">
+          Pilih salah satu tab di bawah ini untuk melihat perbandingan antar komoditas, pertumbuhan tahunan, korelasi titik, atau fluktuasi harian.
+        </p>
+      </div>
+
+      <!-- 4 Tombol Tab Navigasi Grafik -->
+      <div class="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1.5 rounded-2xl border border-slate-200">
+        <button type="button" id="tab-btn-norm" onclick="switchAnalysisTab('norm')"
+                class="px-3.5 py-2 rounded-xl bg-white text-[#0072B2] shadow-2xs text-xs font-bold transition cursor-pointer">
+          1. Perbandingan Kenaikan
+        </button>
+        <button type="button" id="tab-btn-yoy" onclick="switchAnalysisTab('yoy')"
+                class="px-3.5 py-2 rounded-xl text-slate-700 hover:text-[#0F172A] text-xs font-bold transition cursor-pointer">
+          2. Pertumbuhan Tahunan
+        </button>
+        <button type="button" id="tab-btn-scatter" onclick="switchAnalysisTab('scatter')"
+                class="px-3.5 py-2 rounded-xl text-slate-700 hover:text-[#0F172A] text-xs font-bold transition cursor-pointer">
+          3. Hubungan Kurs & Harga
+        </button>
+        <button type="button" id="tab-btn-dist" onclick="switchAnalysisTab('dist')"
+                class="px-3.5 py-2 rounded-xl text-slate-700 hover:text-[#0F172A] text-xs font-bold transition cursor-pointer">
+          4. Fluktuasi Harian
+        </button>
+      </div>
+    </div>
+
+    <!-- TAB PANEL 1: PERBANDINGAN KENAIKAN (BASE = 100) -->
+    <div id="tab-panel-norm">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+        <div>
+          <h3 class="text-base font-extrabold text-[#0F172A]">Komoditas Mana yang Kenaikan Harganya Paling Tinggi? (Indeks Awal = 100)</h3>
+          <p class="text-xs font-medium text-slate-600">Semua aset dimulai dari titik yang sama di angka 100 agar persentase kenaikannya adil untuk dibandingkan.</p>
+        </div>
+        <button type="button" onclick="openChartModal('chart-normalized', 'Perbandingan Kenaikan Lintas Komoditas (Indeks Awal = 100)', 'Semua aset dimulai dari indeks 100 agar persentase kenaikannya mudah dibandingkan.')"
+                class="px-3.5 py-1.5 rounded-full bg-[#F0F9FF] hover:bg-[#E0F2FE] border border-[#BAE6FD] text-[#0369A1] text-xs font-bold self-start sm:self-auto shrink-0 transition cursor-pointer">
+          Perbesar ⛶
+        </button>
+      </div>
+      <div id="chart-normalized"
+           onclick="if (!event.target.closest('.legend')) openChartModal('chart-normalized', 'Perbandingan Kenaikan Lintas Komoditas (Indeks Awal = 100)', 'Semua aset dimulai dari indeks 100 agar persentase kenaikannya mudah dibandingkan.')"
+           class="w-full h-80 cursor-zoom-in"></div>
+    </div>
+
+    <!-- TAB PANEL 2: PERTUMBUHAN TAHUNAN (YoY %) -->
+    <div id="tab-panel-yoy" class="hidden">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+        <div>
+          <h3 class="text-base font-extrabold text-[#0F172A]">Berapa Persen Perubahan Rata-rata Harga Tiap Tahun? (YoY %)</h3>
+          <p class="text-xs font-medium text-slate-600">Batang di atas garis nol menandakan kenaikan rata-rata harga dibanding tahun sebelumnya.</p>
+        </div>
+        <button type="button" onclick="openChartModal('chart-bar-yoy', 'Pertumbuhan Harga Tahunan (YoY %)', 'Persentase perubahan rata-rata harga konversi Rupiah dari tahun ke tahun.')"
+                class="px-3.5 py-1.5 rounded-full bg-[#F0F9FF] hover:bg-[#E0F2FE] border border-[#BAE6FD] text-[#0369A1] text-xs font-bold self-start sm:self-auto shrink-0 transition cursor-pointer">
+          Perbesar ⛶
+        </button>
+      </div>
+      <div id="chart-bar-yoy"
+           onclick="if (!event.target.closest('.legend')) openChartModal('chart-bar-yoy', 'Pertumbuhan Harga Tahunan (YoY %)', 'Persentase perubahan rata-rata harga konversi Rupiah dari tahun ke tahun.')"
+           class="w-full h-80 cursor-zoom-in"></div>
+    </div>
+
+    <!-- TAB PANEL 3: HUBUNGAN KURS & HARGA (SCATTER PLOT) -->
+    <div id="tab-panel-scatter" class="hidden">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+        <div>
+          <h3 class="text-base font-extrabold text-[#0F172A]">Apakah Saat Dolar Naik, Harga Komoditas dalam Rupiah Ikut Naik?</h3>
+          <p class="text-xs font-medium text-slate-600">Setiap titik mewakili satu hari perdagangan. Pola sebaran miring ke kanan atas menandakan hubungan searah.</p>
+        </div>
+        <button type="button" onclick="openChartModal('chart-scatter', 'Hubungan Kurs USD/IDR vs. Harga Komoditas IDR (Scatter Plot)', 'Pola sebaran titik harian antara nilai tukar Dolar dan harga konversi Rupiah.')"
+                class="px-3.5 py-1.5 rounded-full bg-[#F0F9FF] hover:bg-[#E0F2FE] border border-[#BAE6FD] text-[#0369A1] text-xs font-bold self-start sm:self-auto shrink-0 transition cursor-pointer">
+          Perbesar ⛶
+        </button>
+      </div>
+      <div id="chart-scatter"
+           onclick="if (!event.target.closest('.legend')) openChartModal('chart-scatter', 'Hubungan Kurs USD/IDR vs. Harga Komoditas IDR (Scatter Plot)', 'Pola sebaran titik harian antara nilai tukar Dolar dan harga konversi Rupiah.')"
+           class="w-full h-80 cursor-zoom-in"></div>
+    </div>
+
+    <!-- TAB PANEL 4: FLUKTUASI HARIAN (BOXPLOT & HISTOGRAM) -->
+    <div id="tab-panel-dist" class="hidden">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+        <div>
+          <h3 class="text-base font-extrabold text-[#0F172A]">Seberapa Liar Naik-Turun Harga Harian Tiap Komoditas?</h3>
+          <p class="text-xs font-medium text-slate-600">Kotak yang lebih panjang dan titik di luar garis menandakan fluktuasi harian yang lebih tajam.</p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <div class="inline-flex rounded-full bg-slate-100 p-1 border border-slate-200 text-xs font-bold">
+            <button type="button" id="btn-dist-box" onclick="switchDistChart('box')" class="px-3 py-1 rounded-full bg-white text-[#0F172A] shadow-2xs cursor-pointer">Boxplot</button>
+            <button type="button" id="btn-dist-hist" onclick="switchDistChart('hist')" class="px-3 py-1 rounded-full text-slate-600 cursor-pointer">Histogram</button>
+          </div>
+          <button type="button" onclick="openActiveDistModal()"
+                  class="px-3.5 py-1.5 rounded-full bg-[#F0F9FF] hover:bg-[#E0F2FE] border border-[#BAE6FD] text-[#0369A1] text-xs font-bold transition cursor-pointer">
+            Perbesar ⛶
+          </button>
+        </div>
+      </div>
+      <div id="chart-boxplot"
+           onclick="if (!event.target.closest('.legend')) openChartModal('chart-boxplot', 'Fluktuasi Harga Harian — Boxplot (Daily Return %)', 'Sebaran kuartil dan lonjakan ekstrem harian antar komoditas.')"
+           class="w-full h-80 cursor-zoom-in"></div>
+      <div id="chart-histogram"
+           onclick="if (!event.target.closest('.legend')) openChartModal('chart-histogram', 'Fluktuasi Harga Harian — Histogram (Daily Return %)', 'Frekuensi perubahan persentase harga harian antar komoditas.')"
+           class="w-full h-80 hidden cursor-zoom-in"></div>
+    </div>
+  </section>
+
+  <!-- ==================== TABEL OBSERVASI HARIAN TERBARU ==================== -->
+  <section class="bento-card p-5 sm:p-6">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+      <div>
+        <h2 class="text-base font-extrabold text-[#0F172A]">Catatan Data Harian Terbaru</h2>
+        <p class="text-xs font-medium text-slate-600">6 baris observasi paling akhir sesuai filter yang sedang aktif.</p>
+      </div>
+      <a href="{% url 'eda' %}" class="text-xs font-bold text-[#0072B2] hover:underline">
+        Lihat seluruh analisis statistik & outlier →
+      </a>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full text-xs sm:text-sm text-left tabular-nums">
+        <thead>
+          <tr class="text-xs font-bold uppercase tracking-wider text-slate-700 bg-slate-100 border-b border-slate-200">
+            <th class="py-3 px-3 rounded-tl-xl">Tanggal</th>
+            <th class="py-3 px-3">Komoditas</th>
+            <th class="py-3 px-3">Sektor</th>
+            <th class="py-3 px-3 text-right">Kurs USD/IDR</th>
+            <th class="py-3 px-3 text-right">Harga Dunia (USD)</th>
+            <th class="py-3 px-3 text-right">Harga Konversi (IDR)</th>
+            <th class="py-3 px-3 text-right rounded-tr-xl">Perubahan Harian</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200 font-medium text-slate-800">
+          {% for row in recent_rows %}
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-3 px-3 font-bold text-[#0F172A]">{{ row.tanggal }}</td>
+            <td class="py-3 px-3 font-bold text-slate-800">{{ row.komoditas }}</td>
+            <td class="py-3 px-3">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {% if row.kategori == 'Energi' %}bg-[#FFEDD5] text-[#9A3412]{% elif row.kategori == 'Logam' %}bg-[#E0F2FE] text-[#0369A1]{% else %}bg-[#CCFBF1] text-[#0F766E]{% endif %}">
+                {{ row.kategori }}
+              </span>
+            </td>
+            <td class="py-3 px-3 text-right text-slate-700">Rp {{ row.kurs_usd_idr }}</td>
+            <td class="py-3 px-3 text-right text-slate-700">${{ row.harga_usd }}</td>
+            <td class="py-3 px-3 text-right font-extrabold text-[#0F172A]">Rp {{ row.harga_idr }}</td>
+            <td class="py-3 px-3 text-right font-extrabold {% if row.daily_return >= 0 %}text-[#0072B2]{% else %}text-[#D55E00]{% endif %}">
+              {% if row.daily_return >= 0 %}▲{% else %}▼{% endif %} {{ row.daily_return_fmt }}%
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="7" class="py-6 text-center text-xs font-medium text-slate-500">Belum ada data observasi.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+</div>
+
+<!-- MODAL UPLOAD CSV -->
+<div id="upload-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-xl">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="text-base font-extrabold text-[#0F172A]">Perbarui Dataset via CSV</h3>
+      <button type="button" onclick="closeUploadModal()" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-center cursor-pointer">✕</button>
+    </div>
+    <p class="text-xs font-medium text-slate-600 mb-4 leading-relaxed">
+      Unggah file CSV dengan kolom <code class="bg-slate-100 text-slate-800 font-bold px-1.5 py-0.5 rounded">Tanggal, Kategori, Komoditas, Kurs_USD_IDR, Harga_USD</code>. Data akan dibersihkan otomatis oleh pipeline Pandas.
+    </p>
+    <form method="post" action="{% url 'upload_csv' %}" enctype="multipart/form-data" class="space-y-4">
+      {% csrf_token %}
+      <input type="file" name="csv_file" accept=".csv" required class="w-full text-xs font-medium text-slate-700 border border-slate-300 rounded-xl p-3 file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-[#E0F2FE] file:text-[#0369A1]" />
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeUploadModal()" class="px-4 py-2 rounded-full text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer">Batal</button>
+        <button type="submit" class="px-5 py-2 rounded-full bg-[#0072B2] hover:bg-[#0369A1] text-white text-xs font-bold cursor-pointer">Proses & Simpan</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL FULLSCREEN GRAFIK -->
+<div id="chart-fullscreen-modal" onclick="if (event.target === this) closeChartModal()"
+     class="hidden fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
+  <div class="bg-white rounded-2xl w-full max-w-7xl h-[90vh] p-4 sm:p-6 shadow-2xl flex flex-col">
+    <div class="flex items-center justify-between gap-3 pb-3 mb-3 border-b border-slate-200 shrink-0">
+      <div class="min-w-0">
+        <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#F0F9FF] border border-[#BAE6FD] text-[#0369A1] text-xs font-bold mb-1">
+          Tampilan Layar Penuh
+        </span>
+        <h3 id="fullscreen-chart-title" class="text-base sm:text-lg font-extrabold text-[#0F172A] truncate">
+          Detail Grafik
+        </h3>
+        <p id="fullscreen-chart-subtitle" class="text-xs font-medium text-slate-600 truncate">
+          Arahkan kursor ke titik data untuk melihat detail nilai, atau klik nama seri pada legenda bawah.
+        </p>
+      </div>
+      <button type="button" onclick="closeChartModal()"
+              class="px-4 py-2 rounded-full bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition cursor-pointer">
+        <span>Tutup</span>
+        <span class="text-white/75 text-[11px]">(Esc)</span>
+      </button>
+    </div>
+
+    <div id="fullscreen-chart-canvas" class="w-full flex-1 min-h-0"></div>
+  </div>
+</div>
+
+{{ charts_payload|json_script:"charts-data" }}
+<script>
+  function openUploadModal() {
+    document.getElementById("upload-modal").classList.remove("hidden");
+  }
+  function closeUploadModal() {
+    document.getElementById("upload-modal").classList.add("hidden");
+  }
+
+  function switchAnalysisTab(tabKey) {
+    const tabs = ["norm", "yoy", "scatter", "dist"];
+    const activeBtnClass = "px-3.5 py-2 rounded-xl bg-white text-[#0072B2] shadow-2xs text-xs font-bold transition cursor-pointer";
+    const inactiveBtnClass = "px-3.5 py-2 rounded-xl text-slate-700 hover:text-[#0F172A] text-xs font-bold transition cursor-pointer";
+
+    tabs.forEach((key) => {
+      const panel = document.getElementById("tab-panel-" + key);
+      const btn = document.getElementById("tab-btn-" + key);
+      if (!panel || !btn) return;
+
+      if (key === tabKey) {
+        panel.classList.remove("hidden");
+        btn.className = activeBtnClass;
+      } else {
+        panel.classList.add("hidden");
+        btn.className = inactiveBtnClass;
+      }
+    });
+
+    if (tabKey === "norm") {
+      Plotly.Plots.resize(document.getElementById("chart-normalized"));
+    } else if (tabKey === "yoy") {
+      Plotly.Plots.resize(document.getElementById("chart-bar-yoy"));
+    } else if (tabKey === "scatter") {
+      Plotly.Plots.resize(document.getElementById("chart-scatter"));
+    } else if (tabKey === "dist") {
+      const isHist = !document.getElementById("chart-histogram").classList.contains("hidden");
+      Plotly.Plots.resize(document.getElementById(isHist ? "chart-histogram" : "chart-boxplot"));
+    }
+  }
+
+  function switchDistChart(mode) {
+    const boxEl = document.getElementById("chart-boxplot");
+    const histEl = document.getElementById("chart-histogram");
+    const btnBox = document.getElementById("btn-dist-box");
+    const btnHist = document.getElementById("btn-dist-hist");
+    if (mode === "box") {
+      boxEl.classList.remove("hidden");
+      histEl.classList.add("hidden");
+      btnBox.className = "px-3 py-1 rounded-full bg-white text-[#0F172A] shadow-2xs cursor-pointer";
+      btnHist.className = "px-3 py-1 rounded-full text-slate-600 cursor-pointer";
+      Plotly.Plots.resize(boxEl);
+    } else {
+      histEl.classList.remove("hidden");
+      boxEl.classList.add("hidden");
+      btnHist.className = "px-3 py-1 rounded-full bg-white text-[#0F172A] shadow-2xs cursor-pointer";
+      btnBox.className = "px-3 py-1 rounded-full text-slate-600 cursor-pointer";
+      Plotly.Plots.resize(histEl);
+    }
+  }
+
+  function openActiveDistModal() {
+    const isHistVisible = !document.getElementById("chart-histogram").classList.contains("hidden");
+    if (isHistVisible) {
+      openChartModal(
+        "chart-histogram",
+        "Fluktuasi Harga Harian — Histogram (Daily Return %)",
+        "Frekuensi perubahan persentase harga harian antar komoditas."
+      );
+    } else {
+      openChartModal(
+        "chart-boxplot",
+        "Fluktuasi Harga Harian — Boxplot (Daily Return %)",
+        "Sebaran kuartil dan lonjakan ekstrem harian antar komoditas."
+      );
+    }
+  }
+
+  function openChartModal(chartId, title, subtitle) {
+    const sourceEl = document.getElementById(chartId);
+    const modalEl = document.getElementById("chart-fullscreen-modal");
+    const canvasEl = document.getElementById("fullscreen-chart-canvas");
+    if (!sourceEl || !sourceEl.data || !modalEl || !canvasEl) return;
+
+    document.getElementById("fullscreen-chart-title").textContent = title || "Detail Grafik";
+    if (subtitle) {
+      document.getElementById("fullscreen-chart-subtitle").textContent = subtitle;
+    }
+
+    modalEl.classList.remove("hidden");
+    document.body.classList.add("overflow-hidden");
+
+    const clonedData = JSON.parse(JSON.stringify(sourceEl.data));
+    const clonedLayout = JSON.parse(JSON.stringify(sourceEl.layout || {}));
+
+    delete clonedLayout.width;
+    delete clonedLayout.height;
+    clonedLayout.autosize = true;
+    clonedLayout.showlegend = true;
+    clonedLayout.dragmode = false;
+    if (clonedLayout.xaxis) clonedLayout.xaxis.fixedrange = true;
+    if (clonedLayout.yaxis) clonedLayout.yaxis.fixedrange = true;
+    if (clonedLayout.yaxis2) clonedLayout.yaxis2.fixedrange = true;
+
+    clonedLayout.font = { family: "Plus Jakarta Sans, Inter, sans-serif", size: 13, color: "#0F172A" };
+    clonedLayout.margin = {
+      t: 36,
+      r: clonedLayout.yaxis2 ? 76 : 64,
+      b: 72,
+      l: 76
+    };
+    clonedLayout.legend = {
+      orientation: "h",
+      y: -0.15,
+      font: { size: 12, color: "#0F172A" },
+      itemclick: "toggle",
+      itemdoubleclick: "toggleothers"
+    };
+
+    Plotly.purge(canvasEl);
+    Plotly.newPlot(canvasEl, clonedData, clonedLayout, {
+      responsive: true,
+      displayModeBar: false,
+      scrollZoom: false
+    });
+  }
+
+  function closeChartModal() {
+    const modalEl = document.getElementById("chart-fullscreen-modal");
+    const canvasEl = document.getElementById("fullscreen-chart-canvas");
+    if (modalEl) modalEl.classList.add("hidden");
+    document.body.classList.remove("overflow-hidden");
+    if (canvasEl) Plotly.purge(canvasEl);
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      closeChartModal();
+    }
+  });
+
+  window.addEventListener("resize", function () {
+    const modalEl = document.getElementById("chart-fullscreen-modal");
+    const canvasEl = document.getElementById("fullscreen-chart-canvas");
+    if (modalEl && !modalEl.classList.contains("hidden") && canvasEl) {
+      Plotly.Plots.resize(canvasEl);
+    }
+  });
+
+  const payload = JSON.parse(document.getElementById("charts-data").textContent || "{}");
+
+  const okabeItoColors = ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00"];
+  const markerSymbols = ["circle", "square", "diamond", "triangle-up", "cross"];
+
+  const sharedFont = { family: "Plus Jakarta Sans, Inter, sans-serif", size: 12, color: "#1E293B" };
+  const floatingTooltip = {
+    bgcolor: "#FFFFFF",
+    bordercolor: "#CBD5E1",
+    font: { family: "Plus Jakarta Sans, sans-serif", size: 12, color: "#0F172A" }
+  };
+  const cfg = { responsive: true, displayModeBar: false };
+
+  // 1. GRAFIK UTAMA: KURS USD/IDR VS HARGA KOMODITAS (IDR)
+  if (payload.dual_axis) {
+    Plotly.newPlot("chart-overview-main", [
+      {
+        x: payload.dual_axis.dates,
+        y: payload.dual_axis.kurs,
+        name: "Kurs USD/IDR",
+        type: "scatter",
+        mode: "lines",
+        line: { color: "#0072B2", width: 2.6, shape: "spline", smoothing: 1.0, dash: "solid" },
+        fill: "tozeroy",
+        fillcolor: "rgba(0, 114, 178, 0.08)",
+        hovertemplate: "Rp %{y:,.2f}<extra>Kurs USD/IDR</extra>"
+      },
+      {
+        x: payload.dual_axis.dates,
+        y: payload.dual_axis.secondary,
+        name: payload.dual_axis.secondary_title,
+        yaxis: "y2",
+        type: "scatter",
+        mode: "lines",
+        line: { color: "#D55E00", width: 2.6, shape: "spline", smoothing: 1.0, dash: "8px,4px" },
+        fill: "tozeroy",
+        fillcolor: "rgba(213, 94, 0, 0.06)",
+        hovertemplate: "Rp %{y:,.0f}<extra>" + payload.dual_axis.secondary_title + "</extra>"
+      }
+    ], {
+      margin: { t: 12, r: 64, b: 36, l: 64 },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "rgba(0,0,0,0)",
+      font: sharedFont,
+      separators: ",.",
+      showlegend: false,
+      hovermode: "x unified",
+      hoverlabel: floatingTooltip,
+      xaxis: { showgrid: false, zeroline: false, nticks: 8, tickfont: { size: 11, color: "#1E293B" } },
+      yaxis: { range: payload.dual_axis.kurs_range, gridcolor: "#E2E8F0", zeroline: false, tickformat: ",.0f", tickfont: { size: 11, color: "#0369A1" } },
+      yaxis2: { range: payload.dual_axis.secondary_range, overlaying: "y", side: "right", showgrid: false, zeroline: false, tickformat: ",.0f", tickfont: { size: 11, color: "#9A3412" } }
+    }, cfg);
+  }
+
+  // 2. TAB 1: PERBANDINGAN KENAIKAN TERINDEKS (BASE = 100)
+  if (payload.norm_series) {
+    const cleanDashPatterns = ["solid", "8px,4px", "14px,4px,3px,4px", "4px,4px"];
+    const normTraces = [];
+
+    payload.norm_series.forEach((s, idx) => {
+      const lineColor = s.is_kurs ? "#0F172A" : okabeItoColors[(idx - 1) % okabeItoColors.length];
+      const dashStyle = s.is_kurs ? "10px,5px" : cleanDashPatterns[(idx - 1) % cleanDashPatterns.length];
+      const symbolType = s.is_kurs ? "diamond" : markerSymbols[(idx - 1) % markerSymbols.length];
+      const lastDate = s.last_date || (s.dates && s.dates[s.dates.length - 1]);
+      const lastVal = typeof s.last_val === "number" ? s.last_val : (s.values && s.values[s.values.length - 1]);
+
+      normTraces.push({
+        x: s.dates,
+        y: s.values,
+        name: s.name,
+        legendgroup: s.name,
+        type: "scatter",
+        mode: "lines",
+        line: {
+          color: lineColor,
+          width: s.is_kurs ? 2.8 : 2.3,
+          dash: dashStyle,
+          shape: "spline",
+          smoothing: 0.65
+        },
+        hovertemplate: "<b>%{y:,.1f}</b><extra>" + s.name + "</extra>"
+      });
+
+      if (lastDate !== undefined && typeof lastVal === "number") {
+        normTraces.push({
+          x: [lastDate],
+          y: [lastVal],
+          name: s.name,
+          legendgroup: s.name,
+          showlegend: false,
+          type: "scatter",
+          mode: "markers+text",
+          text: [" " + lastVal.toLocaleString("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 })],
+          textposition: "middle right",
+          textfont: { family: "Plus Jakarta Sans, sans-serif", size: 11, color: lineColor },
+          marker: {
+            color: lineColor,
+            symbol: symbolType,
+            size: 8,
+            line: { color: "#FFFFFF", width: 1.5 }
+          },
+          hoverinfo: "skip"
+        });
+      }
+    });
+
+    Plotly.newPlot("chart-normalized", normTraces, {
+      margin: { t: 16, r: 64, b: 58, l: 54 },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "rgba(0,0,0,0)",
+      font: sharedFont,
+      separators: ",.",
+      hovermode: "x unified",
+      hoverlabel: floatingTooltip,
+      legend: {
+        orientation: "h",
+        y: -0.2,
+        font: { size: 12, color: "#0F172A" },
+        itemclick: "toggle",
+        itemdoubleclick: "toggleothers"
+      },
+      shapes: [
+        {
+          type: "line",
+          xref: "paper",
+          x0: 0,
+          x1: 1,
+          yref: "y",
+          y0: 100,
+          y1: 100,
+          line: { color: "#64748B", width: 1.4, dash: "dot" }
+        }
+      ],
+      xaxis: { showgrid: false, nticks: 8, tickfont: { size: 11, color: "#1E293B" } },
+      yaxis: { gridcolor: "#E2E8F0", zeroline: false, tickformat: ",.0f", tickfont: { size: 11, color: "#1E293B" } }
+    }, cfg);
+  }
+
+  // 3. TAB 2: PERTUMBUHAN TAHUNAN (YoY %)
+  if (payload.bar_series) {
+    Plotly.newPlot("chart-bar-yoy", payload.bar_series.map((s, idx) => ({
+      x: s.years,
+      y: s.values,
+      name: s.name,
+      type: "bar",
+      marker: {
+        color: okabeItoColors[idx % okabeItoColors.length],
+        line: { color: "#FFFFFF", width: 1 }
+      },
+      hovertemplate: "%{y:+,.2f}%<extra>" + s.name + "</extra>"
+    })), {
+      margin: { t: 14, r: 20, b: 54, l: 54 },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "rgba(0,0,0,0)",
+      font: sharedFont,
+      separators: ",.",
+      barmode: "group",
+      bargap: 0.25,
+      hoverlabel: floatingTooltip,
+      legend: { orientation: "h", y: -0.2, font: { size: 12, color: "#0F172A" } },
+      xaxis: { showgrid: false, tickfont: { size: 11, color: "#1E293B" } },
+      yaxis: { gridcolor: "#E2E8F0", zerolinecolor: "#64748B", ticksuffix: "%", tickfont: { size: 11, color: "#1E293B" } }
+    }, cfg);
+  }
+
+  // 4. TAB 3: SCATTER PLOT HUBUNGAN KURS VS HARGA IDR
+  if (payload.scatter_series) {
+    Plotly.newPlot("chart-scatter", payload.scatter_series.map((s, idx) => ({
+      x: s.x,
+      y: s.y,
+      name: s.name,
+      mode: "markers",
+      type: "scatter",
+      marker: {
+        color: okabeItoColors[idx % okabeItoColors.length],
+        symbol: markerSymbols[idx % markerSymbols.length],
+        size: 6,
+        opacity: 0.78,
+        line: { color: "#FFFFFF", width: 0.5 }
+      },
+      hovertemplate: "Kurs: Rp %{x:,.2f}<br>Harga: Rp %{y:,.0f}<extra>" + s.name + "</extra>"
+    })), {
+      margin: { t: 14, r: 20, b: 58, l: 68 },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "rgba(0,0,0,0)",
+      font: sharedFont,
+      separators: ",.",
+      hoverlabel: floatingTooltip,
+      legend: { orientation: "h", y: -0.2, font: { size: 12, color: "#0F172A" } },
+      xaxis: { gridcolor: "#E2E8F0", tickformat: ",.0f", tickfont: { size: 11, color: "#1E293B" }, title: { text: "Kurs USD/IDR (Rp)", font: { size: 11, color: "#1E293B" } } },
+      yaxis: { gridcolor: "#E2E8F0", tickformat: ",.0f", tickfont: { size: 11, color: "#1E293B" } }
+    }, cfg);
+  }
+
+  // 5. TAB 4: BOXPLOT & HISTOGRAM FLUKTUASI HARIAN
+  if (payload.dist_series) {
+    Plotly.newPlot("chart-boxplot", payload.dist_series.map((s, idx) => ({
+      y: s.returns,
+      name: s.name,
+      type: "box",
+      boxpoints: "outliers",
+      marker: {
+        color: okabeItoColors[idx % okabeItoColors.length],
+        symbol: markerSymbols[idx % markerSymbols.length],
+        size: 5
+      }
+    })), {
+      margin: { t: 14, r: 20, b: 48, l: 54 },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "rgba(0,0,0,0)",
+      font: sharedFont,
+      separators: ",.",
+      showlegend: false,
+      hoverlabel: floatingTooltip,
+      xaxis: { tickfont: { size: 11, color: "#1E293B" } },
+      yaxis: { gridcolor: "#E2E8F0", ticksuffix: "%", tickfont: { size: 11, color: "#1E293B" } }
+    }, cfg);
+
+    Plotly.newPlot("chart-histogram", payload.dist_series.map((s, idx) => ({
+      x: s.returns,
+      name: s.name,
+      type: "histogram",
+      opacity: 0.65,
+      nbinsx: 45,
+      marker: {
+        color: okabeItoColors[idx % okabeItoColors.length],
+        line: { color: "#FFFFFF", width: 0.6 }
+      }
+    })), {
+      margin: { t: 14, r: 20, b: 54, l: 54 },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "rgba(0,0,0,0)",
+      font: sharedFont,
+      separators: ",.",
+      barmode: "overlay",
+      hoverlabel: floatingTooltip,
+      legend: { orientation: "h", y: -0.2, font: { size: 12, color: "#0F172A" } },
+      xaxis: { ticksuffix: "%", tickfont: { size: 11, color: "#1E293B" } },
+      yaxis: { gridcolor: "#E2E8F0", tickfont: { size: 11, color: "#1E293B" } }
+    }, cfg);
+  }
+</script>
+{% endblock %}
+
+
+================================================================================
+FILE: dashboard/templates/dashboard/eda.html
+================================================================================
+
+{% extends "dashboard/base.html" %}
+{% block title %}Analisis EDA — MacroKurs Analitik{% endblock %}
+
+{% block content %}
+<div class="space-y-5">
+
+  <!-- Header & Filter Ringkas -->
+  <div class="bento-card p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div>
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#E0F2FE] text-[#0369A1] text-xs font-bold mb-2">
+        <span class="w-1.5 h-1.5 rounded-full bg-[#0072B2]"></span>
+        <span>Exploratory Data Analysis</span>
+      </div>
+      <h1 class="text-lg sm:text-xl font-extrabold text-[#111314] tracking-tight">Statistik Deskriptif, Outlier IQR & Korelasi</h1>
+      <p class="text-xs font-semibold text-slate-600 mt-1">Periode aktif: {{ filters.start_date }} s.d. {{ filters.end_date }} • Sektor: {{ filters.kategori }}</p>
+    </div>
+
+    <form method="get" class="flex flex-wrap items-center gap-2">
+      <select name="kategori" class="px-3.5 py-1.5 rounded-full border border-slate-300 bg-slate-50 text-xs font-bold text-slate-800">
+        <option value="Semua" {% if filters.kategori == 'Semua' %}selected{% endif %}>Semua Sektor</option>
+        {% for kat in filters.kategori_list %}
+          <option value="{{ kat }}" {% if filters.kategori == kat %}selected{% endif %}>{{ kat }}</option>
+        {% endfor %}
+      </select>
+      <select name="komoditas" class="px-3.5 py-1.5 rounded-full border border-slate-300 bg-slate-50 text-xs font-bold text-slate-800">
+        <option value="Semua" {% if filters.komoditas == 'Semua' %}selected{% endif %}>Semua Komoditas</option>
+        {% for kom in filters.komoditas_list %}
+          <option value="{{ kom }}" {% if filters.komoditas == kom %}selected{% endif %}>{{ kom }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="px-4 py-1.5 rounded-full bg-[#111314] hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer">
+        Filter
+      </button>
+      <a href="{% url 'eda' %}" class="px-3.5 py-1.5 rounded-full border border-slate-300 hover:bg-slate-100 text-xs font-bold text-slate-700 transition">Reset</a>
+    </form>
+  </div>
+
+  <!-- Baris Bento 2 Kolom: Heatmap Korelasi & Ringkasan Outlier IQR -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+    <!-- Heatmap Matriks Korelasi Pearson (7 Kolom) -->
+    <div class="bento-card p-5 sm:p-6 lg:col-span-7">
+      <div class="flex items-center justify-between gap-2 mb-1">
+        <h2 class="text-base font-bold text-[#111314]">Matriks Korelasi Pearson (Heatmap)</h2>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span class="hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-slate-200/80 text-slate-800 text-xs font-bold">-1,0 s.d. +1,0</span>
+          <button type="button" onclick="openEdaChartModal('chart-corr-heatmap', 'Matriks Korelasi Pearson (Heatmap)', 'Skala divergen Okabe-Ito: Oranye (-1,0 berlawanan arah) hingga Biru (+1,0 searah kuat).')"
+                  class="px-3 py-1 rounded-full bg-[#E0F2FE] hover:bg-[#BAE6FD] text-[#0369A1] text-xs font-bold transition cursor-pointer">
+            Perbesar ⛶
+          </button>
+        </div>
+      </div>
+      <p class="text-xs font-medium text-slate-600 mb-3">Klik matriks untuk memperbesar layar penuh. Skala warna Okabe-Ito: Oranye (berlawanan arah) hingga Biru (searah kuat).</p>
+      <div id="chart-corr-heatmap"
+           onclick="openEdaChartModal('chart-corr-heatmap', 'Matriks Korelasi Pearson (Heatmap)', 'Skala divergen Okabe-Ito: Oranye (-1,0 berlawanan arah) hingga Biru (+1,0 searah kuat).')"
+           title="Klik heatmap untuk memperbesar layar penuh"
+           class="w-full h-80 cursor-zoom-in"></div>
+    </div>
+
+    <!-- Deteksi Outlier Metode IQR (5 Kolom) -->
+    <div class="bento-card p-5 sm:p-6 lg:col-span-5 flex flex-col justify-between">
+      <div>
+        <div class="flex items-center justify-between mb-1">
+          <h2 class="text-base font-bold text-[#111314]">Deteksi Outlier (Metode IQR)</h2>
+          <span class="px-2.5 py-0.5 rounded-full bg-[#FFEDD5] text-[#9A3412] text-xs font-bold">1,5 × IQR</span>
+        </div>
+        <p class="text-xs font-medium text-slate-600 mb-4">Batas normal perubahan persentase harian sebelum dikategorikan sebagai anomali.</p>
+
+        <div class="space-y-3">
+          {% for o in eda.outlier_summary %}
+          <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-[#111314] truncate">{{ o.komoditas }}</p>
+              <p class="text-xs font-medium text-slate-700 mt-0.5 tabular-nums">
+                Batas normal: <span class="text-[#D55E00] font-bold">{{ o.lower_bound }}%</span> s.d. <span class="text-[#0072B2] font-bold">{{ o.upper_bound }}%</span>
+              </p>
+            </div>
+            <div class="text-right shrink-0">
+              <span class="px-2.5 py-1 rounded-full bg-[#111314] text-white text-xs font-bold tabular-nums">
+                {{ o.outlier_count }} hari
+              </span>
+              <p class="text-xs font-semibold text-slate-600 mt-1 tabular-nums">IQR: {{ o.iqr }}%</p>
+            </div>
+          </div>
+          {% empty %}
+          <p class="text-xs font-medium text-slate-600 py-8 text-center">Data tidak tersedia untuk perhitungan IQR.</p>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="mt-4 pt-3 border-t border-slate-200 text-xs font-semibold text-slate-600 flex justify-between">
+        <span>Rumus Bawah: Q1 − 1,5×IQR</span>
+        <span>Rumus Atas: Q3 + 1,5×IQR</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tabel Statistik Deskriptif -->
+  <div class="bento-card p-5 sm:p-6">
+    <div class="flex items-center justify-between mb-4">
+      <div>
+        <h2 class="text-base font-bold text-[#111314]">Statistik Deskriptif Variabel Utama</h2>
+        <p class="text-xs font-medium text-slate-600">Ringkasan pemusatan dan sebaran data hasil pipeline Pandas (<code class="text-slate-800 font-bold">.describe()</code>).</p>
+      </div>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full text-xs sm:text-sm text-left tabular-nums">
+        <thead>
+          <tr class="text-xs font-bold uppercase tracking-wider text-slate-800 bg-slate-100/80 border-b border-slate-200">
+            <th class="py-3 px-3 rounded-tl-xl">Variabel</th>
+            <th class="py-3 px-3 text-right">Count</th>
+            <th class="py-3 px-3 text-right">Mean</th>
+            <th class="py-3 px-3 text-right">Std Dev</th>
+            <th class="py-3 px-3 text-right">Min</th>
+            <th class="py-3 px-3 text-right">Q1 (25%)</th>
+            <th class="py-3 px-3 text-right">Median (50%)</th>
+            <th class="py-3 px-3 text-right">Q3 (75%)</th>
+            <th class="py-3 px-3 text-right rounded-tr-xl">Max</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200 font-medium text-slate-800">
+          {% for r in eda.desc_rows %}
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-3 px-3 font-bold text-[#111314]">{{ r.variable }}</td>
+            <td class="py-3 px-3 text-right text-slate-700">{{ r.count }}</td>
+            <td class="py-3 px-3 text-right font-bold text-[#111314]">{{ r.mean }}</td>
+            <td class="py-3 px-3 text-right text-slate-700">{{ r.std }}</td>
+            <td class="py-3 px-3 text-right text-slate-700">{{ r.min }}</td>
+            <td class="py-3 px-3 text-right text-slate-700">{{ r.q25 }}</td>
+            <td class="py-3 px-3 text-right font-extrabold text-[#0072B2]">{{ r.median }}</td>
+            <td class="py-3 px-3 text-right text-slate-700">{{ r.q75 }}</td>
+            <td class="py-3 px-3 text-right font-bold text-[#111314]">{{ r.max }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Tabel 15 Kejadian Outlier Paling Ekstrem -->
+  <div class="bento-card p-5 sm:p-6">
+    <div class="flex items-center justify-between mb-4">
+      <div>
+        <h2 class="text-base font-bold text-[#111314]">15 Kejadian Lonjakan & Penurunan Harian Paling Ekstrem</h2>
+        <p class="text-xs font-medium text-slate-600">Diurutkan berdasarkan magnitudo perubahan persentase harian terbesar di luar batas IQR.</p>
+      </div>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full text-xs sm:text-sm text-left tabular-nums">
+        <thead>
+          <tr class="text-xs font-bold uppercase tracking-wider text-slate-800 bg-slate-100/80 border-b border-slate-200">
+            <th class="py-3 px-3 rounded-tl-xl">Tanggal</th>
+            <th class="py-3 px-3">Komoditas</th>
+            <th class="py-3 px-3">Sektor</th>
+            <th class="py-3 px-3 text-right">Kurs USD/IDR</th>
+            <th class="py-3 px-3 text-right">Harga (USD)</th>
+            <th class="py-3 px-3 text-right rounded-tr-xl">Return Harian</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200 font-medium text-slate-800">
+          {% for ev in eda.extreme_events %}
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-3 px-3 font-bold text-[#111314]">{{ ev.tanggal }}</td>
+            <td class="py-3 px-3 font-semibold text-slate-800">{{ ev.komoditas }}</td>
+            <td class="py-3 px-3">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {% if ev.kategori == 'Energi' %}bg-[#FFEDD5] text-[#9A3412]{% elif ev.kategori == 'Logam' %}bg-[#E0F2FE] text-[#0369A1]{% else %}bg-[#CCFBF1] text-[#0F766E]{% endif %}">
+                {{ ev.kategori }}
+              </span>
+            </td>
+            <td class="py-3 px-3 text-right font-semibold text-slate-700">Rp {{ ev.kurs }}</td>
+            <td class="py-3 px-3 text-right font-semibold text-slate-700">${{ ev.harga_usd }}</td>
+            <td class="py-3 px-3 text-right font-extrabold {% if ev.daily_return >= 0 %}text-[#0072B2]{% else %}text-[#D55E00]{% endif %}">
+              {% if ev.daily_return >= 0 %}▲{% else %}▼{% endif %} {{ ev.daily_return_fmt }}%
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<!-- MODAL FULLSCREEN HEATMAP EDA -->
+<div id="eda-fullscreen-modal" onclick="if (event.target === this) closeEdaChartModal()"
+     class="hidden fixed inset-0 z-50 bg-[#0D0F10]/80 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
+  <div class="bg-white rounded-3xl w-full max-w-6xl h-[88vh] p-4 sm:p-6 shadow-2xl flex flex-col">
+    <div class="flex items-center justify-between gap-3 pb-3 mb-3 border-b border-slate-200 shrink-0">
+      <div class="min-w-0">
+        <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#E0F2FE] text-[#0369A1] text-xs font-bold mb-1">
+          Tampilan Layar Penuh
+        </span>
+        <h3 id="eda-fullscreen-title" class="text-base sm:text-lg font-extrabold text-[#111314] truncate">
+          Matriks Korelasi Pearson
+        </h3>
+        <p id="eda-fullscreen-subtitle" class="text-xs font-medium text-slate-600 truncate">
+          Arahkan kursor ke setiap sel untuk melihat nilai koefisien korelasi antar variabel.
+        </p>
+      </div>
+      <button type="button" onclick="closeEdaChartModal()"
+              class="px-4 py-2 rounded-full bg-[#111314] hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition cursor-pointer">
+        <span>Tutup</span>
+        <span class="text-white/75 text-[11px]">(Esc)</span>
+      </button>
+    </div>
+
+    <div id="eda-fullscreen-canvas" class="w-full flex-1 min-h-0"></div>
+  </div>
+</div>
+
+{{ eda.corr_matrix|json_script:"corr-data" }}
+<script>
+  function openEdaChartModal(chartId, title, subtitle) {
+    const sourceEl = document.getElementById(chartId);
+    const modalEl = document.getElementById("eda-fullscreen-modal");
+    const canvasEl = document.getElementById("eda-fullscreen-canvas");
+    if (!sourceEl || !sourceEl.data || !modalEl || !canvasEl) return;
+
+    document.getElementById("eda-fullscreen-title").textContent = title || "Detail Matriks Korelasi";
+    if (subtitle) {
+      document.getElementById("eda-fullscreen-subtitle").textContent = subtitle;
+    }
+
+    modalEl.classList.remove("hidden");
+    document.body.classList.add("overflow-hidden");
+
+    const clonedData = JSON.parse(JSON.stringify(sourceEl.data));
+    const clonedLayout = JSON.parse(JSON.stringify(sourceEl.layout || {}));
+
+    delete clonedLayout.width;
+    delete clonedLayout.height;
+    clonedLayout.autosize = true;
+    clonedLayout.dragmode = false;
+    if (clonedLayout.xaxis) clonedLayout.xaxis.fixedrange = true;
+    if (clonedLayout.yaxis) clonedLayout.yaxis.fixedrange = true;
+
+    clonedLayout.font = { family: "Plus Jakarta Sans, Inter, sans-serif", size: 13, color: "#111314" };
+    clonedLayout.margin = { t: 24, r: 40, b: 110, l: 210 };
+
+    if (clonedData[0] && clonedData[0].textfont) {
+      clonedData[0].textfont.size = 15;
+    }
+
+    Plotly.purge(canvasEl);
+    Plotly.newPlot(canvasEl, clonedData, clonedLayout, {
+      responsive: true,
+      displayModeBar: false,
+      scrollZoom: false
+    });
+  }
+
+  function closeEdaChartModal() {
+    const modalEl = document.getElementById("eda-fullscreen-modal");
+    const canvasEl = document.getElementById("eda-fullscreen-canvas");
+    if (modalEl) modalEl.classList.add("hidden");
+    document.body.classList.remove("overflow-hidden");
+    if (canvasEl) Plotly.purge(canvasEl);
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      closeEdaChartModal();
+    }
+  });
+
+  window.addEventListener("resize", function () {
+    const modalEl = document.getElementById("eda-fullscreen-modal");
+    const canvasEl = document.getElementById("eda-fullscreen-canvas");
+    if (modalEl && !modalEl.classList.contains("hidden") && canvasEl) {
+      Plotly.Plots.resize(canvasEl);
+    }
+  });
+
+  const corr = JSON.parse(document.getElementById("corr-data").textContent || "{}");
+  if (corr && corr.z) {
+    Plotly.newPlot("chart-corr-heatmap", [{
+      z: corr.z,
+      x: corr.labels,
+      y: corr.labels,
+      type: "heatmap",
+      colorscale: [
+        [0.0, "#FB923C"],
+        [0.25, "#FED7AA"],
+        [0.5, "#F8FAFC"],
+        [0.75, "#BAE6FD"],
+        [1.0, "#38BDF8"]
+      ],
+      zmin: -1,
+      zmax: 1,
+      text: corr.z.map(row => row.map(v => v.toFixed(2).replace(".", ","))),
+      texttemplate: "%{text}",
+      textfont: { family: "Plus Jakarta Sans, sans-serif", size: 12, color: "#111314" },
+      showscale: true,
+      colorbar: { tickformat: "+.1f", tickfont: { size: 11, color: "#111314" } },
+      hovertemplate: "%{y} vs %{x}<br>Korelasi (r): <b>%{text}</b><extra></extra>",
+      hoverlabel: {
+        bgcolor: "#FFFFFF",
+        bordercolor: "#CBD5E1",
+        font: { family: "Plus Jakarta Sans, sans-serif", size: 12, color: "#111314" }
+      }
+    }], {
+      margin: { t: 10, r: 20, b: 92, l: 165 },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "rgba(0,0,0,0)",
+      separators: ",.",
+      font: { family: "Plus Jakarta Sans, sans-serif", size: 11, color: "#111314" },
+      xaxis: { tickangle: -20 },
+      yaxis: { autorange: "reversed" }
+    }, { responsive: true, displayModeBar: false });
+  }
+</script>
+{% endblock %}
+
+
+================================================================================
+FILE: dashboard/templates/dashboard/insight.html
+================================================================================
+
+{% extends "dashboard/base.html" %}
+{% block title %}Insight & Rekomendasi — MacroKurs Analitik{% endblock %}
+
+{% block content %}
+<div class="space-y-5">
+
+  <!-- Header & Tombol Ekspor Laporan -->
+  <div class="bento-card p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#E0F2FE] text-[#0369A1] text-xs font-bold mb-2">
+        <span class="w-1.5 h-1.5 rounded-full bg-[#0072B2]"></span>
+        <span>Sintesis Kuantitatif & Rekomendasi</span>
+      </div>
+      <h1 class="text-lg sm:text-xl font-extrabold text-[#111314] tracking-tight">Temuan Utama Hubungan Kurs USD/IDR & Komoditas</h1>
+      <p class="text-xs font-semibold text-slate-600 mt-1">Dihitung otomatis dari {{ filters.start_date }} s.d. {{ filters.end_date }} menggunakan formulasi korelasional.</p>
+    </div>
+
+    <a href="{% url 'export_pdf' %}?start_date={{ filters.start_date }}&end_date={{ filters.end_date }}&kategori={{ filters.kategori }}&komoditas={{ filters.komoditas }}"
+       class="px-4 py-2 rounded-full bg-[#111314] hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-2 self-start sm:self-auto transition">
+      <span>Unduh Ringkasan PDF</span>
+      <span>→</span>
+    </a>
+  </div>
+
+  <!-- Grid 2x2 Bento Insight Cards -->
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+    {% for item in insights %}
+      {% if forloop.counter == 2 %}
+      <!-- Kartu Sorotan Gelap -->
+      <div class="bento-card-dark p-6 flex flex-col justify-between gap-5">
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <span class="px-3 py-1 rounded-full bg-[#56B4E9] text-[#111314] text-xs font-extrabold tabular-nums">
+              {{ item.angka }}
+            </span>
+            <span class="text-xs font-bold text-white/75">Temuan 0{{ forloop.counter }}</span>
+          </div>
+          <h2 class="text-base sm:text-lg font-extrabold text-white leading-snug mb-2.5">{{ item.judul }}</h2>
+          <p class="text-sm font-medium text-white/90 leading-relaxed">{{ item.temuan }}</p>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-white/10 border border-white/15">
+          <p class="text-xs font-extrabold uppercase tracking-wider text-[#56B4E9] mb-1.5">Rekomendasi Tindak Lanjut</p>
+          <p class="text-xs sm:text-sm font-medium text-white leading-relaxed">{{ item.rekomendasi }}</p>
+        </div>
+      </div>
+      {% else %}
+      <!-- Kartu Putih Bersih dengan Aksen Okabe-Ito -->
+      <div class="bento-card p-6 flex flex-col justify-between gap-5">
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <span class="px-3 py-1 rounded-full {% if forloop.counter == 1 %}bg-[#E0F2FE] text-[#0369A1]{% elif forloop.counter == 3 %}bg-[#FFEDD5] text-[#9A3412]{% else %}bg-[#CCFBF1] text-[#0F766E]{% endif %} text-xs font-extrabold tabular-nums">
+              {{ item.angka }}
+            </span>
+            <span class="text-xs font-bold text-slate-600">Temuan 0{{ forloop.counter }}</span>
+          </div>
+          <h2 class="text-base sm:text-lg font-extrabold text-[#111314] leading-snug mb-2.5">{{ item.judul }}</h2>
+          <p class="text-sm font-medium text-slate-700 leading-relaxed">{{ item.temuan }}</p>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+          <p class="text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-1.5">Rekomendasi Tindak Lanjut</p>
+          <p class="text-xs sm:text-sm font-medium text-slate-800 leading-relaxed">{{ item.rekomendasi }}</p>
+        </div>
+      </div>
+      {% endif %}
+    {% empty %}
+      <div class="bento-card p-8 md:col-span-2 text-center text-sm font-medium text-slate-600">
+        Belum ada data yang dapat dianalisis. Silakan impor dataset terlebih dahulu.
+      </div>
+    {% endfor %}
+  </div>
+
+</div>
+{% endblock %}
+
+
+================================================================================
+FILE: dashboard/templates/dashboard/about.html
+================================================================================
+
+{% extends "dashboard/base.html" %}
+{% block title %}Tentang Dataset — MacroKurs Analitik{% endblock %}
+
+{% block content %}
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+  <!-- Kolom Kiri (8 Kolom): Sumber Data & Metodologi Pipeline -->
+  <div class="lg:col-span-8 space-y-5">
+
+    <div class="bento-card p-6">
+      <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#E0F2FE] text-[#0369A1] text-[11px] font-bold mb-2">
+        <span>Dokumentasi Sumber Data</span>
+      </div>
+      <h1 class="text-lg sm:text-xl font-bold text-[#111314] tracking-tight">Dataset Nilai Tukar USD/IDR & Komoditas Global</h1>
+      <p class="text-xs sm:text-sm text-slate-600 leading-relaxed mt-2">
+        Seluruh data historis harian selama 5 tahun terakhir ditarik secara luring menggunakan pustaka Python <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-medium">yfinance</code> dari <strong>Yahoo Finance Historical Market Data</strong> melalui skrip terpisah <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-medium">fetch_data.py</code>, lalu disimpan ke repositori lokal pada file <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-medium">dataset_kurs_komoditas.csv</code> dan database SQLite.
+      </p>
+
+      <!-- Daftar Ticker dengan Palet Okabe-Ito -->
+      <div class="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-[#111314] text-white flex items-center justify-center font-bold text-xs shrink-0">FX</div>
+          <div>
+            <p class="text-xs font-bold text-[#111314]">IDR=X — Kurs Spot USD/IDR</p>
+            <p class="text-[11px] text-slate-500">Acuan nilai tukar Dolar AS ke Rupiah</p>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-[#FFEDD5] text-[#9A3412] flex items-center justify-center font-bold text-xs shrink-0">EN</div>
+          <div>
+            <p class="text-xs font-bold text-[#111314]">CL=F — Minyak Mentah WTI</p>
+            <p class="text-[11px] text-slate-500">Sektor Energi (Kontrak Berjangka NYMEX)</p>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-[#E0F2FE] text-[#0369A1] flex items-center justify-center font-bold text-xs shrink-0">LG</div>
+          <div>
+            <p class="text-xs font-bold text-[#111314]">GC=F — Emas (Gold COMEX)</p>
+            <p class="text-[11px] text-slate-500">Sektor Logam Mulia & Aset Lindung Nilai</p>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-[#FCE7F3] text-[#9D174D] flex items-center justify-center font-bold text-xs shrink-0">LG</div>
+          <div>
+            <p class="text-xs font-bold text-[#111314]">HG=F — Tembaga (Copper)</p>
+            <p class="text-[11px] text-slate-500">Sektor Logam Industri Manufaktur</p>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex items-center gap-3 sm:col-span-2">
+          <div class="w-10 h-10 rounded-2xl bg-[#CCFBF1] text-[#0F766E] flex items-center justify-center font-bold text-xs shrink-0">PT</div>
+          <div>
+            <p class="text-xs font-bold text-[#111314]">ZL=F — Minyak Nabati (Soybean Oil CBOT)</p>
+            <p class="text-[11px] text-slate-500">Sektor Pertanian & Pangan Global</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bento-card p-6">
+      <h2 class="text-base font-bold text-[#111314] mb-4">Tahapan Pipeline Pembersihan & Transformasi Pandas</h2>
+      <div class="space-y-3.5">
+        <div class="flex items-start gap-3.5">
+          <div class="w-8 h-8 rounded-xl bg-[#E0F2FE] text-[#0369A1] font-bold text-xs flex items-center justify-center shrink-0">01</div>
+          <div>
+            <p class="text-xs font-bold text-[#111314]">Penyelarasan Kalender & Forward Fill</p>
+            <p class="text-xs text-slate-500 mt-0.5 leading-relaxed">Menghapus zona waktu (<code class="text-slate-700">tz_localize(None)</code>) dan menerapkan <code class="text-slate-700">ffill()</code> agar hari libur yang berbeda antara pasar valuta asing dan bursa komoditas tetap sinkron.</p>
+          </div>
+        </div>
+
+        <div class="flex items-start gap-3.5">
+          <div class="w-8 h-8 rounded-xl bg-[#E0F2FE] text-[#0369A1] font-bold text-xs flex items-center justify-center shrink-0">02</div>
+          <div>
+            <p class="text-xs font-bold text-[#111314]">Deduplikasi & Validasi Tipe Data</p>
+            <p class="text-xs text-slate-500 mt-0.5 leading-relaxed">Membuang baris kosong/non-positif, menghapus duplikat pasangan <code class="text-slate-700">(tanggal, komoditas)</code>, serta memastikan format tanggal <code class="text-slate-700">datetime64</code> dan numerik <code class="text-slate-700">float64</code>.</p>
+          </div>
+        </div>
+
+        <div class="flex items-start gap-3.5">
+          <div class="w-8 h-8 rounded-xl bg-[#E0F2FE] text-[#0369A1] font-bold text-xs flex items-center justify-center shrink-0">03</div>
+          <div>
+            <p class="text-xs font-bold text-[#111314]">Konversi Kurs & Normalisasi Indeks Base = 100</p>
+            <p class="text-xs text-slate-500 mt-0.5 leading-relaxed">Menghitung nilai kontrak Rupiah (<code class="text-slate-700">Harga_IDR</code>), perubahan persentase harian (<code class="text-slate-700">Daily Return %</code>), serta indeks pertumbuhan relatif dari titik awal periode.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Kolom Kanan (4 Kolom): Kartu Status Database & Formula -->
+  <div class="lg:col-span-4 space-y-5">
+    <div class="bento-card-dark p-6">
+      <p class="text-xs font-medium text-white/65">Status Penyimpanan Lokal</p>
+      <p class="text-3xl font-bold text-white mt-2 tabular-nums">{{ total_records }}</p>
+      <p class="text-xs text-[#56B4E9] font-medium mt-1">Baris observasi aktif di SQLite</p>
+
+      <div class="mt-5 pt-4 border-t border-white/10 space-y-2.5 text-xs">
+        <div class="flex justify-between">
+          <span class="text-white/60">Sumber CSV Lokal</span>
+          <span class="font-semibold text-white">dataset_kurs_komoditas.csv</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-white/60">Mode Akses Web</span>
+          <span class="font-semibold text-[#56B4E9]">100% Offline DB</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-white/60">Framework</span>
+          <span class="font-semibold text-white">Django + Pandas + Plotly</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="bento-card p-6">
+      <h2 class="text-sm font-bold text-[#111314] mb-2">Formulasi Konversi</h2>
+      <div class="p-3.5 rounded-2xl bg-[#F0F9FF] border border-[#BAE6FD] text-xs font-mono text-[#0369A1]">
+        Harga_IDR = Harga_USD × Kurs_USD_IDR
+      </div>
+      <p class="text-xs text-slate-500 mt-3 leading-relaxed">
+        Konversi ini merepresentasikan biaya ekuivalen Rupiah atas harga komoditas global sehingga dampak pelemahan maupun penguatan Rupiah dapat diukur langsung secara kuantitatif.
+      </p>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+
+================================================================================
+FILE: dashboard/templates/dashboard/login.html
+================================================================================
+
+{% load static %}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Masuk — MacroKurs Analitik</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{% static 'css/output.css' %}" />
+</head>
+<body class="bg-[#0D0F10] min-h-screen p-3 sm:p-5 flex items-center justify-center">
+
+  <div class="bg-[#E4F5E2] rounded-[32px] w-full max-w-4xl p-3 sm:p-4 grid grid-cols-1 md:grid-cols-12 gap-4 shadow-2xl">
+
+    <!-- Panel Kiri Gelap (Identitas Portal) -->
+    <div class="bento-card-dark md:col-span-6 p-7 sm:p-8 flex flex-col justify-between">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-[#E4F5E2] text-[#111314] flex items-center justify-center font-bold text-base">
+            M
+          </div>
+          <span class="text-lg font-bold tracking-tight text-white">
+            Macro<span class="font-normal text-[#6FB3AC]">Kurs</span>
+          </span>
+        </div>
+
+        <h1 class="text-2xl font-bold text-white tracking-tight mt-8 leading-snug">
+          Analitik Nilai Tukar Rupiah & Harga Komoditas Global
+        </h1>
+        <p class="text-xs sm:text-sm text-white/70 mt-3 leading-relaxed">
+          Eksplorasi tren historis USD/IDR, volatilitas harian sektor energi, logam, dan pertanian, serta korelasi konversi harga domestik.
+        </p>
+      </div>
+
+      <div class="mt-8 pt-5 border-t border-white/10 flex items-center justify-between text-xs">
+        <span class="px-3 py-1 rounded-full bg-[#6FB3AC]/20 text-[#A7E8BD] font-semibold">Django + Pandas</span>
+        <span class="text-white/50">2021 – 2026</span>
+      </div>
+    </div>
+
+    <!-- Panel Kanan Putih (Form Login) -->
+    <div class="bento-card md:col-span-6 p-7 sm:p-8 flex flex-col justify-center">
+      <div class="mb-6">
+        <h2 class="text-xl font-bold text-[#111314]">Masuk ke Dashboard</h2>
+        <p class="text-xs text-slate-500 mt-1">Masukkan kredensial analis untuk mengakses visualisasi & ekspor laporan.</p>
+      </div>
+
+      {% if messages %}
+        {% for message in messages %}
+          <div class="mb-4 px-3.5 py-2.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+            {{ message }}
+          </div>
+        {% endfor %}
+      {% endif %}
+
+      <form method="post" class="space-y-4">
+        {% csrf_token %}
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5">Username</label>
+          <input type="text" name="username" value="admin" required
+                 class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm text-[#111314] focus:outline-none focus:bg-white focus:border-[#6FB3AC]" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5">Password</label>
+          <input type="password" name="password" value="admin123" required
+                 class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm text-[#111314] focus:outline-none focus:bg-white focus:border-[#6FB3AC]" />
+        </div>
+        <button type="submit"
+                class="w-full py-3 rounded-full bg-[#111314] hover:bg-slate-800 text-white text-xs font-semibold tracking-wide transition cursor-pointer mt-2">
+          Masuk Dashboard →
+        </button>
+      </form>
+
+      <p class="text-[11px] text-slate-400 mt-6 text-center">
+        Akun default pengujian: <span class="font-semibold text-slate-600">admin</span> / <span class="font-semibold text-slate-600">admin123</span>
+      </p>
+    </div>
+
+  </div>
+
+</body>
+</html>
+
+
+================================================================================
+FILE: static/src/input.css
+================================================================================
+
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-canvas: #f8fafc;
+    --surface-card: #ffffff;
+    --border-subtle: #e2e8f0;
+    --text-primary: #0f172a;
+    --accent-primary: #0072b2;
+    --card-dark: #0f172a;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Kartu utama berbingkai bersih dan tenang */
+.bento-card {
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 1.15rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+/* Kartu aksen gelap lembut untuk sorotan temuan */
+.bento-card-dark {
+  background-color: var(--card-dark);
+  color: #ffffff;
+  border: 1px solid #1e293b;
+  border-radius: 1.15rem;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
+

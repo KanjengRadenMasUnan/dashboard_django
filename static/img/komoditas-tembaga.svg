@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
+  <defs>
+    <linearGradient id="copperBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1E1B18" />
+      <stop offset="55%" stop-color="#7C2D12" />
+      <stop offset="100%" stop-color="#9A3412" />
+    </linearGradient>
+    <linearGradient id="wireGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FDBA74" />
+      <stop offset="50%" stop-color="#EA580C" />
+      <stop offset="100%" stop-color="#7C2D12" />
+    </linearGradient>
+  </defs>
+  <rect width="320" height="180" fill="url(#copperBg)" />
+  
+  <g fill="none" stroke="url(#wireGrad)" stroke-width="7">
+    <ellipse cx="145" cy="95" rx="64" ry="48" />
+    <ellipse cx="155" cy="95" rx="64" ry="48" />
+    <ellipse cx="165" cy="95" rx="64" ry="48" />
+    <ellipse cx="175" cy="95" rx="64" ry="48" />
+  </g>
+  <ellipse cx="175" cy="95" rx="34" ry="24" fill="#291D18" />
+  <path d="M212 132 L276 132" stroke="#FDBA74" stroke-width="7" stroke-linecap="round" />
+  <path d="M204 140 L268 140" stroke="#EA580C" stroke-width="6" stroke-linecap="round" />
+</svg>
