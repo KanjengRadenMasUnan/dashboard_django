@@ -2,31 +2,33 @@
 {% block title %}Insight & Rekomendasi — MacroKurs Analitik{% endblock %}
 
 {% block content %}
-<div class="flex-1 flex flex-col">
+<div class="w-full flex-1 flex flex-col">
 
-  <!-- Sub-Header Gelap -->
-  <div class="px-3 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-    <div>
-      <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0072B2]/20 border border-[#38BDF8]/30 text-[#38BDF8] text-xs font-bold mb-2">
-        Sintesis Kuantitatif & Rekomendasi
-      </span>
-      <h1 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-        Temuan Utama Hubungan Kurs USD/IDR & Komoditas
-      </h1>
-      <p class="text-xs sm:text-sm font-medium text-slate-400 mt-1">
-        Dihitung otomatis dari <strong class="text-white">{{ filters.start_date }}</strong> s.d. <strong class="text-white">{{ filters.end_date }}</strong>.
-      </p>
+  
+  <section class="hero-dark-full py-5">
+    <div class="w-full px-4 lg:px-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div>
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0072B2]/20 border border-[#38BDF8]/30 text-[#38BDF8] text-xs font-bold mb-2">
+          Sintesis Kuantitatif & Rekomendasi
+        </span>
+        <h1 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+          Temuan Utama Hubungan Kurs USD/IDR & Komoditas
+        </h1>
+        <p class="text-xs sm:text-sm font-medium text-slate-400 mt-1">
+          Dihitung otomatis dari <strong class="text-white">{{ filters.start_date }}</strong> s.d. <strong class="text-white">{{ filters.end_date }}</strong>.
+        </p>
+      </div>
+
+      <a href="{% url 'export_pdf' %}?start_date={{ filters.start_date }}&end_date={{ filters.end_date }}&kategori={{ filters.kategori }}&komoditas={{ filters.komoditas }}"
+         class="px-4 py-2 rounded-full bg-white hover:bg-slate-200 text-[#121418] text-xs font-extrabold inline-flex items-center gap-2 self-start sm:self-auto shrink-0 transition">
+        <span>Unduh Ringkasan PDF</span>
+        <span>→</span>
+      </a>
     </div>
+  </section>
 
-    <a href="{% url 'export_pdf' %}?start_date={{ filters.start_date }}&end_date={{ filters.end_date }}&kategori={{ filters.kategori }}&komoditas={{ filters.komoditas }}"
-       class="px-4 py-2 rounded-full bg-white hover:bg-slate-200 text-[#121418] text-xs font-extrabold inline-flex items-center gap-2 self-start sm:self-auto shrink-0 transition">
-      <span>Unduh Ringkasan PDF</span>
-      <span>→</span>
-    </a>
-  </div>
-
-  <!-- Wadah Putih Bawah -->
-  <div class="bento-light-well p-3 sm:p-4 flex-1">
+  
+  <section class="w-full px-4 lg:px-8 py-5 flex-1">
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       {% for item in insights %}
         {% if forloop.counter == 2 %}
@@ -72,7 +74,7 @@
         </div>
       {% endfor %}
     </div>
-  </div>
+  </section>
 
 </div>
 {% endblock %}

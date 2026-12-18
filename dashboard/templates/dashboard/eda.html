@@ -2,66 +2,77 @@
 {% block title %}Analisis EDA — MacroKurs Analitik{% endblock %}
 
 {% block content %}
-<div class="flex-1 flex flex-col">
+<div class="w-full flex-1 flex flex-col">
 
-  <!-- Sub-Header Gelap -->
-  <div class="px-3 sm:px-5 py-4 space-y-4">
-    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-      <div>
-        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0072B2]/20 border border-[#38BDF8]/30 text-[#38BDF8] text-xs font-bold mb-2">
-          Exploratory Data Analysis (EDA)
-        </span>
-        <h1 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-          Statistik Deskriptif, Deteksi Outlier IQR & Korelasi
-        </h1>
-        <p class="text-xs sm:text-sm font-medium text-slate-400 mt-1">
-          Periode aktif: <strong class="text-white">{{ filters.start_date }}</strong> s.d. <strong class="text-white">{{ filters.end_date }}</strong> • Sektor: <strong class="text-[#38BDF8]">{{ filters.kategori }}</strong> • Komoditas: <strong class="text-[#38BDF8]">{{ filters.komoditas }}</strong>
-        </p>
+  
+  <section class="hero-dark-full py-5">
+    <div class="w-full px-4 lg:px-8 space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0072B2]/20 border border-[#38BDF8]/30 text-[#38BDF8] text-xs font-bold mb-2">
+            Exploratory Data Analysis (EDA)
+          </span>
+          <h1 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+            Statistik Deskriptif, Deteksi Outlier IQR & Korelasi
+          </h1>
+          <p class="text-xs sm:text-sm font-medium text-slate-400 mt-1">
+            Periode aktif: <strong class="text-white">{{ filters.start_date }}</strong> s.d. <strong class="text-white">{{ filters.end_date }}</strong> • Sektor: <strong class="text-[#38BDF8]">{{ filters.kategori }}</strong> • Komoditas: <strong class="text-[#38BDF8]">{{ filters.komoditas }}</strong>
+          </p>
+        </div>
       </div>
+
+           <form method="get" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end bg-[#191C22] p-3.5 rounded-2xl border border-[#262A33]">
+        <div class="lg:col-span-2">
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Dari Tanggal</label>
+          <input id="eda-filter-start-date" type="date" name="start_date" value="{{ filters.start_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
+                 class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white" />
+        </div>
+        <div class="lg:col-span-2">
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Sampai Tanggal</label>
+          <input id="eda-filter-end-date" type="date" name="end_date" value="{{ filters.end_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
+                 class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white" />
+        </div>
+        <div class="lg:col-span-2">
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Tahun</label>
+          <select id="eda-filter-tahun" name="tahun" class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white">
+            <option value="Semua" {% if filters.tahun == 'Semua' %}selected{% endif %}>Semua Tahun</option>
+            {% for th in filters.tahun_list %}
+              <option value="{{ th }}" {% if filters.tahun == th %}selected{% endif %}>{{ th }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="lg:col-span-2">
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Sektor</label>
+          <select name="kategori" class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white">
+            <option value="Semua" {% if filters.kategori == 'Semua' %}selected{% endif %}>Semua Sektor</option>
+            {% for kat in filters.kategori_list %}
+              <option value="{{ kat }}" {% if filters.kategori == kat %}selected{% endif %}>{{ kat }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="lg:col-span-2">
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Komoditas</label>
+          <select name="komoditas" class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white">
+            <option value="Semua" {% if filters.komoditas == 'Semua' %}selected{% endif %}>Semua Komoditas</option>
+            {% for kom in filters.komoditas_list %}
+              <option value="{{ kom }}" {% if filters.komoditas == kom %}selected{% endif %}>{{ kom }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="lg:col-span-2 flex items-center gap-2">
+          <button type="submit" class="flex-1 px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-200 text-[#121418] text-xs font-extrabold transition cursor-pointer">
+            Terapkan
+          </button>
+          <a href="{% url 'eda' %}" class="px-3 py-1.5 rounded-xl border border-[#2E3440] hover:bg-[#252B36] text-xs font-bold text-slate-300 transition">
+            Reset
+          </a>
+        </div>
+      </form>
     </div>
+  </section>
 
-    <form method="get" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end bg-[#191C22] p-3.5 rounded-2xl border border-[#262A33]">
-      <div class="lg:col-span-3">
-        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Dari Tanggal</label>
-        <input type="date" name="start_date" value="{{ filters.start_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
-               class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white" />
-      </div>
-      <div class="lg:col-span-3">
-        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Sampai Tanggal</label>
-        <input type="date" name="end_date" value="{{ filters.end_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
-               class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white" />
-      </div>
-      <div class="lg:col-span-2">
-        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Sektor</label>
-        <select name="kategori" class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white">
-          <option value="Semua" {% if filters.kategori == 'Semua' %}selected{% endif %}>Semua Sektor</option>
-          {% for kat in filters.kategori_list %}
-            <option value="{{ kat }}" {% if filters.kategori == kat %}selected{% endif %}>{{ kat }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="lg:col-span-2">
-        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Komoditas</label>
-        <select name="komoditas" class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white">
-          <option value="Semua" {% if filters.komoditas == 'Semua' %}selected{% endif %}>Semua Komoditas</option>
-          {% for kom in filters.komoditas_list %}
-            <option value="{{ kom }}" {% if filters.komoditas == kom %}selected{% endif %}>{{ kom }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="lg:col-span-2 flex items-center gap-2">
-        <button type="submit" class="flex-1 px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-200 text-[#121418] text-xs font-extrabold transition cursor-pointer">
-          Terapkan
-        </button>
-        <a href="{% url 'eda' %}" class="px-3 py-1.5 rounded-xl border border-[#2E3440] hover:bg-[#252B36] text-xs font-bold text-slate-300 transition">
-          Reset
-        </a>
-      </div>
-    </form>
-  </div>
-
-  <!-- Wadah Putih Bawah -->
-  <div class="bento-light-well p-3 sm:p-4 space-y-4">
+  
+  <section class="w-full px-4 lg:px-8 py-5 space-y-5">
 
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
       <div class="bento-card p-5 lg:col-span-7">
@@ -181,7 +192,7 @@
               <td class="py-3 px-3 font-bold text-[#0F172A]">{{ ev.tanggal }}</td>
               <td class="py-3 px-3 font-bold text-slate-800">{{ ev.komoditas }}</td>
               <td class="py-3 px-3">
-                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {% if ev.kategori == 'Energi' %}bg-[#FFEDD5] text-[#9A3412]{% elif ev.kategori == 'Logam' %}bg-[#E0F2FE] text-[#0369A1]{% else %}bg-[#CCFBF1] text-[#0F766E]{% endif %}">
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {% if ev.kategori == 'Energi' %}bg-[#FFEDD5] text-[#9A3412]{% elif ev.kategori == 'Logam Mulia' or ev.kategori == 'Logam Industri' %}bg-[#E0F2FE] text-[#0369A1]{% else %}bg-[#CCFBF1] text-[#0F766E]{% endif %}">
                   {{ ev.kategori }}
                 </span>
               </td>
@@ -197,10 +208,10 @@
       </div>
     </div>
 
-  </div>
+  </section>
 </div>
 
-<!-- Modal Fullscreen Heatmap -->
+
 <div id="eda-fullscreen-modal" onclick="if (event.target === this) closeEdaChartModal()"
      class="hidden fixed inset-0 z-50 bg-slate-900/85 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
   <div class="bg-white rounded-2xl w-full max-w-6xl h-[88vh] p-4 sm:p-6 shadow-2xl flex flex-col">
@@ -223,6 +234,22 @@
 
 {{ eda.corr_matrix|json_script:"corr-data" }}
 <script>
+  const edaTahunEl = document.getElementById("eda-filter-tahun");
+  const edaStartEl = document.getElementById("eda-filter-start-date");
+  const edaEndEl = document.getElementById("eda-filter-end-date");
+  if (edaTahunEl && edaStartEl && edaEndEl) {
+    edaTahunEl.addEventListener("change", () => {
+      edaStartEl.value = "";
+      edaEndEl.value = "";
+    });
+    edaStartEl.addEventListener("change", () => {
+      edaTahunEl.value = "Semua";
+    });
+    edaEndEl.addEventListener("change", () => {
+      edaTahunEl.value = "Semua";
+    });
+  }
+
   function openEdaChartModal(chartId, title, subtitle) {
     const sourceEl = document.getElementById(chartId);
     const modalEl = document.getElementById("eda-fullscreen-modal");
@@ -282,7 +309,7 @@
       ],
       zmin: -1,
       zmax: 1,
-      text: corr.z.map(row => row.map(v => v.toFixed(2).replace(".", ","))),
+      text: corr.z.map(row => row.map(v => v === null ? "—" : v.toFixed(2).replace(".", ","))),
       texttemplate: "%{text}",
       textfont: { family: "Plus Jakarta Sans, sans-serif", size: 12, color: "#0F172A" },
       showscale: true,

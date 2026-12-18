@@ -4,14 +4,17 @@ import pandas as pd
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponse
+from django.db import transaction
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from .models import KomoditasKurs
+from .models import BeritaKomoditas, KomoditasKurs
 from .services.data_pipeline import (
     build_charts_payload,
     clean_raw_dataframe,
@@ -24,6 +27,8 @@ from .services.data_pipeline import (
     fmt_id_signed,
     get_commodity_meta,
 )
+from .services.news_ml import analyze_commodity_on_click, sync_latest_market_and_news
+
 
 
 def login_view(request):
@@ -47,31 +52,40 @@ def logout_view(request):
     return redirect("login")
 
 
-def _get_filtered_dataframe(request, default_komoditas: str = "Semua"):
+def _get_filtered_dataframe(request, default_komoditas: str = "Semua", return_ref: bool = False):
     qs = KomoditasKurs.objects.all().values(
         "tanggal", "tahun", "bulan", "kategori", "komoditas", "kurs_usd_idr", "harga_usd", "harga_idr"
     )
     df_all = pd.DataFrame(list(qs))
     if df_all.empty:
-        return df_all, df_all, {
+        empty_ctx = {
             "start_date": "",
             "end_date": "",
             "min_date": "",
             "max_date": "",
             "range_key": "ALL",
+            "tahun": "Semua",
+            "tahun_list": [],
             "kategori": "Semua",
             "komoditas": "Semua",
             "kategori_list": [],
             "komoditas_list": [],
         }
+        if return_ref:
+            return df_all, df_all, empty_ctx, df_all
+        return df_all, df_all, empty_ctx
 
-    df_all["tanggal"] = pd.to_datetime(df_all["tanggal"])
+    df_all["tanggal"] = pd.to_datetime(df_all["tanggal"]).dt.normalize()
+    df_all["tahun"] = df_all["tanggal"].dt.year.astype(int)
     min_dt = df_all["tanggal"].min()
     max_dt = df_all["tanggal"].max()
     min_date = min_dt.strftime("%Y-%m-%d")
     max_date = max_dt.strftime("%Y-%m-%d")
+    tahun_list = [str(int(y)) for y in sorted(df_all["tahun"].unique().tolist(), reverse=True)]
+    valid_years_str = set(tahun_list)
 
-    range_key = (request.GET.get("range") or "").upper()
+    range_key = (request.GET.get("range") or "").strip().upper()
+    tahun_param = (request.GET.get("tahun") or "").strip().replace(".", "").replace(",", "")
     range_days_map = {
         "1M": 30,
         "3M": 90,
@@ -80,24 +94,55 @@ def _get_filtered_dataframe(request, default_komoditas: str = "Semua"):
         "3Y": 1095,
     }
 
-    if range_key in range_days_map:
-        calc_start = max(min_dt, max_dt - pd.Timedelta(days=range_days_map[range_key]))
-        start_date = calc_start.strftime("%Y-%m-%d")
-        end_date = max_date
+    if tahun_param in valid_years_str:
+        df_year = df_all[df_all["tahun"] == int(tahun_param)]
+        start_dt = df_year["tanggal"].min()
+        end_dt = df_year["tanggal"].max()
+        range_key = "YEAR"
+        tahun = tahun_param
+    elif range_key in range_days_map:
+        start_dt = max(min_dt, max_dt - pd.Timedelta(days=range_days_map[range_key]))
+        end_dt = max_dt
+        tahun = "Semua"
+    elif range_key == "ALL":
+        start_dt = min_dt
+        end_dt = max_dt
+        tahun = "Semua"
     else:
-        start_date = request.GET.get("start_date") or min_date
-        end_date = request.GET.get("end_date") or max_date
-        if not range_key:
-            range_key = "ALL" if (start_date == min_date and end_date == max_date) else "CUSTOM"
 
-    kategori = request.GET.get("kategori") or "Semua"
-    komoditas = request.GET.get("komoditas") or default_komoditas
+        parsed_start = pd.to_datetime(request.GET.get("start_date"), errors="coerce")
+        parsed_end = pd.to_datetime(request.GET.get("end_date"), errors="coerce")
+        start_dt = (
+            min_dt
+            if pd.isna(parsed_start)
+            else (parsed_start.tz_localize(None) if parsed_start.tzinfo is not None else parsed_start).normalize()
+        )
+        end_dt = (
+            max_dt
+            if pd.isna(parsed_end)
+            else (parsed_end.tz_localize(None) if parsed_end.tzinfo is not None else parsed_end).normalize()
+        )
+
+        if start_dt > end_dt:
+            start_dt, end_dt = end_dt, start_dt
+
+        start_dt = max(min_dt, min(start_dt, max_dt))
+        end_dt = max(min_dt, min(end_dt, max_dt))
+
+        range_key = "ALL" if (start_dt == min_dt and end_dt == max_dt) else "CUSTOM"
+        tahun = "Semua"
+
+    start_date = start_dt.strftime("%Y-%m-%d")
+    end_date = end_dt.strftime("%Y-%m-%d")
+
+    kategori = (request.GET.get("kategori") or "").strip() or "Semua"
+    komoditas = (request.GET.get("komoditas") or "").strip() or default_komoditas
 
     kategori_list = sorted(df_all["kategori"].unique().tolist())
 
     df_date_window = df_all[
-        (df_all["tanggal"] >= pd.to_datetime(start_date))
-        & (df_all["tanggal"] <= pd.to_datetime(end_date))
+        (df_all["tanggal"] >= start_dt)
+        & (df_all["tanggal"] <= end_dt)
     ].copy()
 
     df_filtered = df_date_window.copy()
@@ -106,7 +151,7 @@ def _get_filtered_dataframe(request, default_komoditas: str = "Semua"):
     else:
         kategori = "Semua"
 
-    komoditas_list = sorted(df_date_window["komoditas"].unique().tolist())
+    komoditas_list = sorted(df_filtered["komoditas"].unique().tolist())
     if komoditas != "Semua" and komoditas in komoditas_list:
         df_filtered = df_filtered[df_filtered["komoditas"] == komoditas]
     else:
@@ -121,20 +166,47 @@ def _get_filtered_dataframe(request, default_komoditas: str = "Semua"):
         "min_date": min_date,
         "max_date": max_date,
         "range_key": range_key,
+        "tahun": tahun,
+        "tahun_list": tahun_list,
         "kategori": kategori,
         "komoditas": komoditas,
         "kategori_list": kategori_list,
         "komoditas_list": komoditas_list,
     }
+    if return_ref:
+        df_ref = df_all.copy()
+        if kategori != "Semua":
+            df_ref = df_ref[df_ref["kategori"] == kategori]
+        if komoditas != "Semua":
+            df_ref = df_ref[df_ref["komoditas"] == komoditas]
+        df_ref_enriched = enrich_dataframe(df_ref) if not df_ref.empty else df_ref
+        return df_enriched, df_window_enriched, filter_ctx, df_ref_enriched
     return df_enriched, df_window_enriched, filter_ctx
+
 
 
 @login_required
 def index_view(request):
-    df, df_window, filter_ctx = _get_filtered_dataframe(request, default_komoditas="Emas")
+    df, df_window, filter_ctx, df_ref = _get_filtered_dataframe(
+        request, default_komoditas="Emas", return_ref=True
+    )
     kpis = compute_kpis(df)
-    charts_payload = build_charts_payload(df, filter_ctx["komoditas"])
+    charts_payload = build_charts_payload(df, filter_ctx["komoditas"], df_ref=df_ref)
     bento = compute_bento_summary(df_window, df)
+
+
+    source_cards = df_window if not df_window.empty else df
+    latest_date_map = {}
+    if not source_cards.empty:
+        for kom_name, grp in source_cards.groupby("komoditas"):
+            latest_date_map[kom_name] = grp["tanggal"].max().strftime("%Y-%m-%d")
+
+    for card in bento["commodity_cards"]:
+        card["latest_iso"] = latest_date_map.get(card["nama"], "")
+
+    active_latest_iso = ""
+    if filter_ctx["komoditas"] != "Semua" and not df.empty:
+        active_latest_iso = df["tanggal"].max().strftime("%Y-%m-%d")
 
     active_meta = get_commodity_meta(filter_ctx["komoditas"])
 
@@ -149,6 +221,7 @@ def index_view(request):
             recent_rows.append(
                 {
                     "tanggal": r["tanggal"].strftime("%d %b %Y"),
+                    "tanggal_iso": r["tanggal"].strftime("%Y-%m-%d"),
                     "kategori": r["kategori"],
                     "komoditas": r["komoditas"],
                     "ticker": meta["ticker"],
@@ -170,6 +243,7 @@ def index_view(request):
             extreme_rows.append(
                 {
                     "tanggal": r["tanggal"].strftime("%d %b %Y"),
+                    "tanggal_iso": r["tanggal"].strftime("%Y-%m-%d"),
                     "kategori": r["kategori"],
                     "komoditas": r["komoditas"],
                     "ticker": meta["ticker"],
@@ -186,6 +260,8 @@ def index_view(request):
         "active_page": "dashboard",
         "filters": filter_ctx,
         "active_meta": active_meta,
+        "active_latest_iso": active_latest_iso,
+        "total_news_count": BeritaKomoditas.objects.count(),
         "kpis": kpis,
         "bento": bento,
         "charts_payload": charts_payload,
@@ -196,28 +272,148 @@ def index_view(request):
 
 
 @login_required
+@require_POST
+def sync_latest_view(request):
+    try:
+        res = sync_latest_market_and_news()
+        latest_df = res.get("latest_price_df")
+        db_upserted = 0
+
+        if latest_df is not None and not latest_df.empty:
+            for _, row in latest_df.iterrows():
+                dt = pd.to_datetime(row["Tanggal"]).date()
+                harga_usd = float(row["Harga_USD"])
+                kurs_usd_idr = float(row["Kurs_USD_IDR"])
+                KomoditasKurs.objects.update_or_create(
+                    tanggal=dt,
+                    komoditas=str(row["Komoditas"]).strip(),
+                    defaults={
+                        "tahun": int(dt.year),
+                        "bulan": int(dt.month),
+                        "kategori": str(row["Kategori"]).strip(),
+                        "kurs_usd_idr": kurs_usd_idr,
+                        "harga_usd": harga_usd,
+                        "harga_idr": harga_usd * kurs_usd_idr,
+                    },
+                )
+                db_upserted += 1
+
+        messages.success(
+            request,
+            f"Sinkronisasi selesai: {db_upserted} baris harga diproses ke database "
+            f"({res.get('price_rows_added', 0)} baru di CSV), "
+            f"{res.get('news_saved', 0)} berita baru disimpan. "
+            f"Tanggal terbaru: {res.get('latest_date') or '-'}.",
+        )
+    except Exception as exc:
+        messages.error(request, f"Gagal menyinkronkan data & berita terbaru: {exc}")
+
+    referer = request.META.get("HTTP_REFERER", "")
+    if referer and url_has_allowed_host_and_scheme(referer, allowed_hosts={request.get_host()}):
+        return redirect(referer)
+    return redirect("index")
+
+
+@login_required
+def analyze_news_view(request):
+    komoditas = (request.GET.get("komoditas") or "").strip()
+    tanggal_str = (request.GET.get("tanggal") or "").strip()
+
+    if not komoditas or komoditas == "Semua":
+        return JsonResponse(
+            {"error": "Pilih satu komoditas spesifik untuk dianalisis."},
+            status=400,
+        )
+
+    qs = KomoditasKurs.objects.filter(komoditas=komoditas).order_by("tanggal")
+    if not qs.exists():
+        return JsonResponse(
+            {"error": f"Data harga untuk {komoditas} tidak ditemukan di database."},
+            status=404,
+        )
+
+    target_row = None
+    if tanggal_str:
+        try:
+            target_dt = pd.to_datetime(tanggal_str).date()
+            target_row = qs.filter(tanggal=target_dt).first()
+            if target_row is None:
+                target_row = qs.filter(tanggal__lte=target_dt).order_by("-tanggal").first()
+        except Exception:
+            target_row = None
+
+    if target_row is None:
+        target_row = qs.last()
+
+    prev_row = qs.filter(tanggal__lt=target_row.tanggal).order_by("-tanggal").first()
+
+    if prev_row is not None:
+        ret_idr = (
+            ((target_row.harga_idr - prev_row.harga_idr) / prev_row.harga_idr) * 100.0
+            if prev_row.harga_idr > 0
+            else 0.0
+        )
+        ret_usd = (
+            ((target_row.harga_usd - prev_row.harga_usd) / prev_row.harga_usd) * 100.0
+            if prev_row.harga_usd > 0
+            else 0.0
+        )
+        ret_kurs = (
+            ((target_row.kurs_usd_idr - prev_row.kurs_usd_idr) / prev_row.kurs_usd_idr) * 100.0
+            if prev_row.kurs_usd_idr > 0
+            else 0.0
+        )
+    else:
+        ret_idr = 0.0
+        ret_usd = 0.0
+        ret_kurs = 0.0
+
+    result = analyze_commodity_on_click(
+        komoditas=komoditas,
+        tanggal_iso=target_row.tanggal.strftime("%Y-%m-%d"),
+        ret_idr=float(ret_idr),
+        ret_usd=float(ret_usd),
+        ret_kurs=float(ret_kurs),
+    )
+    result["harga_idr"] = fmt_id(target_row.harga_idr, 0)
+    result["harga_usd"] = fmt_id(target_row.harga_usd, 2)
+    result["kurs_usd_idr"] = fmt_id(target_row.kurs_usd_idr, 2)
+    result["total_berita_db"] = BeritaKomoditas.objects.count()
+    return JsonResponse(result)
+
+
+@login_required
 def upload_csv_view(request):
     if request.method == "POST" and request.FILES.get("csv_file"):
         csv_file = request.FILES["csv_file"]
         try:
             df_raw = pd.read_csv(csv_file)
             df_clean = clean_raw_dataframe(df_raw)
+            if df_clean.empty:
+                raise ValueError("Tidak ada baris valid yang dapat diimpor dari file CSV.")
 
-            KomoditasKurs.objects.all().delete()
-            objs = [
-                KomoditasKurs(
-                    tanggal=row["tanggal"].date(),
-                    tahun=int(row["tahun"]),
-                    bulan=int(row["bulan"]),
-                    kategori=row["kategori"],
-                    komoditas=row["komoditas"],
-                    kurs_usd_idr=float(row["kurs_usd_idr"]),
-                    harga_usd=float(row["harga_usd"]),
-                    harga_idr=float(row["harga_idr"]),
+            objs = []
+            for _, row in df_clean.iterrows():
+                dt = row["tanggal"].date()
+                harga_usd = float(row["harga_usd"])
+                kurs_usd_idr = float(row["kurs_usd_idr"])
+                objs.append(
+                    KomoditasKurs(
+                        tanggal=dt,
+                        tahun=int(dt.year),
+                        bulan=int(dt.month),
+                        kategori=row["kategori"],
+                        komoditas=row["komoditas"],
+                        kurs_usd_idr=kurs_usd_idr,
+                        harga_usd=harga_usd,
+                        harga_idr=harga_usd * kurs_usd_idr,
+                    )
                 )
-                for _, row in df_clean.iterrows()
-            ]
-            KomoditasKurs.objects.bulk_create(objs, batch_size=1000)
+
+            with transaction.atomic():
+                KomoditasKurs.objects.all().delete()
+                KomoditasKurs.objects.bulk_create(objs, batch_size=1000)
+
             messages.success(
                 request,
                 f"Pipeline Pandas berhasil memproses dan menyimpan {len(objs)} baris bersih ke database.",
@@ -226,6 +422,7 @@ def upload_csv_view(request):
             messages.error(request, f"Gagal memproses CSV: {exc}")
 
     return redirect("index")
+
 
 
 @login_required

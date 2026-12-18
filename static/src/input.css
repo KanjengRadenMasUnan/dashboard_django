@@ -1,12 +1,13 @@
 @import "tailwindcss";
+@source "../../dashboard/templates/**/*.html";
+
 
 @layer base {
   :root {
-    --bg-outer: #dfe5ed;
+    --bg-canvas: #f1f5f9;
     --surface-dark: #121418;
-    --surface-dark-card: #191c22;
-    --border-dark: #262a33;
-    --surface-light-well: #f2f4f8;
+    --surface-dark-elevated: #1b1f27;
+    --border-dark: #262b36;
     --surface-card: #ffffff;
     --border-subtle: #e2e8f0;
     --text-primary: #0f172a;
@@ -14,8 +15,13 @@
     --accent-orange: #d55e00;
   }
 
+  html,
   body {
-    background-color: var(--bg-outer);
+    width: 100%;
+    min-height: 100vh;
+    margin: 0;
+    padding: 0;
+    background-color: var(--bg-canvas);
     color: var(--text-primary);
     font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
@@ -26,31 +32,41 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Cangkang utama gelap yang membungkus header, grafik hero, dan wadah kartu bawah */
-.app-terminal-shell {
-  background-color: var(--surface-dark);
-  border-radius: 1.75rem;
-  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
+
+.navbar-dark-full {
+  width: 100%;
+  background-color: #121418;
+  color: #f8fafc;
+  border-bottom: 1px solid #242934;
 }
 
-/* Wadah terang di bagian bawah dalam bingkai gelap */
-.bento-light-well {
-  background-color: var(--surface-light-well);
-  border-radius: 1.35rem;
+
+.hero-dark-full {
+  width: 100%;
+  background-color: #121418;
+  color: #f8fafc;
+  border-bottom: 1px solid #242934;
 }
 
-/* Kartu putih bersih di dalam wadah bawah */
+
+.hero-stat-panel {
+  background-color: #171a21;
+  border: 1px solid #262b36;
+  border-radius: 1rem;
+}
+
+
 .bento-card {
-  background-color: var(--surface-card);
-  border: 1px solid rgba(226, 232, 240, 0.9);
-  border-radius: 1.15rem;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 1.1rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 
-/* Kartu aksen gelap untuk halaman analisis/insight */
+
 .bento-card-dark {
-  background-color: var(--surface-dark);
+  background-color: #121418;
   color: #ffffff;
-  border: 1px solid var(--border-dark);
-  border-radius: 1.15rem;
+  border: 1px solid #262b36;
+  border-radius: 1.1rem;
 }

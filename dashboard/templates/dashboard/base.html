@@ -11,110 +11,123 @@
   <link rel="stylesheet" href="{% static 'css/output.css' %}" />
   <script src="{% static 'js/plotly.min.js' %}"></script>
 </head>
-<body class="bg-[#DFE5ED] text-[#0F172A] min-h-screen py-2.5 sm:py-4 px-2 sm:px-4 flex flex-col">
+<body class="bg-[#F1F5F9] text-[#0F172A] w-full min-h-screen flex flex-col">
 
-  <!-- CANGKANG TERMINAL UTAMA GELAP BERBINGKAI HALUS -->
-  <div class="app-terminal-shell max-w-[1400px] w-full mx-auto p-2.5 sm:p-3.5 flex-1 flex flex-col">
+  
+  <header class="navbar-dark-full sticky top-0 z-30" style="background-color: #121418; color: #f8fafc;">
+    <div class="w-full px-4 lg:px-8 h-14 flex items-center justify-between gap-4">
 
-    <!-- NAVBAR ATAS DI DALAM SHELL GELAP -->
-    <header class="px-3 sm:px-5 h-14 flex items-center justify-between gap-4 border-b border-[#222630]">
-
-      <!-- Kiri: Logo & Nama Aplikasi -->
-      <a href="{% url 'index' %}" class="flex items-center gap-3 shrink-0">
-        <div class="w-8 h-8 rounded-xl bg-white text-[#121418] flex items-center justify-center font-extrabold text-sm tracking-tight">
+      
+      <a href="{% url 'index' %}" class="flex items-center gap-2.5 shrink-0">
+        <div class="w-8 h-8 rounded-xl bg-white text-[#121418] flex items-center justify-center font-extrabold text-sm tracking-tight"
+             style="background-color: #ffffff; color: #121418;">
           M
         </div>
         <span class="text-base font-extrabold tracking-tight text-white">
-          Macro<span class="text-[#38BDF8]">Kurs</span>
+          Macro<span class="text-[#38BDF8]" style="color: #38bdf8;">Kurs</span>
         </span>
       </a>
 
-      <!-- Tengah: Tab Navigasi Pill -->
+      
       <nav class="hidden md:flex items-center gap-1.5">
         <a href="{% url 'index' %}"
-           class="px-4 py-1.5 rounded-full text-xs font-bold transition {% if active_page == 'dashboard' %}bg-white text-[#121418] shadow-xs{% else %}text-slate-400 hover:text-white{% endif %}">
+           class="px-4 py-1.5 rounded-full text-xs font-bold transition {% if active_page == 'dashboard' %}bg-white text-[#121418] shadow-xs{% else %}text-slate-400 hover:text-white{% endif %}"
+           {% if active_page == 'dashboard' %}style="background-color: #ffffff; color: #121418;"{% endif %}>
           Dashboard
         </a>
         <a href="{% url 'eda' %}"
-           class="px-4 py-1.5 rounded-full text-xs font-bold transition {% if active_page == 'eda' %}bg-white text-[#121418] shadow-xs{% else %}text-slate-400 hover:text-white{% endif %}">
+           class="px-4 py-1.5 rounded-full text-xs font-bold transition {% if active_page == 'eda' %}bg-white text-[#121418] shadow-xs{% else %}text-slate-400 hover:text-white{% endif %}"
+           {% if active_page == 'eda' %}style="background-color: #ffffff; color: #121418;"{% endif %}>
           Analisis EDA
         </a>
         <a href="{% url 'insight' %}"
-           class="px-4 py-1.5 rounded-full text-xs font-bold transition {% if active_page == 'insight' %}bg-white text-[#121418] shadow-xs{% else %}text-slate-400 hover:text-white{% endif %}">
+           class="px-4 py-1.5 rounded-full text-xs font-bold transition {% if active_page == 'insight' %}bg-white text-[#121418] shadow-xs{% else %}text-slate-400 hover:text-white{% endif %}"
+           {% if active_page == 'insight' %}style="background-color: #ffffff; color: #121418;"{% endif %}>
           Insight
         </a>
         <a href="{% url 'about' %}"
-           class="px-4 py-1.5 rounded-full text-xs font-bold transition {% if active_page == 'about' %}bg-white text-[#121418] shadow-xs{% else %}text-slate-400 hover:text-white{% endif %}">
+           class="px-4 py-1.5 rounded-full text-xs font-bold transition {% if active_page == 'about' %}bg-white text-[#121418] shadow-xs{% else %}text-slate-400 hover:text-white{% endif %}"
+           {% if active_page == 'about' %}style="background-color: #ffffff; color: #121418;"{% endif %}>
           Tentang Data
         </a>
       </nav>
 
-      <!-- Kanan: Tombol Aksi Bulat & Profil -->
+      
       <div class="flex items-center gap-2 shrink-0">
         <a href="{% url 'export_pdf' %}" title="Unduh Laporan PDF"
-           class="w-8 h-8 rounded-full bg-[#1B1F27] hover:bg-[#252B36] border border-[#2A2F3B] text-slate-300 hover:text-white flex items-center justify-center text-xs font-bold transition">
+           class="px-3 py-1.5 rounded-full border border-[#2A2F3B] text-slate-200 hover:text-white text-xs font-bold transition"
+           style="background-color: #1b1f27; border-color: #2a2f3b;">
           PDF
         </a>
-        <div class="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-[#1B1F27] border border-[#2A2F3B]">
-          <div class="w-6 h-6 rounded-full bg-[#0072B2] text-white text-[11px] font-extrabold flex items-center justify-center uppercase">
+        <div class="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full border border-[#2A2F3B]"
+             style="background-color: #1b1f27; border-color: #2a2f3b;">
+          <div class="w-6 h-6 rounded-full text-white text-[11px] font-extrabold flex items-center justify-center uppercase"
+               style="background-color: #0072b2;">
             {{ request.user.username|slice:":1" }}
           </div>
           <span class="text-xs font-bold text-slate-200 hidden sm:inline">{{ request.user.username }}</span>
         </div>
         <a href="{% url 'logout' %}" title="Keluar"
-           class="px-3 py-1.5 rounded-full bg-[#1B1F27] hover:bg-rose-950/70 border border-[#2A2F3B] text-xs font-bold text-slate-300 hover:text-rose-200 transition">
+           class="px-3 py-1.5 rounded-full border border-[#2A2F3B] text-xs font-bold text-slate-300 hover:text-rose-200 transition"
+           style="background-color: #1b1f27; border-color: #2a2f3b;">
           Keluar
         </a>
       </div>
-    </header>
+    </div>
 
-    <!-- Navigasi Mobile -->
-    <nav class="flex md:hidden items-center gap-1.5 overflow-x-auto px-3 py-2.5 border-b border-[#222630]">
+    
+    <nav class="flex md:hidden items-center gap-1.5 overflow-x-auto px-4 py-2 border-t border-[#222630]"
+         style="background-color: #161920; border-color: #222630;">
       <a href="{% url 'index' %}"
-         class="px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'dashboard' %}bg-white text-[#121418]{% else %}bg-[#1B1F27] text-slate-300{% endif %}">
+         class="px-3.5 py-1 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'dashboard' %}bg-white text-[#121418]{% else %}text-slate-300{% endif %}"
+         {% if active_page == 'dashboard' %}style="background-color: #ffffff; color: #121418;"{% else %}style="background-color: #1b1f27;"{% endif %}>
         Dashboard
       </a>
       <a href="{% url 'eda' %}"
-         class="px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'eda' %}bg-white text-[#121418]{% else %}bg-[#1B1F27] text-slate-300{% endif %}">
+         class="px-3.5 py-1 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'eda' %}bg-white text-[#121418]{% else %}text-slate-300{% endif %}"
+         {% if active_page == 'eda' %}style="background-color: #ffffff; color: #121418;"{% else %}style="background-color: #1b1f27;"{% endif %}>
         Analisis EDA
       </a>
       <a href="{% url 'insight' %}"
-         class="px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'insight' %}bg-white text-[#121418]{% else %}bg-[#1B1F27] text-slate-300{% endif %}">
+         class="px-3.5 py-1 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'insight' %}bg-white text-[#121418]{% else %}text-slate-300{% endif %}"
+         {% if active_page == 'insight' %}style="background-color: #ffffff; color: #121418;"{% else %}style="background-color: #1b1f27;"{% endif %}>
         Insight
       </a>
       <a href="{% url 'about' %}"
-         class="px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'about' %}bg-white text-[#121418]{% else %}bg-[#1B1F27] text-slate-300{% endif %}">
+         class="px-3.5 py-1 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'about' %}bg-white text-[#121418]{% else %}text-slate-300{% endif %}"
+         {% if active_page == 'about' %}style="background-color: #ffffff; color: #121418;"{% else %}style="background-color: #1b1f27;"{% endif %}>
         Tentang Data
       </a>
     </nav>
+  </header>
 
-    <!-- Flash Messages -->
-    {% if messages %}
-      <div class="px-3 sm:px-5 pt-3 space-y-2">
-        {% for message in messages %}
-          <div class="px-4 py-2.5 rounded-xl text-xs font-semibold border {% if message.tags == 'error' %}bg-rose-950/80 border-rose-500/40 text-rose-200{% else %}bg-[#0072B2]/20 border-[#38BDF8]/40 text-[#BAE6FD]{% endif %}">
-            {{ message }}
-          </div>
-        {% endfor %}
+  
+  {% if messages %}
+    <div class="w-full px-4 lg:px-8 pt-3 space-y-2" style="background-color: #121418;">
+      {% for message in messages %}
+        <div class="px-4 py-2.5 rounded-xl text-xs font-semibold border {% if message.tags == 'error' %}bg-rose-950/80 border-rose-500/40 text-rose-200{% else %}bg-[#0072B2]/20 border-[#38BDF8]/40 text-[#BAE6FD]{% endif %}">
+          {{ message }}
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  
+  <main class="w-full flex-1 flex flex-col">
+    {% block content %}{% endblock %}
+  </main>
+
+  
+  <footer class="w-full bg-white border-t border-slate-200 mt-auto">
+    <div class="w-full px-4 lg:px-8 py-3 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs font-medium text-slate-600 tabular-nums">
+      <div class="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <span>Cakupan: <strong class="text-[#0F172A]">4 Komoditas Global</strong> (Energi, Logam, Pertanian)</span>
+        <span>Total Data: <strong class="text-[#0F172A]">{{ global_total_rows }} Observasi</strong></span>
+        <span>Kurs Terakhir ({{ global_latest_date }}): <strong class="text-[#0072B2]">Rp {{ global_latest_kurs }}</strong></span>
       </div>
-    {% endif %}
-
-    <!-- Konten Utama -->
-    <main class="flex-1 flex flex-col">
-      {% block content %}{% endblock %}
-    </main>
-
-    <!-- Footer Ringkas di dalam Shell -->
-    <footer class="px-4 pt-3 pb-1 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] font-medium text-slate-400 tabular-nums">
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <span>Cakupan: <strong class="text-slate-200">4 Komoditas Global</strong></span>
-        <span>Total Data: <strong class="text-slate-200">{{ global_total_rows }} Observasi</strong></span>
-        <span>Kurs Terakhir ({{ global_latest_date }}): <strong class="text-[#38BDF8]">Rp {{ global_latest_kurs }}</strong></span>
-      </div>
-      <span>MacroKurs Analitik • Django & Pandas</span>
-    </footer>
-
-  </div>
+      <span class="text-slate-500">MacroKurs Analitik • Django & Pandas</span>
+    </div>
+  </footer>
 
 </body>
 </html>

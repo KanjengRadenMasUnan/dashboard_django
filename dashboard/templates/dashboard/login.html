@@ -10,41 +10,40 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="{% static 'css/output.css' %}" />
 </head>
-<body class="bg-[#DFE5ED] text-[#0F172A] min-h-screen p-4 sm:p-6 flex items-center justify-center">
+<body class="bg-[#F1F5F9] text-[#0F172A] w-full min-h-screen grid grid-cols-1 lg:grid-cols-12">
 
-  <div class="app-terminal-shell w-full max-w-4xl p-3 sm:p-4 grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
-
-    <div class="md:col-span-6 p-6 sm:p-8 flex flex-col justify-between">
-      <div>
-        <div class="flex items-center gap-3">
-          <div class="w-9 h-9 rounded-xl bg-white text-[#121418] flex items-center justify-center font-extrabold text-base tracking-tight">
-            M
-          </div>
-          <span class="text-lg font-extrabold tracking-tight text-white">
-            Macro<span class="text-[#38BDF8]">Kurs</span>
-          </span>
+  <div class="bg-[#121418] text-white lg:col-span-6 p-8 sm:p-12 lg:p-16 flex flex-col justify-between">
+    <div>
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-white text-[#121418] flex items-center justify-center font-extrabold text-base tracking-tight">
+          M
         </div>
-
-        <h1 class="text-2xl font-extrabold text-white tracking-tight mt-8 leading-snug">
-          Pemantauan Nilai Tukar Rupiah & Harga Komoditas Global
-        </h1>
-        <p class="text-xs sm:text-sm font-medium text-slate-300 mt-3 leading-relaxed">
-          Eksplorasi tren historis USD/IDR, volatilitas harian sektor energi, logam, dan pertanian, serta analisis konversi harga domestik dalam satu dashboard terpadu.
-        </p>
+        <span class="text-lg font-extrabold tracking-tight text-white">
+          Macro<span class="text-[#38BDF8]">Kurs</span>
+        </span>
       </div>
 
-      <div class="mt-8 pt-5 border-t border-[#262A33] flex items-center justify-between text-xs">
-        <span class="px-3 py-1 rounded-full bg-[#191C22] border border-[#262A33] text-[#38BDF8] font-bold">Django + Pandas + Plotly</span>
-        <span class="text-slate-400 font-semibold">4 Komoditas Utama</span>
-      </div>
+      <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight mt-10 leading-snug max-w-lg">
+        Pemantauan Nilai Tukar Rupiah & Harga Komoditas Global
+      </h1>
+      <p class="text-xs sm:text-sm font-medium text-slate-300 mt-4 leading-relaxed max-w-lg">
+        Eksplorasi tren historis USD/IDR, volatilitas harian sektor energi, logam, dan pertanian, serta analisis konversi harga domestik dalam satu dashboard terpadu.
+      </p>
     </div>
 
-    <div class="bento-card md:col-span-6 p-6 sm:p-8 flex flex-col justify-center">
+    <div class="mt-8 pt-5 border-t border-[#262A33] flex items-center justify-between text-xs max-w-lg">
+      <span class="px-3 py-1 rounded-full bg-[#191C22] border border-[#262A33] text-[#38BDF8] font-bold">Django + Pandas + Plotly</span>
+      <span class="text-slate-400 font-semibold">4 Komoditas Utama</span>
+    </div>
+  </div>
+
+  <div class="lg:col-span-6 p-8 sm:p-12 lg:p-16 flex items-center justify-center bg-white">
+    <div class="w-full max-w-md">
       <div class="mb-6">
         <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F0F9FF] border border-[#BAE6FD] text-[#0369A1] text-xs font-bold mb-2.5">
           Akses Portal Analitik
         </span>
-        <h2 class="text-xl font-extrabold text-[#0F172A]">Masuk ke Dashboard</h2>
+        <h2 class="text-xl sm:text-2xl font-extrabold text-[#0F172A]">Masuk ke Dashboard</h2>
         <p class="text-xs font-medium text-slate-600 mt-1">
           Masukkan kredensial Anda untuk melihat visualisasi data dan mengunduh laporan.
         </p>
@@ -80,7 +79,6 @@
         Akun default pengujian: <strong class="text-slate-700">admin</strong> / <strong class="text-slate-700">admin123</strong>
       </p>
     </div>
-
   </div>
 
 </body>

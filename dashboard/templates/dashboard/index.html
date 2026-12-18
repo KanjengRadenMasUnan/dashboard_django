@@ -3,291 +3,330 @@
 {% block title %}Dashboard Utama — MacroKurs Analitik{% endblock %}
 
 {% block content %}
-<div class="flex-1 flex flex-col">
+<div class="w-full flex-1 flex flex-col">
 
-  <!-- =========================================================================
-       SUB-HEADER: IDENTITAS KOMODITAS AKTIF & PEMILIH RENTANG WAKTU (1B..ALL)
-       ========================================================================= -->
-  <div class="px-3 sm:px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#222630]">
+  <section class="hero-dark-full" style="background-color: #121418; color: #f8fafc;">
 
-    <!-- Kiri: Pemilih Cepat Komoditas -->
-    <div class="flex flex-wrap items-center gap-3">
-      <button type="button" onclick="toggleFilterDrawer()" title="Filter Tanggal & Sektor"
-              class="w-8 h-8 rounded-lg bg-[#1B1F27] hover:bg-[#252B36] border border-[#2A2F3B] text-slate-300 flex items-center justify-center text-xs font-bold transition cursor-pointer">
-        ☰
-      </button>
+    <div class="w-full px-4 lg:px-8 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b"
+         style="border-color: #242934;">
 
-      <div class="flex items-center gap-2.5">
+      <div class="flex flex-wrap items-center gap-2.5">
         <img src="{% static active_meta.image %}" alt="{{ filters.komoditas }}"
-             class="w-7 h-7 rounded-lg object-cover border border-[#2E3440]" />
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="text-sm sm:text-base font-extrabold text-white tracking-tight">
-            {% if filters.komoditas == 'Semua' %}Semua Komoditas Global{% else %}{{ filters.komoditas }} ({{ active_meta.ticker }}){% endif %}
-          </span>
-          <span class="text-slate-500">•</span>
-          <span class="inline-flex items-center gap-1.5 text-xs font-bold text-[#38BDF8]">
-            <span class="w-2 h-2 rounded-full bg-[#38BDF8]"></span>
-            {{ active_meta.exchange }} • {{ filters.kategori }}
-          </span>
+             class="w-7 h-7 rounded-lg object-cover border" style="border-color: #2e3440;" />
+        <span class="text-sm sm:text-base font-extrabold text-white tracking-tight">
+          {% if filters.komoditas == 'Semua' %}Semua Komoditas Global{% else %}{{ filters.komoditas }} ({{ active_meta.ticker }}){% endif %}
+        </span>
+        <span class="text-slate-600">•</span>
+        <span class="inline-flex items-center gap-1.5 text-xs font-bold" style="color: #38bdf8;">
+          <span class="w-2 h-2 rounded-full" style="background-color: #38bdf8;"></span>
+          {{ active_meta.exchange }} • {{ filters.kategori }}
+        </span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-1 p-1 rounded-xl border text-xs font-bold"
+             style="background-color: #191c22; border-color: #262a33;">
+          <a href="?range=1M&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}"
+             class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == '1M' %}text-white{% else %}text-slate-400 hover:text-white{% endif %}"
+             {% if filters.range_key == '1M' %}style="background-color: #2a303c;"{% endif %}>1B</a>
+          <a href="?range=3M&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}"
+             class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == '3M' %}text-white{% else %}text-slate-400 hover:text-white{% endif %}"
+             {% if filters.range_key == '3M' %}style="background-color: #2a303c;"{% endif %}>3B</a>
+          <a href="?range=6M&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}"
+             class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == '6M' %}text-white{% else %}text-slate-400 hover:text-white{% endif %}"
+             {% if filters.range_key == '6M' %}style="background-color: #2a303c;"{% endif %}>6B</a>
+          <a href="?range=1Y&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}"
+             class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == '1Y' %}text-white{% else %}text-slate-400 hover:text-white{% endif %}"
+             {% if filters.range_key == '1Y' %}style="background-color: #2a303c;"{% endif %}>1T</a>
+          <a href="?range=3Y&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}"
+             class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == '3Y' %}text-white{% else %}text-slate-400 hover:text-white{% endif %}"
+             {% if filters.range_key == '3Y' %}style="background-color: #2a303c;"{% endif %}>3T</a>
+          <a href="?range=ALL&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}"
+             class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == 'ALL' %}text-white{% else %}text-slate-400 hover:text-white{% endif %}"
+             {% if filters.range_key == 'ALL' %}style="background-color: #2a303c;"{% endif %}>Semua</a>
         </div>
-      </div>
-    </div>
 
-    <!-- Kanan: Tombol Rentang Waktu (1B, 3B, 6B, 1T, 3T, Semua) + Mode & Mata Uang -->
-    <div class="flex flex-wrap items-center gap-2 sm:gap-3">
-      <div class="flex items-center gap-1 bg-[#191C22] p-1 rounded-xl border border-[#262A33] text-xs font-bold">
-        <a href="?range=1M&kategori={{ filters.kategori }}&komoditas={{ filters.komoditas }}"
-           class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == '1M' %}bg-[#2A303C] text-white{% else %}text-slate-400 hover:text-white{% endif %}">1B</a>
-        <a href="?range=3M&kategori={{ filters.kategori }}&komoditas={{ filters.komoditas }}"
-           class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == '3M' %}bg-[#2A303C] text-white{% else %}text-slate-400 hover:text-white{% endif %}">3B</a>
-        <a href="?range=6M&kategori={{ filters.kategori }}&komoditas={{ filters.komoditas }}"
-           class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == '6M' %}bg-[#2A303C] text-white{% else %}text-slate-400 hover:text-white{% endif %}">6B</a>
-        <a href="?range=1Y&kategori={{ filters.kategori }}&komoditas={{ filters.komoditas }}"
-           class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == '1Y' %}bg-[#2A303C] text-white{% else %}text-slate-400 hover:text-white{% endif %}">1T</a>
-        <a href="?range=3Y&kategori={{ filters.kategori }}&komoditas={{ filters.komoditas }}"
-           class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == '3Y' %}bg-[#2A303C] text-white{% else %}text-slate-400 hover:text-white{% endif %}">3T</a>
-        <a href="?range=ALL&kategori={{ filters.kategori }}&komoditas={{ filters.komoditas }}"
-           class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == 'ALL' %}bg-[#2A303C] text-white{% else %}text-slate-400 hover:text-white{% endif %}">Semua</a>
-      </div>
+                <form method="get" class="inline-flex items-center">
+          <input type="hidden" name="kategori" value="{{ filters.kategori }}" />
+          <input type="hidden" name="komoditas" value="{{ filters.komoditas }}" />
+          <select name="tahun"
+                  onchange="this.form.submit()"
+                  class="px-2.5 py-1.5 rounded-xl border text-xs font-bold text-white cursor-pointer"
+                  style="background-color: #191c22; border-color: {% if filters.range_key == 'YEAR' %}#38bdf8{% else %}#262a33{% endif %};">
+            <option value="Semua" {% if filters.range_key != 'YEAR' %}selected{% endif %}>Semua Tahun</option>
+            {% for th in filters.tahun_list %}
+              <option value="{{ th }}" {% if filters.tahun == th %}selected{% endif %}>Tahun {{ th }}</option>
+            {% endfor %}
+          </select>
+        </form>
 
-      <button type="button"
-              onclick="openChartModal('chart-overview-main', 'Pergerakan Kurs USD/IDR vs. Harga {{ filters.komoditas }} (IDR)', 'Perbandingan nilai tukar Dolar AS (biru solid) dengan harga konversi komoditas dalam Rupiah (oranye putus-putus).')"
-              class="px-3 py-1.5 rounded-xl bg-[#191C22] hover:bg-[#252B36] border border-[#262A33] text-xs font-bold text-slate-200 transition cursor-pointer">
-        Layar Penuh ⛶
-      </button>
 
-      <button type="button" onclick="toggleFilterDrawer()"
-              class="px-3 py-1.5 rounded-xl bg-[#191C22] hover:bg-[#252B36] border border-[#262A33] text-xs font-bold text-white flex items-center gap-1.5 transition cursor-pointer">
-        <span>IDR</span>
-        <span class="text-slate-400">▾</span>
-      </button>
-    </div>
-  </div>
 
-  <!-- Laci Filter Lanjutan (Tersembunyi secara default agar tampilan bersih seperti referensi) -->
-  <div id="filter-drawer" class="hidden px-3 sm:px-5 py-3.5 bg-[#181B22] border-b border-[#262A33]">
-    <form method="get" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
-      <div class="lg:col-span-3">
-        <label class="block text-[11px] font-bold text-slate-400 mb-1">Dari Tanggal</label>
-        <input type="date" name="start_date" value="{{ filters.start_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
-               class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white" />
-      </div>
-      <div class="lg:col-span-3">
-        <label class="block text-[11px] font-bold text-slate-400 mb-1">Sampai Tanggal</label>
-        <input type="date" name="end_date" value="{{ filters.end_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
-               class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white" />
-      </div>
-      <div class="lg:col-span-2">
-        <label class="block text-[11px] font-bold text-slate-400 mb-1">Sektor</label>
-        <select name="kategori" class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white">
-          <option value="Semua" {% if filters.kategori == 'Semua' %}selected{% endif %}>Semua Sektor</option>
-          {% for kat in filters.kategori_list %}
-            <option value="{{ kat }}" {% if filters.kategori == kat %}selected{% endif %}>{{ kat }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="lg:col-span-2">
-        <label class="block text-[11px] font-bold text-slate-400 mb-1">Komoditas</label>
-        <select name="komoditas" class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white">
-          <option value="Semua" {% if filters.komoditas == 'Semua' %}selected{% endif %}>Semua Komoditas</option>
-          {% for kom in filters.komoditas_list %}
-            <option value="{{ kom }}" {% if filters.komoditas == kom %}selected{% endif %}>{{ kom }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="lg:col-span-2 flex items-center gap-2">
-        <button type="submit" class="flex-1 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-200 text-[#121418] text-xs font-extrabold transition cursor-pointer">
-          Terapkan
+        <form method="post" action="{% url 'sync_latest' %}" class="sync-latest-form">
+          {% csrf_token %}
+          <button type="submit"
+                  class="px-3 py-1.5 rounded-xl border text-xs font-bold text-white transition cursor-pointer"
+                  style="background-color: #0072b2; border-color: #38bdf8;">
+            Sinkronkan Data
+          </button>
+        </form>
+
+        <button type="button"
+                onclick="openChartModal('chart-overview-main', heroModalTitle, heroModalSubtitle)"
+                class="px-3 py-1.5 rounded-xl border text-xs font-bold text-slate-200 hover:text-white transition cursor-pointer"
+                style="background-color: #191c22; border-color: #262a33;">
+          Layar Penuh ⛶
         </button>
-        <a href="{% url 'index' %}" class="px-3 py-1.5 rounded-xl border border-[#2E3440] hover:bg-[#252B36] text-xs font-bold text-slate-300 transition">
-          Reset
-        </a>
-      </div>
-    </form>
-  </div>
 
-  <!-- =========================================================================
-       KANVAS GRAFIK UTAMA GELAP: STATISTIK KIRI MENGAMBANG + GRAFIK LEBAR PENUH
-       ========================================================================= -->
-  <div class="relative px-3 sm:px-5 pt-4 pb-3">
-
-    <!-- Statistik Kunci di Kiri Atas Kanvas (Bergaya Market Capitalization..Beta pada Referensi) -->
-    <div class="lg:absolute lg:top-4 lg:left-6 z-10 pointer-events-none mb-3 lg:mb-0">
-      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-1 gap-x-5 gap-y-1.5 text-xs tabular-nums bg-[#121418]/80 backdrop-blur-xs rounded-xl p-2 lg:p-0">
-        <div class="flex items-center gap-2">
-          <span class="text-slate-400 font-medium">Harga Konversi IDR</span>
-          <span class="text-white font-extrabold">Rp {{ kpis.latest_harga_idr_fmt }}</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <span class="text-slate-400 font-medium">Harga Global (USD)</span>
-          <span class="text-white font-bold">${{ kpis.latest_harga_usd_fmt }}</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <span class="text-slate-400 font-medium">Rata-rata Kurs</span>
-          <span class="text-white font-bold">Rp {{ kpis.avg_kurs_fmt }}</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <span class="text-slate-400 font-medium">Perubahan Kurs</span>
-          <span class="font-bold {% if kpis.kurs_change_pct >= 0 %}text-[#FB923C]{% else %}text-[#38BDF8]{% endif %}">
-            {{ kpis.kurs_change_pct_fmt }}%
-          </span>
-        </div>
-        <div class="flex items-center gap-2">
-          <span class="text-slate-400 font-medium">Volatilitas Puncak</span>
-          <span class="text-white font-bold">{{ kpis.max_volatility_pct_fmt }}%</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <span class="text-slate-400 font-medium">Korelasi Pearson (r)</span>
-          <span class="text-[#38BDF8] font-extrabold">{{ kpis.corr_pearson_fmt }}</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <span class="text-slate-400 font-medium">Periode Aktif</span>
-          <span class="text-slate-200 font-semibold">{{ filters.start_date }} – {{ filters.end_date }}</span>
-        </div>
-      </div>
-
-      <!-- Legenda Garis Ringkas -->
-      <div class="hidden lg:flex items-center gap-4 mt-3 text-[11px] font-semibold">
-        <span class="inline-flex items-center gap-1.5 text-slate-200">
-          <span class="w-3.5 h-0.5 bg-[#F8FAFC] inline-block"></span>
-          Harga {{ filters.komoditas }} (IDR)
-        </span>
-        <span class="inline-flex items-center gap-1.5 text-slate-300">
-          <span class="w-3.5 h-0.5 border-t-2 border-dashed border-[#38BDF8] inline-block"></span>
-          Kurs USD/IDR
-        </span>
+        <button type="button" onclick="toggleFilterDrawer()"
+                class="px-3 py-1.5 rounded-xl border text-xs font-bold text-white flex items-center gap-1.5 transition cursor-pointer"
+                style="background-color: #191c22; border-color: #262a33;">
+          <span>Filter</span>
+          <span class="text-slate-400">▾</span>
+        </button>
       </div>
     </div>
 
-    <!-- Grafik Utama Dual-Axis + Histogram Volatilitas Bawah -->
-    <div id="chart-overview-main"
-         onclick="if (!event.target.closest('.legend')) openChartModal('chart-overview-main', 'Pergerakan Harga {{ filters.komoditas }} (IDR) vs. Kurs USD/IDR', 'Garis putih solid menunjukkan harga komoditas dalam Rupiah, garis biru putus-putus menunjukkan kurs USD/IDR, dan batang bawah menunjukkan volatilitas harian.')"
-         title="Klik grafik untuk memperbesar layar penuh"
-         class="w-full h-72 sm:h-80 cursor-zoom-in"></div>
-  </div>
+    <div id="filter-drawer" class="hidden w-full px-4 lg:px-8 py-3 border-b"
+         style="background-color: #181b22; border-color: #262a33;">
+      <form method="get" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+        <div class="lg:col-span-2">
+          <label class="block text-[11px] font-bold text-slate-400 mb-1">Dari Tanggal</label>
+          <input id="filter-start-date" type="date" name="start_date" value="{{ filters.start_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
+                 class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-white"
+                 style="background-color: #121418; border-color: #2e3440;" />
+        </div>
+        <div class="lg:col-span-2">
+          <label class="block text-[11px] font-bold text-slate-400 mb-1">Sampai Tanggal</label>
+          <input id="filter-end-date" type="date" name="end_date" value="{{ filters.end_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
+                 class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-white"
+                 style="background-color: #121418; border-color: #2e3440;" />
+        </div>
+        <div class="lg:col-span-2">
+          <label class="block text-[11px] font-bold text-slate-400 mb-1">Tahun</label>
+          <select id="filter-tahun" name="tahun" class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-white"
+                  style="background-color: #121418; border-color: #2e3440;">
+            <option value="Semua" {% if filters.tahun == 'Semua' %}selected{% endif %}>Semua Tahun</option>
+            {% for th in filters.tahun_list %}
+              <option value="{{ th }}" {% if filters.tahun == th %}selected{% endif %}>{{ th }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="lg:col-span-2">
+          <label class="block text-[11px] font-bold text-slate-400 mb-1">Sektor</label>
+          <select name="kategori" class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-white"
+                  style="background-color: #121418; border-color: #2e3440;">
+            <option value="Semua" {% if filters.kategori == 'Semua' %}selected{% endif %}>Semua Sektor</option>
+            {% for kat in filters.kategori_list %}
+              <option value="{{ kat }}" {% if filters.kategori == kat %}selected{% endif %}>{{ kat }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="lg:col-span-2">
+          <label class="block text-[11px] font-bold text-slate-400 mb-1">Komoditas</label>
+          <select name="komoditas" class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-white"
+                  style="background-color: #121418; border-color: #2e3440;">
+            <option value="Semua" {% if filters.komoditas == 'Semua' %}selected{% endif %}>Semua Komoditas</option>
+            {% for kom in filters.komoditas_list %}
+              <option value="{{ kom }}" {% if filters.komoditas == kom %}selected{% endif %}>{{ kom }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="lg:col-span-2 flex items-center gap-2">
+          <button type="submit" class="flex-1 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-200 text-[#121418] text-xs font-extrabold transition cursor-pointer"
+                  style="background-color: #ffffff; color: #121418;">
+            Terapkan
+          </button>
+          <a href="{% url 'index' %}" class="px-3 py-1.5 rounded-xl border text-xs font-bold text-slate-300 hover:text-white transition"
+             style="border-color: #2e3440;">
+            Reset
+          </a>
+        </div>
+      </form>
+    </div>
 
-  <!-- =========================================================================
-       WADAH PUTIH 3 KOLOM DI BAGIAN BAWAH (PERSIS SEPERTI REFERENSI)
-       ========================================================================= -->
-  <div class="bento-light-well p-3 sm:p-4 space-y-4">
+    <div class="w-full px-4 lg:px-8 py-3.5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
 
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
+      <div class="hero-stat-panel lg:col-span-3 p-3.5 flex flex-col justify-between tabular-nums"
+           style="background-color: #171a21; border-color: #262b36;">
+        <div class="space-y-2 text-xs">
+          <div class="flex items-center justify-between gap-2 pb-1.5 border-b" style="border-color: #242934;">
+            <span class="text-slate-400 font-medium">Harga Konversi IDR</span>
+            <span class="text-white font-extrabold">Rp {{ kpis.latest_harga_idr_fmt }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2 pb-1.5 border-b" style="border-color: #242934;">
+            <span class="text-slate-400 font-medium">Harga Global (USD)</span>
+            <span class="text-white font-bold">${{ kpis.latest_harga_usd_fmt }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2 pb-1.5 border-b" style="border-color: #242934;">
+            <span class="text-slate-400 font-medium">Rata-rata Kurs</span>
+            <span class="text-white font-bold">Rp {{ kpis.avg_kurs_fmt }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2 pb-1.5 border-b" style="border-color: #242934;">
+            <span class="text-slate-400 font-medium">Perubahan Kurs</span>
+            <span class="font-extrabold" style="color: {% if kpis.kurs_change_pct >= 0 %}#fb923c{% else %}#38bdf8{% endif %};">
+              {{ kpis.kurs_change_pct_fmt }}%
+            </span>
+          </div>
+          <div class="flex items-center justify-between gap-2 pb-1.5 border-b" style="border-color: #242934;">
+            <span class="text-slate-400 font-medium">Volatilitas Puncak</span>
+            <span class="text-white font-bold">{{ kpis.max_volatility_pct_fmt }}%</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-slate-400 font-medium">Korelasi Pearson (r)</span>
+            <span class="font-extrabold" style="color: #38bdf8;">{{ kpis.corr_pearson_fmt }}</span>
+          </div>
+        </div>
 
-      <!-- ==================== KOLOM 1 (KIRI): KOTAK GAMBAR KOMODITAS ==================== -->
-      <div class="bento-card p-4 sm:p-5 lg:col-span-4 flex flex-col justify-between">
+        <div class="mt-3 pt-2.5 border-t space-y-1.5" style="border-color: #242934;">
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-semibold">
+            <span class="inline-flex items-center gap-1.5" style="color: #38bdf8;">
+              <span class="w-3.5 h-0.5 border-t-2 border-dashed inline-block" style="border-color: #38bdf8;"></span>
+              Kurs USD/IDR (Kiri)
+            </span>
+            <span class="inline-flex items-center gap-1.5 text-slate-100">
+              <span class="w-3.5 h-0.5 inline-block" style="background-color: #f8fafc;"></span>
+              Harga/Indeks (Kanan)
+            </span>
+          </div>
+          <p class="text-[11px] font-medium text-slate-400">
+            Periode: <span class="text-slate-200 font-semibold">{{ filters.start_date }} – {{ filters.end_date }}</span>
+          </p>
+          <p class="text-[11px] font-medium text-slate-400">
+            Berita Tersimpan: <span class="text-slate-200 font-semibold">{{ total_news_count }} artikel</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="lg:col-span-9 flex flex-col justify-center">
+        <div id="chart-overview-main"
+             onclick="if (!event.target.closest('.legend')) openChartModal('chart-overview-main', heroModalTitle, heroModalSubtitle)"
+             title="Klik grafik untuk memperbesar layar penuh"
+             class="w-full h-60 sm:h-64 xl:h-[260px] cursor-zoom-in"></div>
+      </div>
+
+    </div>
+
+  </section>
+
+  <section class="w-full px-4 lg:px-8 py-4 space-y-4">
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+
+      <div class="bento-card p-4 lg:col-span-4 flex flex-col justify-between">
         <div>
-          <div class="flex items-center justify-between gap-2 mb-3.5">
-            <h2 class="text-base font-extrabold text-[#0F172A]">Komoditas Terpantau</h2>
-            <a href="?range={{ filters.range_key }}&kategori=Semua&komoditas=Semua"
-               class="px-3 py-1 rounded-full bg-[#121418] hover:bg-slate-800 text-white text-[11px] font-bold inline-flex items-center gap-1.5 transition">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <h2 class="text-sm sm:text-base font-extrabold text-[#0F172A]">Komoditas Terpantau</h2>
+            <a href="?range={{ filters.range_key }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun }}{% elif filters.range_key == 'CUSTOM' %}&start_date={{ filters.start_date }}&end_date={{ filters.end_date }}{% endif %}&kategori=Semua&komoditas=Semua"
+               class="px-3 py-1 rounded-full text-white text-[11px] font-bold inline-flex items-center gap-1.5 transition"
+               style="background-color: #121418;">
               <span>Semua</span>
               <span class="w-3.5 h-3.5 rounded-full bg-white/20 flex items-center justify-center text-[9px]">›</span>
             </a>
           </div>
 
-          <!-- Grid 2x2 Kartu Gambar Komoditas -->
           <div class="grid grid-cols-2 gap-2.5">
             {% for item in bento.commodity_cards %}
-            <a href="?range={{ filters.range_key }}&kategori={{ item.kategori }}&komoditas={{ item.nama }}"
-               class="group rounded-2xl overflow-hidden border transition flex flex-col justify-between {% if filters.komoditas == item.nama %}border-[#0072B2] ring-2 ring-[#0072B2]/25 bg-[#121418] text-white{% else %}border-slate-200 bg-slate-50/70 hover:bg-white hover:border-slate-300 text-[#0F172A]{% endif %}">
-              <div class="relative h-20 w-full overflow-hidden">
-                <img src="{% static item.image %}" alt="{{ item.nama }}"
-                     class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
-                <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent"></div>
-                <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-extrabold {{ item.badge_bg }} {{ item.badge_text }}">
-                  {{ item.ticker }}
-                </span>
-                <span class="absolute bottom-1.5 left-2.5 right-2 text-[11px] font-extrabold text-white truncate">
-                  {{ item.nama }}
-                </span>
-              </div>
-
-              <div class="p-2.5 tabular-nums">
-                <p class="text-xs sm:text-sm font-extrabold {% if filters.komoditas == item.nama %}text-white{% else %}text-[#0F172A]{% endif %}">
-                  Rp {{ item.harga_idr }}
-                </p>
-                <div class="flex items-center justify-between gap-1 mt-0.5 text-[11px]">
-                  <span class="{% if filters.komoditas == item.nama %}text-slate-300{% else %}text-slate-500{% endif %} font-semibold">
-                    ${{ item.harga_usd }}
+            <div class="group rounded-2xl overflow-hidden border transition flex flex-col justify-between {% if filters.komoditas == item.nama %}border-[#0072B2] ring-2 ring-[#0072B2]/25 text-white{% else %}border-slate-200 bg-slate-50/80 hover:bg-white hover:border-slate-300 text-[#0F172A]{% endif %}"
+                 {% if filters.komoditas == item.nama %}style="background-color: #121418; color: #ffffff;"{% endif %}>
+              <a href="?range={{ filters.range_key }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun }}{% elif filters.range_key == 'CUSTOM' %}&start_date={{ filters.start_date }}&end_date={{ filters.end_date }}{% endif %}&kategori={{ item.kategori|urlencode }}&komoditas={{ item.nama|urlencode }}" class="block">
+                <div class="relative h-16 w-full overflow-hidden">
+                  <img src="{% static item.image %}" alt="{{ item.nama }}"
+                       class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+                  <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent"></div>
+                  <span class="absolute top-1.5 left-2 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold {{ item.badge_bg }} {{ item.badge_text }}">
+                    {{ item.ticker }}
                   </span>
-                  <span class="font-extrabold {% if item.return_pct >= 0 %}{% if filters.komoditas == item.nama %}text-[#38BDF8]{% else %}text-[#0072B2]{% endif %}{% else %}{% if filters.komoditas == item.nama %}text-[#FB923C]{% else %}text-[#D55E00]{% endif %}{% endif %}">
-                    {{ item.return_pct_fmt }}%
+                  <span class="absolute bottom-1 left-2 right-2 text-[11px] font-extrabold text-white truncate">
+                    {{ item.nama }}
                   </span>
                 </div>
-              </div>
-            </a>
+
+                  <div class="px-2.5 py-2 tabular-nums">
+                  <p class="text-xs font-extrabold {% if filters.komoditas == item.nama %}text-white{% else %}text-[#0F172A]{% endif %}">
+                    Rp {{ item.harga_idr }}
+                  </p>
+                  <div class="flex items-center justify-between gap-1 mt-0.5 text-[10px]">
+                    <span class="{% if filters.komoditas == item.nama %}text-slate-300{% else %}text-slate-500{% endif %} font-semibold">
+                      ${{ item.harga_usd }}
+                    </span>
+                    <span class="font-extrabold {% if item.return_pct >= 0 %}{% if filters.komoditas == item.nama %}text-[#38BDF8]{% else %}text-[#0072B2]{% endif %}{% else %}{% if filters.komoditas == item.nama %}text-[#FB923C]{% else %}text-[#D55E00]{% endif %}{% endif %}">
+                      {{ item.return_pct_fmt }}%
+                    </span>
+                  </div>
+                </div>
+              </a>
+            </div>
             {% endfor %}
           </div>
         </div>
 
-        <!-- Ringkasan 2 Kolom Bawah Kiri (Menyesuaikan 2x2 bawah card Trending pada referensi) -->
-        <div class="mt-4 pt-3.5 border-t border-slate-100 grid grid-cols-2 gap-3 tabular-nums">
+        <div class="mt-3 pt-2.5 border-t border-slate-100 grid grid-cols-2 gap-3 tabular-nums">
           <div>
             <p class="text-xs font-extrabold text-[#0F172A]">Rp {{ kpis.avg_harga_idr_fmt }}</p>
             <p class="text-[11px] font-medium text-slate-500">Rata-rata Harga IDR</p>
           </div>
-          <div>
+          <div class="text-right">
             <p class="text-xs font-extrabold text-[#0072B2]">{{ kpis.total_rows_fmt }} Baris</p>
-            <p class="text-[11px] font-medium text-slate-500">Observasi Periode Ini</p>
+            <p class="text-[11px] font-medium text-slate-500">Observasi Aktif</p>
           </div>
         </div>
       </div>
 
-      <!-- ==================== KOLOM 2 (TENGAH): PORTOFOLIO SEKTOR + 2x2 KPI ==================== -->
-      <div class="lg:col-span-4 flex flex-col gap-3.5">
+      <div class="lg:col-span-4 flex flex-col gap-3">
 
-        <!-- Kartu Utama Tengah Atas -->
-        <div class="bento-card p-4 sm:p-5 flex-1 flex flex-col justify-between">
+        <div class="bento-card p-4 flex-1 flex flex-col justify-between">
           <div>
             <div class="flex items-center justify-between gap-2 mb-3">
-              <h2 class="text-base font-extrabold text-[#0F172A]">Ringkasan & Alokasi Sektor</h2>
+              <h2 class="text-sm sm:text-base font-extrabold text-[#0F172A]">Ringkasan & Alokasi Sektor</h2>
               <button type="button" onclick="openUploadModal()"
-                      class="px-3 py-1 rounded-full bg-[#121418] hover:bg-slate-800 text-white text-[11px] font-bold transition cursor-pointer">
+                      class="px-3 py-1 rounded-full text-white text-[11px] font-bold transition cursor-pointer"
+                      style="background-color: #121418;">
                 + Impor CSV
               </button>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-              <!-- Sisi Kiri: Angka Utama & Segmented Vertical Tick Bar -->
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-start">
               <div class="sm:col-span-6 tabular-nums">
-                <p class="text-2xl font-extrabold text-[#0F172A] tracking-tight">
+                <p class="text-xl sm:text-2xl font-extrabold text-[#0F172A] tracking-tight">
                   Rp {{ kpis.avg_kurs_fmt }}
                 </p>
                 <div class="flex items-center gap-1.5 mt-1 text-xs">
                   <span class="px-2 py-0.5 rounded-md font-extrabold {% if kpis.kurs_change_pct >= 0 %}bg-[#FFEDD5] text-[#9A3412]{% else %}bg-[#E0F2FE] text-[#0369A1]{% endif %}">
                     {% if kpis.kurs_change_pct >= 0 %}▲{% else %}▼{% endif %} {{ kpis.kurs_change_pct_fmt }}%
                   </span>
-                  <span class="text-slate-500 font-medium">kurs periode</span>
+                  <span class="text-slate-500 font-medium text-[11px]">kurs periode</span>
                 </div>
 
-                <!-- Deretan Garis Vertikal Warna Sektor (Bergaya Asset Allocation Referensi) -->
-                <div class="flex items-center gap-[3px] mt-5">
+                <div class="flex items-center gap-[3px] mt-4">
                   {% for tick_color in bento.allocation_ticks %}
                     <span class="w-1 h-4 rounded-full inline-block" style="background-color: {{ tick_color }};"></span>
                   {% endfor %}
                 </div>
                 <div class="flex items-center justify-between text-[11px] font-semibold text-slate-500 mt-1.5">
                   <span>Alokasi Sektor</span>
-                  <span>Total {{ kpis.total_rows_fmt }}</span>
+                  <span>Total {{ bento.window_total_rows_fmt }}</span>
                 </div>
               </div>
 
-              <!-- Sisi Kanan: Daftar Sektor + Tombol Pill Gelap Penuh -->
-              <div class="sm:col-span-6 space-y-2 tabular-nums">
-                {% for sec in bento.sector_breakdown %}
-                <div class="flex items-center justify-between gap-2 text-xs">
-                  <div class="flex items-center gap-1.5 min-w-0">
-                    <span class="w-2.5 h-2.5 rounded-xs shrink-0 {{ sec.dot_class }}"></span>
-                    <span class="font-bold text-slate-700 truncate">{{ sec.kategori }}</span>
-                    <span class="text-[11px] font-semibold text-slate-400">{{ sec.pct }}%</span>
+              <div class="sm:col-span-6 flex flex-col justify-between space-y-2 tabular-nums">
+                <div class="space-y-1.5">
+                  {% for sec in bento.sector_breakdown %}
+                  <div class="flex items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                      <span class="w-2.5 h-2.5 rounded-xs shrink-0 {{ sec.dot_class }}"></span>
+                      <span class="font-bold text-slate-700 truncate">{{ sec.kategori }}</span>
+                      <span class="text-[11px] font-semibold text-slate-400">{{ sec.pct }}%</span>
+                    </div>
+                    <span class="font-extrabold text-[#0F172A] shrink-0">Rp {{ sec.avg_idr }}</span>
                   </div>
-                  <span class="font-extrabold text-[#0F172A] shrink-0">Rp {{ sec.avg_idr }}</span>
+                  {% endfor %}
                 </div>
-                {% endfor %}
 
                 <div class="pt-2">
                   <a href="{% url 'eda' %}"
-                     class="block w-full py-2 rounded-full bg-[#121418] hover:bg-slate-800 text-white text-center text-xs font-bold transition">
+                     class="block w-full py-2 rounded-full text-white text-center text-xs font-bold transition"
+                     style="background-color: #121418;">
                     Kelola Analisis EDA
                   </a>
                 </div>
@@ -296,33 +335,30 @@
           </div>
         </div>
 
-        <!-- 4 Kartu Kecil 2x2 di Bawah Tengah (Bergaya Cash Available / P&L / Dividends / YTD) -->
-        <div class="grid grid-cols-2 gap-3.5 tabular-nums">
-          <div class="bento-card p-4">
-            <p class="text-xs font-bold text-slate-600">Harga Tertinggi</p>
-            <div class="flex items-center gap-2 mt-1.5">
-              <span class="text-base sm:text-lg font-extrabold text-[#0F172A]">Rp {{ kpis.latest_harga_idr_fmt }}</span>
-            </div>
+        <div class="grid grid-cols-2 gap-3 tabular-nums">
+          <div class="bento-card p-3.5">
+            <p class="text-[11px] font-bold text-slate-500 truncate">Harga Terakhir ({{ filters.komoditas }})</p>
+            <p class="text-sm sm:text-base font-extrabold text-[#0F172A] mt-1">Rp {{ kpis.latest_harga_idr_fmt }}</p>
           </div>
 
-          <div class="bento-card p-4">
-            <p class="text-xs font-bold text-slate-600">Perubahan Komoditas</p>
-            <p class="text-base sm:text-lg font-extrabold mt-1.5 {% if kpis.harga_change_pct >= 0 %}text-[#0072B2]{% else %}text-[#D55E00]{% endif %}">
+          <div class="bento-card p-3.5">
+            <p class="text-[11px] font-bold text-slate-500">Perubahan Komoditas</p>
+            <p class="text-sm sm:text-base font-extrabold mt-1 {% if kpis.harga_change_pct >= 0 %}text-[#0072B2]{% else %}text-[#D55E00]{% endif %}">
               {{ kpis.harga_change_pct_fmt }}%
             </p>
           </div>
 
-          <div class="bento-card p-4">
-            <p class="text-xs font-bold text-slate-600">Volatilitas Puncak</p>
-            <div class="flex items-center gap-2 mt-1.5">
-              <span class="text-base sm:text-lg font-extrabold text-[#0F172A]">{{ kpis.max_volatility_pct_fmt }}%</span>
+          <div class="bento-card p-3.5">
+            <p class="text-[11px] font-bold text-slate-500">Volatilitas Puncak</p>
+            <div class="flex items-center gap-1.5 mt-1">
+              <span class="text-sm sm:text-base font-extrabold text-[#0F172A]">{{ kpis.max_volatility_pct_fmt }}%</span>
               <span class="px-1.5 py-0.5 rounded bg-[#FFEDD5] text-[#9A3412] text-[10px] font-extrabold">/ hari</span>
             </div>
           </div>
 
-          <div class="bento-card p-4">
-            <p class="text-xs font-bold text-slate-600">Korelasi Kurs (r)</p>
-            <p class="text-base sm:text-lg font-extrabold text-[#0072B2] mt-1.5">
+          <div class="bento-card p-3.5">
+            <p class="text-[11px] font-bold text-slate-500">Korelasi Kurs (r)</p>
+            <p class="text-sm sm:text-base font-extrabold text-[#0072B2] mt-1">
               {{ kpis.corr_pearson_fmt }}
             </p>
           </div>
@@ -330,102 +366,90 @@
 
       </div>
 
-      <!-- ==================== KOLOM 3 (KANAN): OBSERVASI TERBARU / EKSTREM ==================== -->
-      <div class="bento-card p-4 sm:p-5 lg:col-span-4 flex flex-col justify-between">
+      <div class="bento-card p-4 lg:col-span-4 flex flex-col justify-between">
         <div>
-          <div class="flex items-center justify-between gap-2 mb-3.5">
-            <h2 class="text-base font-extrabold text-[#0F172A]">Observasi Pasar</h2>
-            <a href="{% url 'export_csv' %}?start_date={{ filters.start_date }}&end_date={{ filters.end_date }}&kategori={{ filters.kategori }}&komoditas={{ filters.komoditas }}"
-               class="px-3 py-1 rounded-full bg-[#121418] hover:bg-slate-800 text-white text-[11px] font-bold inline-flex items-center gap-1.5 transition">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <h2 class="text-sm sm:text-base font-extrabold text-[#0F172A]">Observasi Pasar</h2>
+            <a href="{% url 'export_csv' %}?start_date={{ filters.start_date }}&end_date={{ filters.end_date }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}"
+               class="px-3 py-1 rounded-full text-white text-[11px] font-bold inline-flex items-center gap-1.5 transition"
+               style="background-color: #121418;">
               <span>Unduh CSV</span>
               <span class="w-3.5 h-3.5 rounded-full bg-white/20 flex items-center justify-center text-[9px]">›</span>
             </a>
           </div>
 
-          <!-- Tombol Segmented Pill (Bergaya Bought | Sold pada Referensi) -->
-          <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-full border border-slate-200/80 text-xs font-bold mb-3.5">
+          <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-full border border-slate-200/80 text-xs font-bold mb-2.5">
             <button type="button" id="btn-obs-recent" onclick="switchObsTab('recent')"
-                    class="py-1.5 rounded-full bg-white text-[#0F172A] shadow-2xs transition cursor-pointer">
+                    class="py-1 rounded-full bg-white text-[#0F172A] shadow-2xs transition cursor-pointer">
               Data Terbaru
             </button>
             <button type="button" id="btn-obs-extreme" onclick="switchObsTab('extreme')"
-                    class="py-1.5 rounded-full text-slate-600 hover:text-[#0F172A] transition cursor-pointer">
+                    class="py-1 rounded-full text-slate-600 hover:text-[#0F172A] transition cursor-pointer">
               Lonjakan Ekstrem
             </button>
           </div>
 
-          <!-- List 1: Data Terbaru -->
           <div id="obs-list-recent" class="divide-y divide-slate-100 tabular-nums">
             {% for row in recent_rows %}
-            <div class="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2.5">
+            <button type="button"
+                    onclick="openNewsAnalysisModal('{{ row.komoditas|escapejs }}', '{{ row.tanggal_iso }}')"
+                    class="w-full text-left py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-3 hover:bg-slate-50 rounded-lg transition cursor-pointer">
               <div class="flex items-center gap-2.5 min-w-0">
                 <img src="{% static row.image %}" alt="{{ row.komoditas }}"
-                     class="w-9 h-9 rounded-xl object-cover border border-slate-200 shrink-0" />
+                     class="w-8 h-8 rounded-lg object-cover border border-slate-200 shrink-0" />
                 <div class="min-w-0">
-                  <p class="text-xs font-extrabold text-[#0F172A] truncate">{{ row.ticker }} • {{ row.komoditas }}</p>
-                  <p class="text-[11px] font-medium text-slate-500">{{ row.tanggal }}</p>
+                  <p class="text-xs font-extrabold text-[#0F172A] truncate">{{ row.komoditas }}</p>
+                  <p class="text-[10px] font-medium text-slate-500">{{ row.ticker }} • {{ row.tanggal }}</p>
                 </div>
-              </div>
-
-              <div class="text-center hidden sm:block shrink-0">
-                <p class="text-xs font-bold text-slate-700">${{ row.harga_usd }}</p>
-                <p class="text-[10px] font-medium text-slate-400">Kurs {{ row.kurs_usd_idr }}</p>
               </div>
 
               <div class="text-right shrink-0">
                 <p class="text-xs font-extrabold text-[#0F172A]">Rp {{ row.harga_idr }}</p>
-                <p class="text-[11px] font-bold {% if row.daily_return >= 0 %}text-[#0072B2]{% else %}text-[#D55E00]{% endif %}">
-                  {{ row.daily_return_fmt }}%
+                <p class="text-[10px] font-bold {% if row.daily_return >= 0 %}text-[#0072B2]{% else %}text-[#D55E00]{% endif %}">
+                  ${{ row.harga_usd }} ({{ row.daily_return_fmt }}%)
                 </p>
               </div>
-            </div>
+            </button>
             {% empty %}
-            <p class="py-8 text-center text-xs font-medium text-slate-500">Belum ada data observasi.</p>
+            <p class="py-6 text-center text-xs font-medium text-slate-500">Belum ada data observasi.</p>
             {% endfor %}
           </div>
 
-          <!-- List 2: Lonjakan Harian Ekstrem -->
           <div id="obs-list-extreme" class="hidden divide-y divide-slate-100 tabular-nums">
             {% for row in extreme_rows %}
-            <div class="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2.5">
+            <button type="button"
+                    onclick="openNewsAnalysisModal('{{ row.komoditas|escapejs }}', '{{ row.tanggal_iso }}')"
+                    class="w-full text-left py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-3 hover:bg-slate-50 rounded-lg transition cursor-pointer">
               <div class="flex items-center gap-2.5 min-w-0">
                 <img src="{% static row.image %}" alt="{{ row.komoditas }}"
-                     class="w-9 h-9 rounded-xl object-cover border border-slate-200 shrink-0" />
+                     class="w-8 h-8 rounded-lg object-cover border border-slate-200 shrink-0" />
                 <div class="min-w-0">
-                  <p class="text-xs font-extrabold text-[#0F172A] truncate">{{ row.ticker }} • {{ row.komoditas }}</p>
-                  <p class="text-[11px] font-medium text-slate-500">{{ row.tanggal }}</p>
+                  <p class="text-xs font-extrabold text-[#0F172A] truncate">{{ row.komoditas }}</p>
+                  <p class="text-[10px] font-medium text-slate-500">{{ row.ticker }} • {{ row.tanggal }}</p>
                 </div>
-              </div>
-
-              <div class="text-center hidden sm:block shrink-0">
-                <p class="text-xs font-bold text-slate-700">${{ row.harga_usd }}</p>
-                <p class="text-[10px] font-medium text-slate-400">Kurs {{ row.kurs_usd_idr }}</p>
               </div>
 
               <div class="text-right shrink-0">
                 <p class="text-xs font-extrabold {% if row.daily_return >= 0 %}text-[#0072B2]{% else %}text-[#D55E00]{% endif %}">
                   {{ row.daily_return_fmt }}%
                 </p>
-                <p class="text-[10px] font-medium text-slate-400">Rp {{ row.harga_idr }}</p>
+                <p class="text-[10px] font-medium text-slate-500">Rp {{ row.harga_idr }}</p>
               </div>
-            </div>
+            </button>
             {% empty %}
-            <p class="py-8 text-center text-xs font-medium text-slate-500">Belum ada data volatilitas.</p>
+            <p class="py-6 text-center text-xs font-medium text-slate-500">Belum ada data volatilitas.</p>
             {% endfor %}
           </div>
         </div>
 
         <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px]">
-          <span class="font-medium text-slate-500">Ringkasan temuan & rekomendasi</span>
+          <span class="font-medium text-slate-500">Klik baris untuk analisis pemicu berita</span>
           <a href="{% url 'insight' %}" class="font-extrabold text-[#0072B2] hover:underline">Lihat Insight →</a>
         </div>
       </div>
 
     </div>
 
-    <!-- =========================================================================
-         EKSPLORASI GRAFIK ANALITIK LANJUTAN (TAB RAPI DI BAWAH)
-         ========================================================================= -->
     <div class="bento-card p-4 sm:p-5">
       <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3.5 mb-4 border-b border-slate-200">
         <div>
@@ -455,7 +479,6 @@
         </div>
       </div>
 
-      <!-- Tab 1: Indeks Base=100 -->
       <div id="tab-panel-norm">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
           <p class="text-xs font-semibold text-slate-600">Semua aset dimulai dari titik 100 agar persentase kenaikannya adil untuk dibandingkan.</p>
@@ -469,7 +492,6 @@
              class="w-full h-72 cursor-zoom-in"></div>
       </div>
 
-      <!-- Tab 2: Pertumbuhan Tahunan YoY -->
       <div id="tab-panel-yoy" class="hidden">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
           <p class="text-xs font-semibold text-slate-600">Persentase perubahan rata-rata harga konversi Rupiah dibandingkan tahun sebelumnya.</p>
@@ -483,7 +505,6 @@
              class="w-full h-72 cursor-zoom-in"></div>
       </div>
 
-      <!-- Tab 3: Scatter Plot -->
       <div id="tab-panel-scatter" class="hidden">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
           <p class="text-xs font-semibold text-slate-600">Pola sebaran titik harian antara nilai tukar Dolar AS dan harga konversi komoditas dalam Rupiah.</p>
@@ -497,7 +518,6 @@
              class="w-full h-72 cursor-zoom-in"></div>
       </div>
 
-      <!-- Tab 4: Boxplot & Histogram -->
       <div id="tab-panel-dist" class="hidden">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
           <p class="text-xs font-semibold text-slate-600">Sebaran kuartil dan frekuensi perubahan persentase harga harian antar komoditas.</p>
@@ -521,11 +541,10 @@
       </div>
     </div>
 
-  </div>
+  </section>
 
 </div>
 
-<!-- MODAL UPLOAD CSV -->
 <div id="upload-modal" class="hidden fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4">
   <div class="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-xl">
     <div class="flex items-center justify-between mb-4">
@@ -540,13 +559,12 @@
       <input type="file" name="csv_file" accept=".csv" required class="w-full text-xs font-medium text-slate-700 border border-slate-300 rounded-xl p-3 file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-[#E0F2FE] file:text-[#0369A1]" />
       <div class="flex justify-end gap-2">
         <button type="button" onclick="closeUploadModal()" class="px-4 py-2 rounded-full text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer">Batal</button>
-        <button type="submit" class="px-5 py-2 rounded-full bg-[#121418] hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">Proses & Simpan</button>
+        <button type="submit" class="px-5 py-2 rounded-full text-white text-xs font-bold cursor-pointer" style="background-color: #121418;">Proses & Simpan</button>
       </div>
     </form>
   </div>
 </div>
 
-<!-- MODAL FULLSCREEN GRAFIK -->
 <div id="chart-fullscreen-modal" onclick="if (event.target === this) closeChartModal()"
      class="hidden fixed inset-0 z-50 bg-slate-900/85 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
   <div class="bg-white rounded-2xl w-full max-w-7xl h-[90vh] p-4 sm:p-6 shadow-2xl flex flex-col">
@@ -563,7 +581,8 @@
         </p>
       </div>
       <button type="button" onclick="closeChartModal()"
-              class="px-4 py-2 rounded-full bg-[#121418] hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition cursor-pointer">
+              class="px-4 py-2 rounded-full text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition cursor-pointer"
+              style="background-color: #121418;">
         <span>Tutup</span>
         <span class="text-white/75 text-[11px]">(Esc)</span>
       </button>
@@ -573,11 +592,213 @@
   </div>
 </div>
 
+<div id="news-analysis-modal" onclick="if (event.target === this) closeNewsAnalysisModal()"
+     class="hidden fixed inset-0 z-50 bg-slate-900/85 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
+  <div class="bg-white rounded-2xl w-full p-4 sm:p-6 shadow-2xl flex flex-col"
+       style="max-width: 46rem; max-height: 88vh;">
+    <div class="flex items-center justify-between gap-3 pb-3 mb-3 border-b border-slate-200 shrink-0">
+      <div class="min-w-0">
+        <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#F0F9FF] border border-[#BAE6FD] text-[#0369A1] text-xs font-bold mb-1">
+          Analisis Probabilitas Berita (TF-IDF)
+        </span>
+        <h3 id="news-modal-title" class="text-base sm:text-lg font-extrabold text-[#0F172A] truncate">
+          Analisis Pemicu Pergerakan
+        </h3>
+        <p id="news-modal-subtitle" class="text-xs font-medium text-slate-600 truncate">
+          Menghitung bobot kemiripan berita & arah kurs USD/IDR.
+        </p>
+      </div>
+      <button type="button" onclick="closeNewsAnalysisModal()"
+              class="px-4 py-2 rounded-full text-white text-xs font-bold shrink-0 transition cursor-pointer"
+              style="background-color: #121418;">
+        Tutup (Esc)
+      </button>
+    </div>
+
+    <div id="news-modal-body" class="flex-1 min-h-0 space-y-4" style="overflow-y: auto; padding-right: 4px;">
+      <p class="text-xs font-medium text-slate-600 py-6 text-center">Memuat analisis...</p>
+    </div>
+
+    <div class="pt-3 mt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <span id="news-modal-meta" class="text-[11px] font-medium text-slate-500">
+        Estimasi probabilitas berbasis berita lokal & arah kurs.
+      </span>
+      <form method="post" action="{% url 'sync_latest' %}" class="sync-latest-form">
+        {% csrf_token %}
+        <button type="submit"
+                class="px-3.5 py-1.5 rounded-full text-xs font-bold text-white cursor-pointer"
+                style="background-color: #0072b2;">
+          Sinkronkan Data Terbaru
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+
 {{ charts_payload|json_script:"charts-data" }}
 <script>
+  const analyzeNewsEndpoint = "{% url 'analyze_news' %}";
+  const heroModalTitle = "{% if filters.komoditas == 'Semua' %}Pergerakan Indeks Gabungan Komoditas (Base=100) vs. Kurs USD/IDR{% else %}Pergerakan Harga {{ filters.komoditas|escapejs }} (IDR) vs. Kurs USD/IDR{% endif %}";
+  const heroModalSubtitle = "Sumbu kiri (oranye) menampilkan skala Kurs USD/IDR, sumbu kanan (biru) menampilkan skala harga/indeks komoditas, dan batang bawah menunjukkan volatilitas harian.";
+
+  function escapeHtml(value) {
+    return String(value ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#39;");
+  }
+
+  function safeHttpUrl(url) {
+    return /^https?:\/\//i.test(url || "") ? url : "#";
+  }
+
+  function openNewsAnalysisModal(komoditas, tanggalIso) {
+    const modalEl = document.getElementById("news-analysis-modal");
+    const titleEl = document.getElementById("news-modal-title");
+    const subEl = document.getElementById("news-modal-subtitle");
+    const bodyEl = document.getElementById("news-modal-body");
+    const metaEl = document.getElementById("news-modal-meta");
+
+    titleEl.textContent = komoditas;
+    subEl.textContent = tanggalIso ? "Observasi tanggal " + tanggalIso : "Observasi terbaru";
+    bodyEl.innerHTML = '<p class="text-xs font-medium text-slate-600 py-8 text-center">Menganalisis berita dan pergerakan kurs...</p>';
+    metaEl.textContent = "Memproses TF-IDF Cosine Similarity...";
+
+    modalEl.classList.remove("hidden");
+    document.body.classList.add("overflow-hidden");
+
+    const params = new URLSearchParams({ komoditas: komoditas });
+    if (tanggalIso) params.set("tanggal", tanggalIso);
+
+    fetch(analyzeNewsEndpoint + "?" + params.toString(), {
+      headers: { "X-Requested-With": "XMLHttpRequest" }
+    })
+      .then(async (resp) => {
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || "Gagal memuat analisis berita.");
+        return data;
+      })
+      .then((data) => {
+        titleEl.textContent = data.komoditas + " — " + data.arah_label;
+        subEl.textContent =
+          data.tanggal +
+          " • Rp " + data.harga_idr +
+          " ($" + data.harga_usd +
+          ") • Kurs Rp " + data.kurs_usd_idr;
+        metaEl.textContent =
+          "Dianalisis dari " + data.jumlah_berita_dianalisis +
+          " artikel (total " + data.total_berita_db + " berita di database).";
+
+        const badgeBg = data.is_up ? "#e0f2fe" : "#ffedd5";
+        const badgeColor = data.is_up ? "#0369a1" : "#9a3412";
+
+        let html =
+          '<div class="p-3.5 rounded-xl border" style="background-color: #f8fafc; border-color: #e2e8f0;">' +
+          '<div class="flex flex-wrap items-center gap-2 mb-2 text-[11px] font-extrabold tabular-nums">' +
+          '<span class="px-2.5 py-0.5 rounded-full" style="background-color:' + badgeBg + '; color:' + badgeColor + ';">IDR ' + escapeHtml(data.ret_idr) + '</span>' +
+          '<span class="px-2.5 py-0.5 rounded-full" style="background-color: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">USD ' + escapeHtml(data.ret_usd) + '</span>' +
+          '<span class="px-2.5 py-0.5 rounded-full" style="background-color: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;">Kurs ' + escapeHtml(data.ret_kurs) + '</span>' +
+          '</div>' +
+          '<p class="text-xs font-medium text-slate-700 leading-relaxed">' + escapeHtml(data.ringkasan) + '</p>' +
+          '</div>';
+
+        html += '<div class="space-y-3">';
+        (data.kemungkinan || []).forEach((item) => {
+          const barColor = data.is_up ? "#0072b2" : "#d55e00";
+          html +=
+            '<div class="p-3.5 rounded-xl border border-slate-200 bg-white">' +
+            '<div class="flex items-center justify-between gap-2 mb-1.5">' +
+            '<p class="text-xs sm:text-sm font-extrabold text-[#0F172A]">' + escapeHtml(item.tema) + '</p>' +
+            '<span class="text-xs font-extrabold tabular-nums shrink-0" style="color:' + barColor + ';">' + escapeHtml(item.probabilitas) + '%</span>' +
+            '</div>' +
+            '<div class="w-full rounded-full" style="height: 6px; background-color: #e2e8f0; overflow: hidden;">' +
+            '<div style="height: 6px; width:' + Math.min(100, Math.max(0, Number(item.probabilitas) || 0)) + '%; background-color:' + barColor + ';"></div>' +
+            '</div>' +
+            '<p class="text-xs font-medium text-slate-600 mt-2 leading-relaxed">' + escapeHtml(item.penjelasan) + '</p>';
+
+          if (item.berita && item.berita.length > 0) {
+            html += '<div class="mt-2.5 space-y-1.5 pt-2 border-t border-slate-100">';
+            item.berita.forEach((art) => {
+              html +=
+                '<a href="' + escapeHtml(safeHttpUrl(art.url)) + '" target="_blank" rel="noopener noreferrer" ' +
+                'class="block p-2 rounded-lg hover:bg-slate-100 transition" style="background-color: #f8fafc;">' +
+                '<p class="text-xs font-bold text-[#0F172A] leading-snug">' + escapeHtml(art.judul) + '</p>' +
+                '<p class="text-[10px] font-medium text-slate-500 mt-0.5">' +
+                escapeHtml(art.penerbit) + ' • ' + escapeHtml(art.tanggal) + ' • ' +
+                escapeHtml(art.sentimen) + ' • Relevansi ' + escapeHtml(art.relevansi) + '%</p>' +
+                '</a>';
+            });
+            html += '</div>';
+          }
+          html += '</div>';
+        });
+        html += '</div>';
+
+        if (data.sentimen_kontra && data.sentimen_kontra.length > 0) {
+          html +=
+            '<div class="p-3.5 rounded-xl border border-slate-200" style="background-color: #f8fafc;">' +
+            '<p class="text-xs font-extrabold text-[#0F172A] mb-2">Berita dengan Arah Berlawanan (Sentimen Kontra)</p>' +
+            '<div class="space-y-1.5">';
+          data.sentimen_kontra.forEach((art) => {
+            html +=
+              '<a href="' + escapeHtml(safeHttpUrl(art.url)) + '" target="_blank" rel="noopener noreferrer" ' +
+              'class="block p-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 transition">' +
+              '<p class="text-xs font-bold text-[#0F172A] leading-snug">' + escapeHtml(art.judul) + '</p>' +
+              '<p class="text-[10px] font-medium text-slate-500 mt-0.5">' +
+              escapeHtml(art.penerbit) + ' • ' + escapeHtml(art.tanggal) + ' • ' + escapeHtml(art.sentimen) + '</p>' +
+              '</a>';
+          });
+          html += '</div></div>';
+        }
+
+        bodyEl.innerHTML = html;
+      })
+      .catch((err) => {
+        bodyEl.innerHTML =
+          '<div class="p-4 rounded-xl border border-rose-200" style="background-color: #fff1f2; color: #9f1239;">' +
+          '<p class="text-xs font-bold">' + escapeHtml(err.message) + '</p></div>';
+        metaEl.textContent = "Terjadi kesalahan saat menganalisis berita.";
+      });
+  }
+
+  function closeNewsAnalysisModal() {
+    const modalEl = document.getElementById("news-analysis-modal");
+    if (modalEl) modalEl.classList.add("hidden");
+    document.body.classList.remove("overflow-hidden");
+  }
+
+  document.querySelectorAll(".sync-latest-form").forEach((formEl) => {
+    formEl.addEventListener("submit", () => {
+      const btn = formEl.querySelector('button[type="submit"]');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Menyinkronkan...";
+      }
+    });
+  });
+
   function toggleFilterDrawer() {
     const el = document.getElementById("filter-drawer");
     if (el) el.classList.toggle("hidden");
+  }
+
+  const filterTahunEl = document.getElementById("filter-tahun");
+  const filterStartEl = document.getElementById("filter-start-date");
+  const filterEndEl = document.getElementById("filter-end-date");
+  if (filterTahunEl && filterStartEl && filterEndEl) {
+    filterTahunEl.addEventListener("change", () => {
+      filterStartEl.value = "";
+      filterEndEl.value = "";
+    });
+
+    filterStartEl.addEventListener("change", () => {
+      filterTahunEl.value = "Semua";
+    });
+    filterEndEl.addEventListener("change", () => {
+      filterTahunEl.value = "Semua";
+    });
   }
 
   function openUploadModal() {
@@ -595,13 +816,13 @@
     if (mode === "recent") {
       recentList.classList.remove("hidden");
       extremeList.classList.add("hidden");
-      btnRecent.className = "py-1.5 rounded-full bg-white text-[#0F172A] shadow-2xs transition cursor-pointer";
-      btnExtreme.className = "py-1.5 rounded-full text-slate-600 hover:text-[#0F172A] transition cursor-pointer";
+      btnRecent.className = "py-1 rounded-full bg-white text-[#0F172A] shadow-2xs transition cursor-pointer";
+      btnExtreme.className = "py-1 rounded-full text-slate-600 hover:text-[#0F172A] transition cursor-pointer";
     } else {
       extremeList.classList.remove("hidden");
       recentList.classList.add("hidden");
-      btnExtreme.className = "py-1.5 rounded-full bg-white text-[#0F172A] shadow-2xs transition cursor-pointer";
-      btnRecent.className = "py-1.5 rounded-full text-slate-600 hover:text-[#0F172A] transition cursor-pointer";
+      btnExtreme.className = "py-1 rounded-full bg-white text-[#0F172A] shadow-2xs transition cursor-pointer";
+      btnRecent.className = "py-1 rounded-full text-slate-600 hover:text-[#0F172A] transition cursor-pointer";
     }
   }
 
@@ -699,12 +920,22 @@
     clonedLayout.plot_bgcolor = "#FFFFFF";
     clonedLayout.annotations = [];
 
-    if (chartId === "chart-overview-main" && clonedData[0]) {
-      clonedData[0].line.color = "#0072B2";
-      clonedData[0].fillcolor = "rgba(0, 114, 178, 0.08)";
-    }
-    if (chartId === "chart-overview-main" && clonedData[1]) {
-      clonedData[1].line.color = "#D55E00";
+    if (chartId === "chart-overview-main") {
+      if (clonedData[0]) {
+        clonedData[0].line.color = "#0072B2";
+        clonedData[0].fillcolor = "rgba(0, 114, 178, 0.08)";
+      }
+      if (clonedData[1]) {
+        clonedData[1].line.color = "#D55E00";
+      }
+      if (clonedData[3]) {
+        clonedData[3].marker.color = "#0072B2";
+        clonedData[3].textfont.color = "#0072B2";
+      }
+      if (clonedData[4]) {
+        clonedData[4].marker.color = "#D55E00";
+        clonedData[4].textfont.color = "#D55E00";
+      }
     }
 
     if (clonedLayout.xaxis) {
@@ -719,13 +950,14 @@
     }
     if (clonedLayout.yaxis2) {
       clonedLayout.yaxis2.fixedrange = true;
+      clonedLayout.yaxis2.showticklabels = true;
       clonedLayout.yaxis2.tickfont = { size: 12, color: "#9A3412" };
     }
 
     clonedLayout.font = { family: "Plus Jakarta Sans, Inter, sans-serif", size: 13, color: "#0F172A" };
     clonedLayout.margin = {
       t: 36,
-      r: clonedLayout.yaxis2 ? 76 : 64,
+      r: clonedLayout.yaxis2 ? 84 : 64,
       b: 72,
       l: 76
     };
@@ -756,6 +988,7 @@
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") {
       closeChartModal();
+      closeNewsAnalysisModal();
     }
   });
 
@@ -780,8 +1013,11 @@
   };
   const cfg = { responsive: true, displayModeBar: false };
 
-  // 1. GRAFIK HERO UTAMA (GARIS PUTIH BERSIH + KURS BIRU + HISTOGRAM VOLATILITAS BAWAH + BADGE HARGA KANAN)
   if (payload.dual_axis) {
+    const totalPoints = payload.dual_axis.dates.length || 1;
+    const secPeakPos = payload.dual_axis.peak_sec_idx > totalPoints * 0.82 ? "top left" : "top center";
+    const kursPeakPos = payload.dual_axis.peak_kurs_idx > totalPoints * 0.82 ? "bottom left" : "top center";
+
     Plotly.newPlot("chart-overview-main", [
       {
         x: payload.dual_axis.dates,
@@ -792,7 +1028,9 @@
         line: { color: "#F8FAFC", width: 2.3, shape: "spline", smoothing: 0.7 },
         fill: "tozeroy",
         fillcolor: "rgba(248, 250, 252, 0.05)",
-        hovertemplate: "<b>Rp %{y:,.0f}</b><extra>" + payload.dual_axis.secondary_title + "</extra>"
+        hovertemplate: payload.dual_axis.is_single_commodity
+          ? "<b>Rp %{y:,.0f}</b><extra>" + payload.dual_axis.secondary_title + "</extra>"
+          : "<b>%{y:,.1f}</b><extra>" + payload.dual_axis.secondary_title + "</extra>"
       },
       {
         x: payload.dual_axis.dates,
@@ -801,8 +1039,8 @@
         yaxis: "y2",
         type: "scatter",
         mode: "lines",
-        line: { color: "#38BDF8", width: 2.0, shape: "spline", smoothing: 0.7, dash: "6px,4px" },
-        hovertemplate: "Rp %{y:,.2f}<extra>Kurs USD/IDR</extra>"
+        line: { color: "#38BDF8", width: 2.1, shape: "spline", smoothing: 0.7, dash: "6px,4px" },
+        hovertemplate: "<b>Rp %{y:,.2f}</b><extra>Kurs USD/IDR</extra>"
       },
       {
         x: payload.dual_axis.dates,
@@ -810,11 +1048,38 @@
         name: "Volatilitas Harian (%)",
         yaxis: "y3",
         type: "bar",
-        marker: { color: "rgba(148, 163, 184, 0.28)" },
+        marker: { color: "rgba(148, 163, 184, 0.25)" },
         hovertemplate: "%{y:,.2f}%<extra>Volatilitas</extra>"
+      },
+      {
+        x: [payload.dual_axis.peak_sec_date],
+        y: [payload.dual_axis.peak_sec_val],
+        name: "Puncak " + payload.dual_axis.secondary_title,
+        showlegend: false,
+        type: "scatter",
+        mode: "markers+text",
+        text: ["▲ Puncak: " + payload.dual_axis.peak_sec_fmt],
+        textposition: secPeakPos,
+        textfont: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#F8FAFC" },
+        marker: { color: "#F8FAFC", size: 7, line: { color: "#121418", width: 1.5 } },
+        hoverinfo: "skip"
+      },
+      {
+        x: [payload.dual_axis.peak_kurs_date],
+        y: [payload.dual_axis.peak_kurs_val],
+        name: "Puncak Kurs USD/IDR",
+        yaxis: "y2",
+        showlegend: false,
+        type: "scatter",
+        mode: "markers+text",
+        text: ["▲ Puncak Kurs: " + payload.dual_axis.peak_kurs_fmt],
+        textposition: kursPeakPos,
+        textfont: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#38BDF8" },
+        marker: { color: "#38BDF8", size: 7, symbol: "diamond", line: { color: "#121418", width: 1.5 } },
+        hoverinfo: "skip"
       }
     ], {
-      margin: { t: 10, r: 74, b: 30, l: 16 },
+      margin: { t: 18, r: 78, b: 26, l: 64 },
       paper_bgcolor: "rgba(0,0,0,0)",
       plot_bgcolor: "rgba(0,0,0,0)",
       font: { family: "Plus Jakarta Sans, Inter, sans-serif", size: 11, color: "#94A3B8" },
@@ -839,7 +1104,20 @@
           bgcolor: "#F8FAFC",
           bordercolor: "#F8FAFC",
           borderpad: 3,
-          font: { family: "Plus Jakarta Sans, sans-serif", size: 11, color: "#121418", weight: "bold" }
+          font: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#121418", weight: "bold" }
+        },
+        {
+          xref: "paper",
+          x: -0.005,
+          xanchor: "right",
+          yref: "y2",
+          y: payload.dual_axis.last_kurs,
+          text: " " + payload.dual_axis.last_kurs_fmt + " ",
+          showarrow: false,
+          bgcolor: "#38BDF8",
+          bordercolor: "#38BDF8",
+          borderpad: 3,
+          font: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#121418", weight: "bold" }
         }
       ],
       xaxis: {
@@ -854,7 +1132,7 @@
         gridcolor: "rgba(148, 163, 184, 0.08)",
         zeroline: false,
         tickformat: ",.0f",
-        tickfont: { size: 10, color: "#94A3B8" }
+        tickfont: { size: 10, color: "#CBD5E1" }
       },
       yaxis2: {
         range: payload.dual_axis.kurs_range,
@@ -862,7 +1140,9 @@
         side: "left",
         showgrid: false,
         zeroline: false,
-        showticklabels: false
+        showticklabels: true,
+        tickformat: ",.0f",
+        tickfont: { size: 10, color: "#38BDF8" }
       },
       yaxis3: {
         range: payload.dual_axis.volatility_range,
@@ -875,15 +1155,16 @@
     }, cfg);
   }
 
-  // 2. TAB 1: PERBANDINGAN KENAIKAN TERINDEKS (BASE = 100)
   if (payload.norm_series) {
     const cleanDashPatterns = ["solid", "8px,4px", "14px,4px,3px,4px", "4px,4px"];
     const normTraces = [];
+    let commodityIdx = 0;
 
-    payload.norm_series.forEach((s, idx) => {
-      const lineColor = s.is_kurs ? "#0F172A" : okabeItoColors[(idx - 1) % okabeItoColors.length];
-      const dashStyle = s.is_kurs ? "10px,5px" : cleanDashPatterns[(idx - 1) % cleanDashPatterns.length];
-      const symbolType = s.is_kurs ? "diamond" : markerSymbols[(idx - 1) % markerSymbols.length];
+    payload.norm_series.forEach((s) => {
+      const styleIdx = s.is_kurs ? 0 : commodityIdx++;
+      const lineColor = s.is_kurs ? "#0F172A" : okabeItoColors[styleIdx % okabeItoColors.length];
+      const dashStyle = s.is_kurs ? "10px,5px" : cleanDashPatterns[styleIdx % cleanDashPatterns.length];
+      const symbolType = s.is_kurs ? "diamond" : markerSymbols[styleIdx % markerSymbols.length];
       const lastDate = s.last_date || (s.dates && s.dates[s.dates.length - 1]);
       const lastVal = typeof s.last_val === "number" ? s.last_val : (s.values && s.values[s.values.length - 1]);
 
@@ -959,8 +1240,7 @@
     }, cfg);
   }
 
-  // 3. TAB 2: PERTUMBUHAN TAHUNAN (YoY %)
-  if (payload.bar_series) {
+  if (payload.bar_series && payload.bar_series.length > 0) {
     Plotly.newPlot("chart-bar-yoy", payload.bar_series.map((s, idx) => ({
       x: s.years,
       y: s.values,
@@ -984,9 +1264,14 @@
       xaxis: { showgrid: false, tickfont: { size: 11, color: "#1E293B" } },
       yaxis: { gridcolor: "#E2E8F0", zerolinecolor: "#64748B", ticksuffix: "%", tickfont: { size: 11, color: "#1E293B" } }
     }, cfg);
+  } else {
+    const barEl = document.getElementById("chart-bar-yoy");
+    if (barEl) {
+      Plotly.purge(barEl);
+      barEl.innerHTML = '<div class="h-full flex items-center justify-center text-xs font-medium text-slate-500 text-center px-4">Tidak ada tahun pembanding sebelumnya untuk menghitung pertumbuhan YoY pada periode ini.</div>';
+    }
   }
 
-  // 4. TAB 3: SCATTER PLOT HUBUNGAN KURS VS HARGA IDR
   if (payload.scatter_series) {
     Plotly.newPlot("chart-scatter", payload.scatter_series.map((s, idx) => ({
       x: s.x,
@@ -1015,7 +1300,6 @@
     }, cfg);
   }
 
-  // 5. TAB 4: BOXPLOT & HISTOGRAM FLUKTUASI HARIAN
   if (payload.dist_series) {
     Plotly.newPlot("chart-boxplot", payload.dist_series.map((s, idx) => ({
       y: s.returns,

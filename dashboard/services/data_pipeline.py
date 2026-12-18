@@ -111,7 +111,8 @@ def enrich_dataframe(df: pd.DataFrame) -> pd.DataFrame:
 
     out["harga_idr"] = out["harga_usd"] * out["kurs_usd_idr"]
     out["tahun"] = out["tanggal"].dt.year
-    out["bulan"] = out["tanggal"].dt.to_period("M").astype(str)
+    out["bulan"] = out["tanggal"].dt.month
+
 
     out["daily_return_kurs_pct"] = (
         out.groupby("komoditas")["kurs_usd_idr"].pct_change().fillna(0.0) * 100.0
@@ -151,33 +152,76 @@ def compute_kpis(df: pd.DataFrame) -> dict:
             "total_rows_fmt": "0",
         }
 
-    df_sorted = df.sort_values("tanggal")
-    avg_kurs = float(df_sorted["kurs_usd_idr"].mean())
+    df_sorted = df.sort_values(["tanggal", "komoditas"]).reset_index(drop=True)
 
     kurs_ts = (
-        df_sorted[["tanggal", "kurs_usd_idr"]]
-        .drop_duplicates(subset=["tanggal"])
+        df_sorted.groupby("tanggal", as_index=False)["kurs_usd_idr"]
+        .mean()
         .sort_values("tanggal")
     )
+    avg_kurs = float(kurs_ts["kurs_usd_idr"].mean())
     first_kurs = float(kurs_ts["kurs_usd_idr"].iloc[0])
     last_kurs = float(kurs_ts["kurs_usd_idr"].iloc[-1])
     kurs_change_pct = ((last_kurs - first_kurs) / first_kurs) * 100.0 if first_kurs > 0 else 0.0
 
-    avg_harga_idr = float(df_sorted["harga_idr"].mean())
-    last_row = df_sorted.iloc[-1]
-    first_row = df_sorted.iloc[0]
+    if df_sorted["komoditas"].nunique() > 1:
+        grouped_kom = df_sorted.groupby("komoditas")
+        avg_harga_idr = float(grouped_kom["harga_idr"].mean().mean())
 
-    first_idr = float(first_row["harga_idr"])
-    last_idr = float(last_row["harga_idr"])
-    harga_change_pct = ((last_idr - first_idr) / first_idr) * 100.0 if first_idr > 0 else 0.0
+        first_rows = grouped_kom.head(1).set_index("komoditas")
+        last_rows = grouped_kom.tail(1).set_index("komoditas")
+        last_idr = float(last_rows["harga_idr"].mean())
+        last_usd = float(last_rows["harga_usd"].mean())
 
-    abs_ret = df_sorted["daily_return_komoditas_pct"].abs()
+        first_idr_per_kom = first_rows["harga_idr"]
+        last_idr_per_kom = last_rows["harga_idr"]
+        valid_mask = first_idr_per_kom > 0
+        if valid_mask.any():
+            kom_returns = (
+                (last_idr_per_kom.loc[valid_mask] - first_idr_per_kom.loc[valid_mask])
+                / first_idr_per_kom.loc[valid_mask]
+            ) * 100.0
+            harga_change_pct = float(kom_returns.mean())
+        else:
+            harga_change_pct = 0.0
+
+        first_harga_aligned = grouped_kom["harga_idr"].transform("first")
+        norm_values = np.where(
+            first_harga_aligned > 0,
+            (df_sorted["harga_idr"] / first_harga_aligned) * 100.0,
+            100.0,
+        )
+        composite_ts = (
+            pd.DataFrame(
+                {
+                    "tanggal": df_sorted["tanggal"],
+                    "kurs_usd_idr": df_sorted["kurs_usd_idr"],
+                    "norm_index": norm_values,
+                }
+            )
+            .groupby("tanggal", as_index=False)
+            .mean()
+            .sort_values("tanggal")
+        )
+        corr_val = float(composite_ts["kurs_usd_idr"].corr(composite_ts["norm_index"]))
+    else:
+        avg_harga_idr = float(df_sorted["harga_idr"].mean())
+        first_row = df_sorted.iloc[0]
+        last_row = df_sorted.iloc[-1]
+
+        first_idr = float(first_row["harga_idr"])
+        last_idr = float(last_row["harga_idr"])
+        last_usd = float(last_row["harga_usd"])
+        harga_change_pct = ((last_idr - first_idr) / first_idr) * 100.0 if first_idr > 0 else 0.0
+
+        corr_val = float(df_sorted["kurs_usd_idr"].corr(df_sorted["harga_idr"]))
+
+    abs_ret = df_sorted["daily_return_komoditas_pct"].abs().fillna(0.0)
     max_idx = abs_ret.idxmax()
     max_row = df_sorted.loc[max_idx]
     max_vol = float(abs_ret.max())
 
-    corr_val = float(df_sorted["kurs_usd_idr"].corr(df_sorted["harga_idr"]))
-    if np.isnan(corr_val):
+    if pd.isna(corr_val):
         corr_val = 0.0
 
     return {
@@ -189,7 +233,7 @@ def compute_kpis(df: pd.DataFrame) -> dict:
         "avg_harga_idr": round(avg_harga_idr, 2),
         "avg_harga_idr_fmt": fmt_id(avg_harga_idr, 0),
         "latest_harga_idr_fmt": fmt_id(last_idr, 0),
-        "latest_harga_usd_fmt": fmt_id(float(last_row["harga_usd"]), 2),
+        "latest_harga_usd_fmt": fmt_id(last_usd, 2),
         "harga_change_pct": round(harga_change_pct, 2),
         "harga_change_pct_fmt": fmt_id_signed(harga_change_pct, 2),
         "max_volatility_pct": round(max_vol, 2),
@@ -203,10 +247,15 @@ def compute_kpis(df: pd.DataFrame) -> dict:
 
 
 def compute_bento_summary(df_all: pd.DataFrame, df_active: pd.DataFrame) -> dict:
-    """Menyusun kartu gambar 4 komoditas & bilah alokasi sektor vertikal bergaya Qubix."""
+    """Menyusun kartu gambar 4 komoditas & bilah alokasi lintas sektor dari seluruh periode aktif."""
     source_cards_df = df_all if (df_all is not None and not df_all.empty) else df_active
     if source_cards_df is None or source_cards_df.empty:
-        return {"commodity_cards": [], "sector_breakdown": [], "allocation_ticks": []}
+        return {
+            "commodity_cards": [],
+            "sector_breakdown": [],
+            "allocation_ticks": [],
+            "window_total_rows_fmt": "0",
+        }
 
     preferred_order = [
         "Minyak Mentah WTI",
@@ -247,7 +296,7 @@ def compute_bento_summary(df_all: pd.DataFrame, df_active: pd.DataFrame) -> dict
             }
         )
 
-    sector_source = df_active if (df_active is not None and not df_active.empty) else source_cards_df
+    sector_source = source_cards_df
     sector_palette = [
         {"dot_class": "bg-[#0072B2]", "bar_color": "#0072B2"},
         {"dot_class": "bg-[#D55E00]", "bar_color": "#D55E00"},
@@ -259,7 +308,7 @@ def compute_bento_summary(df_all: pd.DataFrame, df_active: pd.DataFrame) -> dict
 
     sector_breakdown = []
     allocation_ticks = []
-    total_ticks = 28
+    total_ticks = 30
 
     for idx, (kat, row) in enumerate(sector_counts.iterrows()):
         style = sector_palette[idx % len(sector_palette)]
@@ -287,10 +336,11 @@ def compute_bento_summary(df_all: pd.DataFrame, df_active: pd.DataFrame) -> dict
         "commodity_cards": commodity_cards,
         "sector_breakdown": sector_breakdown,
         "allocation_ticks": allocation_ticks,
+        "window_total_rows_fmt": fmt_id(total_obs, 0),
     }
 
 
-def _padded_range(series: pd.Series, pad_ratio: float = 0.08) -> list:
+def _padded_range(series: pd.Series, pad_ratio: float = 0.12) -> list:
     vmin = float(series.min())
     vmax = float(series.max())
     if vmin == vmax:
@@ -300,15 +350,15 @@ def _padded_range(series: pd.Series, pad_ratio: float = 0.08) -> list:
     return [round(vmin - pad, 2), round(vmax + pad, 2)]
 
 
-def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua") -> dict:
+def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua", df_ref: pd.DataFrame | None = None) -> dict:
     """Menyusun payload JSON untuk seluruh grafik Plotly dengan agregasi kerapatan otomatis."""
     if df is None or df.empty:
         return {}
 
     span_days = int((df["tanggal"].max() - df["tanggal"].min()).days)
+    is_single_commodity = filters_komoditas != "Semua" and len(df["komoditas"].unique()) == 1
 
-    # 1. Dual-Axis Hero Chart + Histogram Volatilitas Harian di bagian bawah grafik
-    if filters_komoditas != "Semua" and len(df["komoditas"].unique()) == 1:
+    if is_single_commodity:
         ts = (
             df[["tanggal", "kurs_usd_idr", "harga_idr", "daily_return_komoditas_pct"]]
             .sort_values("tanggal")
@@ -349,42 +399,87 @@ def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua") -> 
     vol_bars = ts["daily_return_komoditas_pct"].round(2).tolist()
     vol_max = max(vol_bars) if vol_bars else 1.0
 
+    sec_series = pd.Series(sec_values)
+    sec_decimals = 0 if is_single_commodity else 1
+
+    max_sec_idx = int(sec_series.idxmax())
+    peak_sec_date = ts["tanggal"].dt.strftime("%Y-%m-%d").iloc[max_sec_idx]
+    peak_sec_val = round(float(sec_series.iloc[max_sec_idx]), 2)
+    peak_sec_fmt = (
+        f"Rp {fmt_id(peak_sec_val, 0)}" if is_single_commodity else f"Indeks {fmt_id(peak_sec_val, 1)}"
+    )
+
+    max_kurs_idx = int(ts["kurs_usd_idr"].idxmax())
+    peak_kurs_date = ts["tanggal"].dt.strftime("%Y-%m-%d").iloc[max_kurs_idx]
+    peak_kurs_val = round(float(ts["kurs_usd_idr"].iloc[max_kurs_idx]), 2)
+    peak_kurs_fmt = f"Rp {fmt_id(peak_kurs_val, 0)}"
+
+    last_kurs_val = round(float(ts["kurs_usd_idr"].iloc[-1]), 2)
+    last_sec_val = round(float(sec_values[-1]), 2)
+
     dual_axis = {
         "dates": ts["tanggal"].dt.strftime("%Y-%m-%d").tolist(),
         "kurs": ts["kurs_usd_idr"].round(2).tolist(),
         "secondary": sec_values,
         "secondary_title": sec_title,
+        "is_single_commodity": is_single_commodity,
         "volatility": vol_bars,
-        "volatility_range": [0, round(vol_max * 4.2, 2) if vol_max > 0 else 10],
-        "kurs_range": _padded_range(ts["kurs_usd_idr"]),
-        "secondary_range": _padded_range(pd.Series(sec_values)),
+        "volatility_range": [0, round(vol_max * 4.4, 2) if vol_max > 0 else 10],
+        "kurs_range": _padded_range(ts["kurs_usd_idr"], pad_ratio=0.14),
+        "secondary_range": _padded_range(sec_series, pad_ratio=0.14),
         "last_date": ts["tanggal"].dt.strftime("%Y-%m-%d").iloc[-1],
-        "last_kurs": round(float(ts["kurs_usd_idr"].iloc[-1]), 2),
-        "last_secondary": round(float(sec_values[-1]), 2),
-        "last_secondary_fmt": fmt_id(float(sec_values[-1]), 0),
+        "last_kurs": last_kurs_val,
+        "last_kurs_fmt": fmt_id(last_kurs_val, 0),
+        "last_secondary": last_sec_val,
+        "last_secondary_fmt": fmt_id(last_sec_val, sec_decimals),
+        "peak_sec_idx": max_sec_idx,
+        "peak_sec_date": peak_sec_date,
+        "peak_sec_val": peak_sec_val,
+        "peak_sec_fmt": peak_sec_fmt,
+        "peak_kurs_idx": max_kurs_idx,
+        "peak_kurs_date": peak_kurs_date,
+        "peak_kurs_val": peak_kurs_val,
+        "peak_kurs_fmt": peak_kurs_fmt,
     }
 
-    # 2. Grouped Bar Chart Pertumbuhan Tahunan (YoY %)
+    selected_years = sorted(df["tahun"].astype(int).unique().tolist())
+    yoy_source = df_ref if (df_ref is not None and not df_ref.empty) else df
+    active_komoditas = set(df["komoditas"].unique().tolist())
+
     bar_series = []
     kurs_yearly = (
-        df[["tanggal", "tahun", "kurs_usd_idr"]]
+        yoy_source[["tanggal", "tahun", "kurs_usd_idr"]]
         .drop_duplicates(subset=["tanggal"])
         .groupby("tahun")["kurs_usd_idr"]
         .mean()
         .sort_index()
     )
     kurs_yoy = kurs_yearly.pct_change() * 100.0
-    if len(kurs_yoy) > 1:
-        kurs_yoy = kurs_yoy.iloc[1:]
-    else:
-        kurs_yoy = kurs_yoy.fillna(0.0)
-    bar_series.append(
-        {
-            "name": "Kurs USD/IDR",
-            "years": [str(y) for y in kurs_yoy.index.tolist()],
-            "values": kurs_yoy.round(2).tolist(),
-        }
-    )
+    kurs_yoy = kurs_yoy[kurs_yoy.index.isin(selected_years)].dropna()
+    if not kurs_yoy.empty:
+        bar_series.append(
+            {
+                "name": "Kurs USD/IDR",
+                "years": [str(int(y)) for y in kurs_yoy.index.tolist()],
+                "values": kurs_yoy.round(2).tolist(),
+            }
+        )
+
+    for kom, grp in yoy_source.groupby("komoditas"):
+        if kom not in active_komoditas:
+            continue
+        yr_mean = grp.groupby("tahun")["harga_idr"].mean().sort_index()
+        yr_yoy = yr_mean.pct_change() * 100.0
+        yr_yoy = yr_yoy[yr_yoy.index.isin(selected_years)].dropna()
+        if not yr_yoy.empty:
+            bar_series.append(
+                {
+                    "name": kom,
+                    "years": [str(int(y)) for y in yr_yoy.index.tolist()],
+                    "values": yr_yoy.round(2).tolist(),
+                }
+            )
+
 
     for kom, grp in df.groupby("komoditas"):
         yr_mean = grp.groupby("tahun")["harga_idr"].mean().sort_index()
@@ -401,7 +496,6 @@ def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua") -> 
             }
         )
 
-    # 3. Normalized Multi-Line (Base = 100)
     if span_days > 365:
         resample_rule = "ME"
         granularity_label = "Bulanan"
@@ -456,7 +550,6 @@ def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua") -> 
                 }
             )
 
-    # 4. Boxplot & Histogram Distribusi Daily Return (%)
     dist_series = []
     for kom, grp in df.groupby("komoditas"):
         dist_series.append(
@@ -466,7 +559,6 @@ def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua") -> 
             }
         )
 
-    # 5. Scatter Plot Kurs USD/IDR vs Harga Konversi IDR
     scatter_series = []
     for kom, grp in df.groupby("komoditas"):
         g = grp.sort_values("tanggal")
@@ -511,15 +603,16 @@ def compute_eda(df: pd.DataFrame) -> dict:
             {
                 "variable": label,
                 "count": fmt_id(row["count"], 0),
-                "mean": fmt_id(row["mean"], 2),
-                "std": fmt_id(row["std"], 2),
-                "min": fmt_id(row["min"], 2),
-                "q25": fmt_id(row["25%"], 2),
-                "median": fmt_id(row["50%"], 2),
-                "q75": fmt_id(row["75%"], 2),
-                "max": fmt_id(row["max"], 2),
+                "mean": fmt_id(0.0 if pd.isna(row["mean"]) else row["mean"], 2),
+                "std": fmt_id(0.0 if pd.isna(row["std"]) else row["std"], 2),
+                "min": fmt_id(0.0 if pd.isna(row["min"]) else row["min"], 2),
+                "q25": fmt_id(0.0 if pd.isna(row["25%"]) else row["25%"], 2),
+                "median": fmt_id(0.0 if pd.isna(row["50%"]) else row["50%"], 2),
+                "q75": fmt_id(0.0 if pd.isna(row["75%"]) else row["75%"], 2),
+                "max": fmt_id(0.0 if pd.isna(row["max"]) else row["max"], 2),
             }
         )
+
 
     outlier_summary = []
     outlier_frames = []
@@ -566,10 +659,15 @@ def compute_eda(df: pd.DataFrame) -> dict:
     corr_cols = list(target_cols.keys())
     corr_labels = list(target_cols.values())
     corr_df = df[corr_cols].corr().round(3)
+    corr_z = [
+        [None if pd.isna(val) else float(val) for val in row]
+        for row in corr_df.values.tolist()
+    ]
     corr_matrix = {
         "labels": corr_labels,
-        "z": corr_df.values.tolist(),
+        "z": corr_z,
     }
+
 
     return {
         "desc_rows": desc_rows,
@@ -580,7 +678,6 @@ def compute_eda(df: pd.DataFrame) -> dict:
 
 
 def compute_insights(df: pd.DataFrame) -> list:
-    """Menghasilkan 4 temuan berbasis angka aktual menggunakan bahasa korelasional."""
     if df is None or df.empty:
         return []
 
@@ -588,6 +685,10 @@ def compute_insights(df: pd.DataFrame) -> list:
 
     corr_usd = float(df["kurs_usd_idr"].corr(df["harga_usd"]))
     corr_idr = float(df["kurs_usd_idr"].corr(df["harga_idr"]))
+    if pd.isna(corr_usd):
+        corr_usd = 0.0
+    if pd.isna(corr_idr):
+        corr_idr = 0.0
     arah_usd = "negatif" if corr_usd < 0 else "positif"
     findings.append(
         {
@@ -636,22 +737,34 @@ def compute_insights(df: pd.DataFrame) -> list:
     vol_df = (
         df.groupby("komoditas")["daily_return_komoditas_pct"]
         .std()
+        .fillna(0.0)
         .sort_values(ascending=False)
     )
     most_vol_kom = vol_df.index[0]
     most_vol_std = float(vol_df.iloc[0])
-    least_vol_kom = vol_df.index[-1]
-    least_vol_std = float(vol_df.iloc[-1])
+
+    if len(vol_df) > 1:
+        least_vol_kom = vol_df.index[-1]
+        least_vol_std = float(vol_df.iloc[-1])
+        vol_judul = f"3. Volatilitas Harian Tertinggi Berhubungan dengan Sektor {most_vol_kom}"
+        vol_temuan = (
+            f"Fluktuasi return harian paling ekstrem berhubungan dengan karakteristik pasar {most_vol_kom} "
+            f"(standar deviasi harian {fmt_id(most_vol_std, 2)}%), lebih tinggi dibandingkan {least_vol_kom} "
+            f"yang tercatat lebih stabil ({fmt_id(least_vol_std, 2)}% per hari)."
+        )
+    else:
+        vol_judul = f"3. Tingkat Volatilitas Harian Komoditas {most_vol_kom}"
+        vol_temuan = (
+            f"Selama periode filter aktif, hanya satu komoditas yang dianalisis sehingga tidak dilakukan "
+            f"perbandingan lintas komoditas. Standar deviasi return harian {most_vol_kom} tercatat sebesar "
+            f"{fmt_id(most_vol_std, 2)}% per hari."
+        )
 
     findings.append(
         {
-            "judul": f"3. Volatilitas Harian Tertinggi Berhubungan dengan Sektor {most_vol_kom}",
+            "judul": vol_judul,
             "angka": f"Std. Deviasi: {fmt_id(most_vol_std, 2)}% / hari",
-            "temuan": (
-                f"Fluktuasi return harian paling ekstrem berhubungan dengan karakteristik pasar {most_vol_kom} "
-                f"(standar deviasi harian {fmt_id(most_vol_std, 2)}%), lebih tinggi dibandingkan {least_vol_kom} "
-                f"yang tercatat lebih stabil ({fmt_id(least_vol_std, 2)}% per hari)."
-            ),
+            "temuan": vol_temuan,
             "rekomendasi": (
                 f"Terapkan kebijakan persediaan penyangga (buffer stock) dinamis untuk komoditas {most_vol_kom} "
                 "dan hindari pembelian spot dalam volume besar pada hari dengan lonjakan volatilitas di atas batas IQR."
@@ -659,21 +772,50 @@ def compute_insights(df: pd.DataFrame) -> list:
         }
     )
 
-    yearly_kurs = df.groupby("tahun")["kurs_usd_idr"].mean()
+    kurs_daily = (
+        df.groupby("tanggal", as_index=False)["kurs_usd_idr"]
+        .mean()
+        .sort_values("tanggal")
+    )
+    kurs_daily["tahun"] = pd.to_datetime(kurs_daily["tanggal"]).dt.year
+    yearly_kurs = kurs_daily.groupby("tahun")["kurs_usd_idr"].mean().sort_index()
     peak_year = int(yearly_kurs.idxmax())
     peak_kurs_val = float(yearly_kurs.max())
     low_year = int(yearly_kurs.idxmin())
     low_kurs_val = float(yearly_kurs.min())
 
+    if len(yearly_kurs) > 1:
+        kurs_judul = "4. Pergeseran Rata-rata Tahunan Kurs USD/IDR Berhubungan dengan Biaya Lintas Sektor"
+        if peak_year != low_year:
+            kurs_angka = f"Puncak {peak_year}: Rp {fmt_id(peak_kurs_val, 0)} | Terendah {low_year}: Rp {fmt_id(low_kurs_val, 0)}"
+            kurs_temuan = (
+                f"Rata-rata tahunan kurs USD/IDR berada pada rentang terendah Rp {fmt_id(low_kurs_val, 2)} "
+                f"(tahun {low_year}) hingga puncak Rp {fmt_id(peak_kurs_val, 2)} (tahun {peak_year}), "
+                "yang berhubungan langsung dengan perubahan rata-rata harga konversi Rupiah pada sektor Energi, Logam, maupun Pertanian."
+            )
+        else:
+            first_year = int(yearly_kurs.index[0])
+            last_year = int(yearly_kurs.index[-1])
+            kurs_angka = f"Rata-rata {first_year}–{last_year}: Rp {fmt_id(peak_kurs_val, 0)}"
+            kurs_temuan = (
+                f"Rata-rata tahunan kurs USD/IDR tercatat stabil di angka Rp {fmt_id(peak_kurs_val, 2)} "
+                f"sepanjang tahun {first_year} hingga {last_year}."
+            )
+    else:
+        single_year = int(yearly_kurs.index[0])
+        single_val = float(yearly_kurs.iloc[0])
+        kurs_judul = f"4. Rata-rata Kurs USD/IDR Tahun {single_year} Berhubungan dengan Biaya Lintas Sektor"
+        kurs_angka = f"Rata-rata {single_year}: Rp {fmt_id(single_val, 0)}"
+        kurs_temuan = (
+            f"Data pada filter aktif hanya mencakup tahun {single_year} dengan rata-rata kurs USD/IDR "
+            f"sebesar Rp {fmt_id(single_val, 2)}, sehingga belum tersedia perbandingan pergeseran antar tahun."
+        )
+
     findings.append(
         {
-            "judul": "4. Pergeseran Rata-rata Tahunan Kurs USD/IDR Berhubungan dengan Biaya Lintas Sektor",
-            "angka": f"Puncak {peak_year}: Rp {fmt_id(peak_kurs_val, 0)} | Terendah {low_year}: Rp {fmt_id(low_kurs_val, 0)}",
-            "temuan": (
-                f"Rata-rata tahunan kurs USD/IDR bergerak dari Rp {fmt_id(low_kurs_val, 2)} pada tahun {low_year} "
-                f"menuju Rp {fmt_id(peak_kurs_val, 2)} pada tahun {peak_year}, yang berhubungan langsung dengan kenaikan "
-                "rata-rata harga konversi Rupiah pada sektor Energi, Logam, maupun Pertanian."
-            ),
+            "judul": kurs_judul,
+            "angka": kurs_angka,
+            "temuan": kurs_temuan,
             "rekomendasi": (
                 "Evaluasi ulang kontrak pembelian jangka panjang setiap pergantian semester dengan memasukkan "
                 "klausul penyesuaian kurs (currency adjustment clause) bila deviasi kurs melebihi 3,00%."
