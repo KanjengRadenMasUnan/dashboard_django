@@ -28,9 +28,8 @@
         <div class="bento-card p-5">
           <h2 class="text-base font-extrabold text-[#0F172A] mb-2">Cakupan Ticker Pasar Global</h2>
           <p class="text-xs sm:text-sm font-medium text-slate-600 leading-relaxed">
-            Data historis harian ditarik menggunakan skrip <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-bold">fetch_data.py</code> dan disimpan ke <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-bold">dataset_kurs_komoditas.csv</code> serta database SQLite lokal.
+            Data historis harian ditarik menggunakan skrip <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-bold">fetch_data.py</code> dan disimpan ke <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-bold">data/komoditas_kurs_2021_2026.csv</code> serta database SQLite lokal.
           </p>
-
           <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-3">
               <div class="w-11 h-11 rounded-xl bg-[#121418] text-white flex items-center justify-center font-extrabold text-xs shrink-0">FX</div>
@@ -119,11 +118,11 @@
           <div class="mt-5 pt-4 border-t border-[#262A33] space-y-2.5 text-xs">
             <div class="flex justify-between gap-2">
               <span class="text-slate-400 font-medium">Sumber CSV Lokal</span>
-              <span class="font-bold text-white">dataset_kurs_komoditas.csv</span>
+              <span class="font-bold text-white text-right">data/komoditas_kurs_2021_2026.csv</span>
             </div>
             <div class="flex justify-between gap-2">
               <span class="text-slate-400 font-medium">Mode Akses Web</span>
-              <span class="font-bold text-[#38BDF8]">100% Offline DB</span>
+              <span class="font-bold text-[#38BDF8] text-right">SQLite Lokal + Sinkronisasi Online</span>
             </div>
             <div class="flex justify-between gap-2">
               <span class="text-slate-400 font-medium">Framework</span>

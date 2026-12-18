@@ -88,7 +88,6 @@ BEARISH_TERMS = {
     "retreat", "ease", "easing", "bearish", "bumper crop", "build", "builds", "pressure",
 }
 
-
 _ALL_POLARITY_TERMS = sorted(
     BULLISH_TERMS | BEARISH_TERMS,
     key=len,
@@ -121,7 +120,6 @@ def _polarity_score(text: str) -> float:
     return (pos - neg) / (pos + neg)
 
 
-
 def _fetch_latest_kurs_fallback() -> tuple[pd.Timestamp, float] | None:
     try:
         resp = requests.get("https://api.frankfurter.dev/v2/rate/USD/IDR", timeout=8)
@@ -146,12 +144,12 @@ def _extract_history_close(ticker: str, period: str = "10d") -> pd.Series:
 
 
 def sync_latest_market_and_news() -> dict:
-    """Menarik harga 10 hari terakhir (update CSV) + berita terbaru yfinance ke DB."""
     kurs_series = _extract_history_close("IDR=X", period="10d")
+    kurs_series = kurs_series[kurs_series > 0]
     fb = _fetch_latest_kurs_fallback()
     if fb is not None:
         fb_date, fb_rate = fb
-        if fb_date not in kurs_series.index:
+        if fb_rate > 0 and fb_date not in kurs_series.index:
             kurs_series.loc[fb_date] = fb_rate
             kurs_series = kurs_series.sort_index()
 
@@ -161,17 +159,22 @@ def sync_latest_market_and_news() -> dict:
     if not kurs_series.empty:
         for item in COMMODITIES:
             com_series = _extract_history_close(item["ticker"], period="10d")
+            com_series = com_series[com_series > 0]
             if com_series.empty:
                 continue
 
-            merged = pd.DataFrame({"Harga_USD": com_series}).join(
-                pd.DataFrame({"Kurs_USD_IDR": kurs_series}),
-                how="left",
+            merged = (
+                pd.DataFrame({"Harga_USD": com_series})
+                .join(pd.DataFrame({"Kurs_USD_IDR": kurs_series}), how="outer")
+                .sort_index()
             )
             merged["Kurs_USD_IDR"] = merged["Kurs_USD_IDR"].ffill().bfill()
-            merged = merged.dropna(subset=["Harga_USD", "Kurs_USD_IDR"]).reset_index()
-            date_col = merged.columns[0]
-            merged["Tanggal"] = pd.to_datetime(merged[date_col]).dt.strftime("%Y-%m-%d")
+            merged = merged.dropna(subset=["Harga_USD", "Kurs_USD_IDR"])
+            if merged.empty:
+                continue
+            merged.index.name = "Tanggal"
+            merged = merged.reset_index()
+            merged["Tanggal"] = pd.to_datetime(merged["Tanggal"]).dt.strftime("%Y-%m-%d")
             merged["Kategori"] = item["kategori"]
             merged["Komoditas"] = item["komoditas"]
             merged["Kurs_USD_IDR"] = merged["Kurs_USD_IDR"].round(2)
@@ -181,6 +184,7 @@ def sync_latest_market_and_news() -> dict:
                 merged[["Tanggal", "Kategori", "Komoditas", "Kurs_USD_IDR", "Harga_USD"]]
             )
 
+
     rows_added = 0
     if new_rows:
         df_new = pd.concat(new_rows, ignore_index=True)
@@ -189,11 +193,12 @@ def sync_latest_market_and_news() -> dict:
         CSV_PATH.parent.mkdir(parents=True, exist_ok=True)
         if CSV_PATH.exists():
             df_existing = pd.read_csv(CSV_PATH)
+            before_len = len(df_existing)
             combined = pd.concat([df_existing, df_new], ignore_index=True)
         else:
+            before_len = 0
             combined = df_new
 
-        before_len = len(df_existing) if CSV_PATH.exists() else 0
         combined = combined.sort_values(["Tanggal", "Komoditas"]).drop_duplicates(
             subset=["Tanggal", "Komoditas"], keep="last"
         ).reset_index(drop=True)
@@ -266,7 +271,7 @@ def analyze_commodity_on_click(
     ret_kurs: float,
 ) -> dict:
     is_up = ret_idr >= 0
-    arah_label = "Naik (Hijau)" if is_up else "Turun"
+    arah_label = "Naik" if is_up else "Turun"
 
     try:
         target_date = datetime.strptime(tanggal_iso, "%Y-%m-%d").date()

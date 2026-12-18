@@ -46,7 +46,7 @@
              {% if filters.range_key == 'ALL' %}style="background-color: #2a303c;"{% endif %}>Semua</a>
         </div>
 
-                <form method="get" class="inline-flex items-center">
+        <form method="get" class="inline-flex items-center">
           <input type="hidden" name="kategori" value="{{ filters.kategori }}" />
           <input type="hidden" name="komoditas" value="{{ filters.komoditas }}" />
           <select name="tahun"
@@ -59,8 +59,6 @@
             {% endfor %}
           </select>
         </form>
-
-
 
         <form method="post" action="{% url 'sync_latest' %}" class="sync-latest-form">
           {% csrf_token %}
@@ -242,7 +240,7 @@
                   </span>
                 </div>
 
-                  <div class="px-2.5 py-2 tabular-nums">
+                <div class="px-2.5 py-2 tabular-nums">
                   <p class="text-xs font-extrabold {% if filters.komoditas == item.nama %}text-white{% else %}text-[#0F172A]{% endif %}">
                     Rp {{ item.harga_idr }}
                   </p>
@@ -792,7 +790,6 @@
       filterStartEl.value = "";
       filterEndEl.value = "";
     });
-
     filterStartEl.addEventListener("change", () => {
       filterTahunEl.value = "Semua";
     });
@@ -846,14 +843,18 @@
     });
 
     if (tabKey === "norm") {
-      Plotly.Plots.resize(document.getElementById("chart-normalized"));
+      const el = document.getElementById("chart-normalized");
+      if (el && el.data) Plotly.Plots.resize(el);
     } else if (tabKey === "yoy") {
-      Plotly.Plots.resize(document.getElementById("chart-bar-yoy"));
+      const el = document.getElementById("chart-bar-yoy");
+      if (el && el.data) Plotly.Plots.resize(el);
     } else if (tabKey === "scatter") {
-      Plotly.Plots.resize(document.getElementById("chart-scatter"));
+      const el = document.getElementById("chart-scatter");
+      if (el && el.data) Plotly.Plots.resize(el);
     } else if (tabKey === "dist") {
       const isHist = !document.getElementById("chart-histogram").classList.contains("hidden");
-      Plotly.Plots.resize(document.getElementById(isHist ? "chart-histogram" : "chart-boxplot"));
+      const el = document.getElementById(isHist ? "chart-histogram" : "chart-boxplot");
+      if (el && el.data) Plotly.Plots.resize(el);
     }
   }
 
@@ -867,13 +868,13 @@
       histEl.classList.add("hidden");
       btnBox.className = "px-3 py-0.5 rounded-full bg-white text-[#0F172A] shadow-2xs cursor-pointer";
       btnHist.className = "px-3 py-0.5 rounded-full text-slate-600 cursor-pointer";
-      Plotly.Plots.resize(boxEl);
+      if (boxEl && boxEl.data) Plotly.Plots.resize(boxEl);
     } else {
       histEl.classList.remove("hidden");
       boxEl.classList.add("hidden");
       btnHist.className = "px-3 py-0.5 rounded-full bg-white text-[#0F172A] shadow-2xs cursor-pointer";
       btnBox.className = "px-3 py-0.5 rounded-full text-slate-600 cursor-pointer";
-      Plotly.Plots.resize(histEl);
+      if (histEl && histEl.data) Plotly.Plots.resize(histEl);
     }
   }
 
@@ -995,7 +996,7 @@
   window.addEventListener("resize", function () {
     const modalEl = document.getElementById("chart-fullscreen-modal");
     const canvasEl = document.getElementById("fullscreen-chart-canvas");
-    if (modalEl && !modalEl.classList.contains("hidden") && canvasEl) {
+    if (modalEl && !modalEl.classList.contains("hidden") && canvasEl && canvasEl.data) {
       Plotly.Plots.resize(canvasEl);
     }
   });
@@ -1267,7 +1268,7 @@
   } else {
     const barEl = document.getElementById("chart-bar-yoy");
     if (barEl) {
-      Plotly.purge(barEl);
+      if (barEl.data) Plotly.purge(barEl);
       barEl.innerHTML = '<div class="h-full flex items-center justify-center text-xs font-medium text-slate-500 text-center px-4">Tidak ada tahun pembanding sebelumnya untuk menghitung pertumbuhan YoY pada periode ini.</div>';
     }
   }

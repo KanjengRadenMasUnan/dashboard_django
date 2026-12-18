@@ -1,10 +1,27 @@
+import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = "django-insecure-ubah-kunci-ini-saat-deployment-produksi"
-DEBUG = True
-ALLOWED_HOSTS = ["*"]
+SECRET_KEY = os.environ.get(
+    "DJANGO_SECRET_KEY",
+    "django-insecure-ubah-kunci-ini-saat-deployment-produksi",
+)
+DEBUG = os.environ.get("DJANGO_DEBUG", "True").lower() in ("1", "true", "yes")
+
+raw_allowed_hosts = os.environ.get("DJANGO_ALLOWED_HOSTS", "")
+if raw_allowed_hosts.strip():
+    ALLOWED_HOSTS = [h.strip() for h in raw_allowed_hosts.split(",") if h.strip()]
+else:
+    ALLOWED_HOSTS = ["*"] if DEBUG else ["127.0.0.1", "localhost"]
+
+raw_csrf_origins = os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "")
+if raw_csrf_origins.strip():
+    CSRF_TRUSTED_ORIGINS = [o.strip() for o in raw_csrf_origins.split(",") if o.strip()]
+
+secure_cookies = os.environ.get("DJANGO_SECURE_COOKIES", "False").lower() in ("1", "true", "yes")
+SESSION_COOKIE_SECURE = secure_cookies
+CSRF_COOKIE_SECURE = secure_cookies
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -45,7 +62,6 @@ TEMPLATES = [
         },
     },
 ]
-
 
 WSGI_APPLICATION = "config.wsgi.application"
 

@@ -232,13 +232,30 @@ application = get_asgi_application()
 FILE: config/settings.py
 ================================================================================
 
+import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = "django-insecure-ubah-kunci-ini-saat-deployment-produksi"
-DEBUG = True
-ALLOWED_HOSTS = ["*"]
+SECRET_KEY = os.environ.get(
+    "DJANGO_SECRET_KEY",
+    "django-insecure-ubah-kunci-ini-saat-deployment-produksi",
+)
+DEBUG = os.environ.get("DJANGO_DEBUG", "True").lower() in ("1", "true", "yes")
+
+raw_allowed_hosts = os.environ.get("DJANGO_ALLOWED_HOSTS", "")
+if raw_allowed_hosts.strip():
+    ALLOWED_HOSTS = [h.strip() for h in raw_allowed_hosts.split(",") if h.strip()]
+else:
+    ALLOWED_HOSTS = ["*"] if DEBUG else ["127.0.0.1", "localhost"]
+
+raw_csrf_origins = os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "")
+if raw_csrf_origins.strip():
+    CSRF_TRUSTED_ORIGINS = [o.strip() for o in raw_csrf_origins.split(",") if o.strip()]
+
+secure_cookies = os.environ.get("DJANGO_SECURE_COOKIES", "False").lower() in ("1", "true", "yes")
+SESSION_COOKIE_SECURE = secure_cookies
+CSRF_COOKIE_SECURE = secure_cookies
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -279,7 +296,6 @@ TEMPLATES = [
         },
     },
 ]
-
 
 WSGI_APPLICATION = "config.wsgi.application"
 
@@ -476,6 +492,7 @@ FILE: dashboard/views.py
 
 import csv
 from io import BytesIO
+from xml.sax.saxutils import escape
 import pandas as pd
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
@@ -506,7 +523,6 @@ from .services.data_pipeline import (
 from .services.news_ml import analyze_commodity_on_click, sync_latest_market_and_news
 
 
-
 def login_view(request):
     if request.user.is_authenticated:
         return redirect("index")
@@ -517,42 +533,59 @@ def login_view(request):
         user = authenticate(request, username=username, password=password)
         if user is not None:
             login(request, user)
+            next_url = request.POST.get("next") or request.GET.get("next") or ""
+            if next_url and url_has_allowed_host_and_scheme(
+                next_url,
+                allowed_hosts={request.get_host()},
+                require_https=request.is_secure(),
+            ):
+                return redirect(next_url)
             return redirect("index")
         messages.error(request, "Username atau password salah. Gunakan admin / admin123.")
 
     return render(request, "dashboard/login.html")
 
 
+@require_POST
 def logout_view(request):
     logout(request)
     return redirect("login")
 
 
-def _get_filtered_dataframe(request, default_komoditas: str = "Semua"):
+def _get_filtered_dataframe(request, default_komoditas: str = "Semua", return_ref: bool = False):
     qs = KomoditasKurs.objects.all().values(
         "tanggal", "tahun", "bulan", "kategori", "komoditas", "kurs_usd_idr", "harga_usd", "harga_idr"
     )
     df_all = pd.DataFrame(list(qs))
     if df_all.empty:
-        return df_all, df_all, {
+        empty_ctx = {
             "start_date": "",
             "end_date": "",
             "min_date": "",
             "max_date": "",
             "range_key": "ALL",
+            "tahun": "Semua",
+            "tahun_list": [],
             "kategori": "Semua",
             "komoditas": "Semua",
             "kategori_list": [],
             "komoditas_list": [],
         }
+        if return_ref:
+            return df_all, df_all, empty_ctx, df_all
+        return df_all, df_all, empty_ctx
 
     df_all["tanggal"] = pd.to_datetime(df_all["tanggal"]).dt.normalize()
+    df_all["tahun"] = df_all["tanggal"].dt.year.astype(int)
     min_dt = df_all["tanggal"].min()
     max_dt = df_all["tanggal"].max()
     min_date = min_dt.strftime("%Y-%m-%d")
     max_date = max_dt.strftime("%Y-%m-%d")
+    tahun_list = [str(int(y)) for y in sorted(df_all["tahun"].unique().tolist(), reverse=True)]
+    valid_years_str = set(tahun_list)
 
     range_key = (request.GET.get("range") or "").strip().upper()
+    tahun_param = (request.GET.get("tahun") or "").strip().replace(".", "").replace(",", "")
     range_days_map = {
         "1M": 30,
         "3M": 90,
@@ -561,12 +594,20 @@ def _get_filtered_dataframe(request, default_komoditas: str = "Semua"):
         "3Y": 1095,
     }
 
-    if range_key in range_days_map:
+    if tahun_param in valid_years_str:
+        df_year = df_all[df_all["tahun"] == int(tahun_param)]
+        start_dt = df_year["tanggal"].min()
+        end_dt = df_year["tanggal"].max()
+        range_key = "YEAR"
+        tahun = tahun_param
+    elif range_key in range_days_map:
         start_dt = max(min_dt, max_dt - pd.Timedelta(days=range_days_map[range_key]))
         end_dt = max_dt
+        tahun = "Semua"
     elif range_key == "ALL":
         start_dt = min_dt
         end_dt = max_dt
+        tahun = "Semua"
     else:
         parsed_start = pd.to_datetime(request.GET.get("start_date"), errors="coerce")
         parsed_end = pd.to_datetime(request.GET.get("end_date"), errors="coerce")
@@ -588,6 +629,7 @@ def _get_filtered_dataframe(request, default_komoditas: str = "Semua"):
         end_dt = max(min_dt, min(end_dt, max_dt))
 
         range_key = "ALL" if (start_dt == min_dt and end_dt == max_dt) else "CUSTOM"
+        tahun = "Semua"
 
     start_date = start_dt.strftime("%Y-%m-%d")
     end_date = end_dt.strftime("%Y-%m-%d")
@@ -623,20 +665,31 @@ def _get_filtered_dataframe(request, default_komoditas: str = "Semua"):
         "min_date": min_date,
         "max_date": max_date,
         "range_key": range_key,
+        "tahun": tahun,
+        "tahun_list": tahun_list,
         "kategori": kategori,
         "komoditas": komoditas,
         "kategori_list": kategori_list,
         "komoditas_list": komoditas_list,
     }
+    if return_ref:
+        df_ref = df_all.copy()
+        if kategori != "Semua":
+            df_ref = df_ref[df_ref["kategori"] == kategori]
+        if komoditas != "Semua":
+            df_ref = df_ref[df_ref["komoditas"] == komoditas]
+        df_ref_enriched = enrich_dataframe(df_ref) if not df_ref.empty else df_ref
+        return df_enriched, df_window_enriched, filter_ctx, df_ref_enriched
     return df_enriched, df_window_enriched, filter_ctx
-
 
 
 @login_required
 def index_view(request):
-    df, df_window, filter_ctx = _get_filtered_dataframe(request, default_komoditas="Emas")
+    df, df_window, filter_ctx, df_ref = _get_filtered_dataframe(
+        request, default_komoditas="Emas", return_ref=True
+    )
     kpis = compute_kpis(df)
-    charts_payload = build_charts_payload(df, filter_ctx["komoditas"])
+    charts_payload = build_charts_payload(df, filter_ctx["komoditas"], df_ref=df_ref)
     bento = compute_bento_summary(df_window, df)
 
     source_cards = df_window if not df_window.empty else df
@@ -724,23 +777,24 @@ def sync_latest_view(request):
         db_upserted = 0
 
         if latest_df is not None and not latest_df.empty:
-            for _, row in latest_df.iterrows():
-                dt = pd.to_datetime(row["Tanggal"]).date()
-                harga_usd = float(row["Harga_USD"])
-                kurs_usd_idr = float(row["Kurs_USD_IDR"])
-                KomoditasKurs.objects.update_or_create(
-                    tanggal=dt,
-                    komoditas=str(row["Komoditas"]).strip(),
-                    defaults={
-                        "tahun": int(dt.year),
-                        "bulan": int(dt.month),
-                        "kategori": str(row["Kategori"]).strip(),
-                        "kurs_usd_idr": kurs_usd_idr,
-                        "harga_usd": harga_usd,
-                        "harga_idr": harga_usd * kurs_usd_idr,
-                    },
-                )
-                db_upserted += 1
+            with transaction.atomic():
+                for _, row in latest_df.iterrows():
+                    dt = pd.to_datetime(row["Tanggal"]).date()
+                    harga_usd = float(row["Harga_USD"])
+                    kurs_usd_idr = float(row["Kurs_USD_IDR"])
+                    KomoditasKurs.objects.update_or_create(
+                        tanggal=dt,
+                        komoditas=str(row["Komoditas"]).strip(),
+                        defaults={
+                            "tahun": int(dt.year),
+                            "bulan": int(dt.month),
+                            "kategori": str(row["Kategori"]).strip(),
+                            "kurs_usd_idr": kurs_usd_idr,
+                            "harga_usd": harga_usd,
+                            "harga_idr": harga_usd * kurs_usd_idr,
+                        },
+                    )
+                    db_upserted += 1
 
         messages.success(
             request,
@@ -753,7 +807,11 @@ def sync_latest_view(request):
         messages.error(request, f"Gagal menyinkronkan data & berita terbaru: {exc}")
 
     referer = request.META.get("HTTP_REFERER", "")
-    if referer and url_has_allowed_host_and_scheme(referer, allowed_hosts={request.get_host()}):
+    if referer and url_has_allowed_host_and_scheme(
+        referer,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
         return redirect(referer)
     return redirect("index")
 
@@ -827,46 +885,49 @@ def analyze_news_view(request):
 
 
 @login_required
+@require_POST
 def upload_csv_view(request):
-    if request.method == "POST" and request.FILES.get("csv_file"):
-        csv_file = request.FILES["csv_file"]
-        try:
-            df_raw = pd.read_csv(csv_file)
-            df_clean = clean_raw_dataframe(df_raw)
-            if df_clean.empty:
-                raise ValueError("Tidak ada baris valid yang dapat diimpor dari file CSV.")
+    csv_file = request.FILES.get("csv_file")
+    if not csv_file:
+        messages.error(request, "File CSV belum dipilih.")
+        return redirect("index")
 
-            objs = []
-            for _, row in df_clean.iterrows():
-                dt = row["tanggal"].date()
-                harga_usd = float(row["harga_usd"])
-                kurs_usd_idr = float(row["kurs_usd_idr"])
-                objs.append(
-                    KomoditasKurs(
-                        tanggal=dt,
-                        tahun=int(dt.year),
-                        bulan=int(dt.month),
-                        kategori=row["kategori"],
-                        komoditas=row["komoditas"],
-                        kurs_usd_idr=kurs_usd_idr,
-                        harga_usd=harga_usd,
-                        harga_idr=harga_usd * kurs_usd_idr,
-                    )
+    try:
+        df_raw = pd.read_csv(csv_file)
+        df_clean = clean_raw_dataframe(df_raw)
+        if df_clean.empty:
+            raise ValueError("Tidak ada baris valid yang dapat diimpor dari file CSV.")
+
+        objs = []
+        for _, row in df_clean.iterrows():
+            dt = row["tanggal"].date()
+            harga_usd = float(row["harga_usd"])
+            kurs_usd_idr = float(row["kurs_usd_idr"])
+            objs.append(
+                KomoditasKurs(
+                    tanggal=dt,
+                    tahun=int(dt.year),
+                    bulan=int(dt.month),
+                    kategori=row["kategori"],
+                    komoditas=row["komoditas"],
+                    kurs_usd_idr=kurs_usd_idr,
+                    harga_usd=harga_usd,
+                    harga_idr=harga_usd * kurs_usd_idr,
                 )
-
-            with transaction.atomic():
-                KomoditasKurs.objects.all().delete()
-                KomoditasKurs.objects.bulk_create(objs, batch_size=1000)
-
-            messages.success(
-                request,
-                f"Pipeline Pandas berhasil memproses dan menyimpan {len(objs)} baris bersih ke database.",
             )
-        except Exception as exc:
-            messages.error(request, f"Gagal memproses CSV: {exc}")
+
+        with transaction.atomic():
+            KomoditasKurs.objects.all().delete()
+            KomoditasKurs.objects.bulk_create(objs, batch_size=1000)
+
+        messages.success(
+            request,
+            f"Pipeline Pandas berhasil memproses dan menyimpan {len(objs)} baris bersih ke database.",
+        )
+    except Exception as exc:
+        messages.error(request, f"Gagal memproses CSV: {exc}")
 
     return redirect("index")
-
 
 
 @login_required
@@ -923,8 +984,8 @@ def export_pdf_view(request):
     elements.append(Paragraph("Laporan Analitik Nilai Tukar USD/IDR & Harga Komoditas Global", styles["Title"]))
     elements.append(
         Paragraph(
-            f"Periode: {filter_ctx['start_date']} s.d. {filter_ctx['end_date']} | "
-            f"Kategori: {filter_ctx['kategori']} | Komoditas: {filter_ctx['komoditas']}",
+            f"Periode: {escape(filter_ctx['start_date'])} s.d. {escape(filter_ctx['end_date'])} | "
+            f"Kategori: {escape(filter_ctx['kategori'])} | Komoditas: {escape(filter_ctx['komoditas'])}",
             styles["Normal"],
         )
     )
@@ -955,8 +1016,8 @@ def export_pdf_view(request):
 
     elements.append(Paragraph("Ringkasan Insight Analitik", styles["Heading2"]))
     for item in insights:
-        elements.append(Paragraph(f"<b>{item['judul']}</b> ({item['angka']})", styles["Normal"]))
-        elements.append(Paragraph(item["temuan"], styles["Normal"]))
+        elements.append(Paragraph(f"<b>{escape(item['judul'])}</b> ({escape(item['angka'])})", styles["Normal"]))
+        elements.append(Paragraph(escape(item["temuan"]), styles["Normal"]))
         elements.append(Spacer(1, 8))
 
     doc.build(elements)
@@ -1206,20 +1267,17 @@ def get_commodity_meta(nama: str) -> dict:
 
 
 def fmt_id(value: float, decimals: int = 2) -> str:
-    """Format angka ke standar Indonesia: titik untuk ribuan, koma untuk desimal."""
     formatted = f"{float(value):,.{decimals}f}"
     return formatted.replace(",", "X").replace(".", ",").replace("X", ".")
 
 
 def fmt_id_signed(value: float, decimals: int = 2) -> str:
-    """Format angka bertanda (+/-) ke standar Indonesia."""
     val = float(value)
     sign = "+" if val >= 0 else "-"
     return f"{sign}{fmt_id(abs(val), decimals)}"
 
 
 def clean_raw_dataframe(df_raw: pd.DataFrame) -> pd.DataFrame:
-    """Pipeline pembersihan data mentah CSV menggunakan Pandas."""
     if df_raw is None or df_raw.empty:
         return pd.DataFrame(columns=REQUIRED_COLUMNS)
 
@@ -1251,7 +1309,6 @@ def clean_raw_dataframe(df_raw: pd.DataFrame) -> pd.DataFrame:
 
 
 def enrich_dataframe(df: pd.DataFrame) -> pd.DataFrame:
-    """Menghitung metrik turunan: Harga_IDR, Daily Return %, Tahun, dan Indeks Base=100."""
     if df is None or df.empty:
         return pd.DataFrame()
 
@@ -1263,7 +1320,7 @@ def enrich_dataframe(df: pd.DataFrame) -> pd.DataFrame:
 
     out["harga_idr"] = out["harga_usd"] * out["kurs_usd_idr"]
     out["tahun"] = out["tanggal"].dt.year
-    out["bulan"] = out["tanggal"].dt.to_period("M").astype(str)
+    out["bulan"] = out["tanggal"].dt.month
 
     out["daily_return_kurs_pct"] = (
         out.groupby("komoditas")["kurs_usd_idr"].pct_change().fillna(0.0) * 100.0
@@ -1280,7 +1337,6 @@ def enrich_dataframe(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def compute_kpis(df: pd.DataFrame) -> dict:
-    """Menghitung indikator utama (KPI) beserta format angka standar Indonesia."""
     if df is None or df.empty:
         return {
             "avg_kurs": 0.0,
@@ -1398,7 +1454,6 @@ def compute_kpis(df: pd.DataFrame) -> dict:
 
 
 def compute_bento_summary(df_all: pd.DataFrame, df_active: pd.DataFrame) -> dict:
-    """Menyusun kartu gambar 4 komoditas & bilah alokasi lintas sektor dari seluruh periode aktif."""
     source_cards_df = df_all if (df_all is not None and not df_all.empty) else df_active
     if source_cards_df is None or source_cards_df.empty:
         return {
@@ -1501,12 +1556,22 @@ def _padded_range(series: pd.Series, pad_ratio: float = 0.12) -> list:
     return [round(vmin - pad, 2), round(vmax + pad, 2)]
 
 
-def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua") -> dict:
-    """Menyusun payload JSON untuk seluruh grafik Plotly dengan agregasi kerapatan otomatis."""
+def _clip_resampled_dates(resampled: pd.DataFrame, max_dt: pd.Timestamp) -> pd.DataFrame:
+    if resampled.empty:
+        return resampled
+    out = resampled.copy()
+    idx_name = out.index.name
+    out.index = out.index.where(out.index <= max_dt, max_dt)
+    out.index.name = idx_name
+    return out[~out.index.duplicated(keep="last")]
+
+
+def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua", df_ref: pd.DataFrame | None = None) -> dict:
     if df is None or df.empty:
         return {}
 
-    span_days = int((df["tanggal"].max() - df["tanggal"].min()).days)
+    max_dt = df["tanggal"].max()
+    span_days = int((max_dt - df["tanggal"].min()).days)
     is_single_commodity = filters_komoditas != "Semua" and len(df["komoditas"].unique()) == 1
 
     if is_single_commodity:
@@ -1521,6 +1586,7 @@ def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua") -> 
                 harga_idr=("harga_idr", "last"),
                 daily_return_komoditas_pct=("daily_return_komoditas_pct", lambda s: float(s.abs().max())),
             ).dropna()
+            ts = _clip_resampled_dates(ts, max_dt)
         else:
             ts["daily_return_komoditas_pct"] = ts["daily_return_komoditas_pct"].abs()
         ts = ts.reset_index()
@@ -1543,6 +1609,7 @@ def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua") -> 
                 norm_index=("norm_index", "mean"),
                 daily_return_komoditas_pct=("daily_return_komoditas_pct", "max"),
             ).dropna()
+            ts = _clip_resampled_dates(ts, max_dt)
         ts = ts.reset_index()
         sec_values = ts["norm_index"].round(2).tolist()
         sec_title = "Indeks Gabungan (Base=100)"
@@ -1593,41 +1660,43 @@ def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua") -> 
         "peak_kurs_fmt": peak_kurs_fmt,
     }
 
+    selected_years = sorted(df["tahun"].astype(int).unique().tolist())
+    yoy_source = df_ref if (df_ref is not None and not df_ref.empty) else df
+    active_komoditas = set(df["komoditas"].unique().tolist())
+
     bar_series = []
     kurs_yearly = (
-        df[["tanggal", "tahun", "kurs_usd_idr"]]
+        yoy_source[["tanggal", "tahun", "kurs_usd_idr"]]
         .drop_duplicates(subset=["tanggal"])
         .groupby("tahun")["kurs_usd_idr"]
         .mean()
         .sort_index()
     )
     kurs_yoy = kurs_yearly.pct_change() * 100.0
-    if len(kurs_yoy) > 1:
-        kurs_yoy = kurs_yoy.iloc[1:]
-    else:
-        kurs_yoy = kurs_yoy.fillna(0.0)
-    bar_series.append(
-        {
-            "name": "Kurs USD/IDR",
-            "years": [str(y) for y in kurs_yoy.index.tolist()],
-            "values": kurs_yoy.round(2).tolist(),
-        }
-    )
-
-    for kom, grp in df.groupby("komoditas"):
-        yr_mean = grp.groupby("tahun")["harga_idr"].mean().sort_index()
-        yr_yoy = yr_mean.pct_change() * 100.0
-        if len(yr_yoy) > 1:
-            yr_yoy = yr_yoy.iloc[1:]
-        else:
-            yr_yoy = yr_yoy.fillna(0.0)
+    kurs_yoy = kurs_yoy[kurs_yoy.index.isin(selected_years)].dropna()
+    if not kurs_yoy.empty:
         bar_series.append(
             {
-                "name": kom,
-                "years": [str(y) for y in yr_yoy.index.tolist()],
-                "values": yr_yoy.round(2).tolist(),
+                "name": "Kurs USD/IDR",
+                "years": [str(int(y)) for y in kurs_yoy.index.tolist()],
+                "values": kurs_yoy.round(2).tolist(),
             }
         )
+
+    for kom, grp in yoy_source.groupby("komoditas"):
+        if kom not in active_komoditas:
+            continue
+        yr_mean = grp.groupby("tahun")["harga_idr"].mean().sort_index()
+        yr_yoy = yr_mean.pct_change() * 100.0
+        yr_yoy = yr_yoy[yr_yoy.index.isin(selected_years)].dropna()
+        if not yr_yoy.empty:
+            bar_series.append(
+                {
+                    "name": kom,
+                    "years": [str(int(y)) for y in yr_yoy.index.tolist()],
+                    "values": yr_yoy.round(2).tolist(),
+                }
+            )
 
     if span_days > 365:
         resample_rule = "ME"
@@ -1647,7 +1716,7 @@ def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua") -> 
         .set_index("tanggal")
     )
     if resample_rule:
-        kurs_df = kurs_df.resample(resample_rule).last().dropna()
+        kurs_df = _clip_resampled_dates(kurs_df.resample(resample_rule).last().dropna(), max_dt)
     kurs_df = kurs_df.reset_index()
 
     if not kurs_df.empty and kurs_df["kurs_usd_idr"].iloc[0] > 0:
@@ -1667,7 +1736,7 @@ def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua") -> 
     for kom, grp in df.groupby("komoditas"):
         g = grp[["tanggal", "harga_idr"]].sort_values("tanggal").set_index("tanggal")
         if resample_rule:
-            g = g.resample(resample_rule).last().dropna()
+            g = _clip_resampled_dates(g.resample(resample_rule).last().dropna(), max_dt)
         g = g.reset_index()
         if not g.empty and g["harga_idr"].iloc[0] > 0:
             base_c = float(g["harga_idr"].iloc[0])
@@ -1717,7 +1786,6 @@ def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua") -> 
 
 
 def compute_eda(df: pd.DataFrame) -> dict:
-    """Statistik deskriptif, deteksi outlier IQR, dan matriks korelasi Pearson."""
     if df is None or df.empty:
         return {"desc_rows": [], "outlier_summary": [], "extreme_events": [], "corr_matrix": {}}
 
@@ -1736,13 +1804,13 @@ def compute_eda(df: pd.DataFrame) -> dict:
             {
                 "variable": label,
                 "count": fmt_id(row["count"], 0),
-                "mean": fmt_id(row["mean"], 2),
-                "std": fmt_id(row["std"], 2),
-                "min": fmt_id(row["min"], 2),
-                "q25": fmt_id(row["25%"], 2),
-                "median": fmt_id(row["50%"], 2),
-                "q75": fmt_id(row["75%"], 2),
-                "max": fmt_id(row["max"], 2),
+                "mean": fmt_id(0.0 if pd.isna(row["mean"]) else row["mean"], 2),
+                "std": fmt_id(0.0 if pd.isna(row["std"]) else row["std"], 2),
+                "min": fmt_id(0.0 if pd.isna(row["min"]) else row["min"], 2),
+                "q25": fmt_id(0.0 if pd.isna(row["25%"]) else row["25%"], 2),
+                "median": fmt_id(0.0 if pd.isna(row["50%"]) else row["50%"], 2),
+                "q75": fmt_id(0.0 if pd.isna(row["75%"]) else row["75%"], 2),
+                "max": fmt_id(0.0 if pd.isna(row["max"]) else row["max"], 2),
             }
         )
 
@@ -1791,9 +1859,13 @@ def compute_eda(df: pd.DataFrame) -> dict:
     corr_cols = list(target_cols.keys())
     corr_labels = list(target_cols.values())
     corr_df = df[corr_cols].corr().round(3)
+    corr_z = [
+        [None if pd.isna(val) else float(val) for val in row]
+        for row in corr_df.values.tolist()
+    ]
     corr_matrix = {
         "labels": corr_labels,
-        "z": corr_df.values.tolist(),
+        "z": corr_z,
     }
 
     return {
@@ -2047,7 +2119,6 @@ BEARISH_TERMS = {
     "retreat", "ease", "easing", "bearish", "bumper crop", "build", "builds", "pressure",
 }
 
-
 _ALL_POLARITY_TERMS = sorted(
     BULLISH_TERMS | BEARISH_TERMS,
     key=len,
@@ -2080,7 +2151,6 @@ def _polarity_score(text: str) -> float:
     return (pos - neg) / (pos + neg)
 
 
-
 def _fetch_latest_kurs_fallback() -> tuple[pd.Timestamp, float] | None:
     try:
         resp = requests.get("https://api.frankfurter.dev/v2/rate/USD/IDR", timeout=8)
@@ -2105,7 +2175,6 @@ def _extract_history_close(ticker: str, period: str = "10d") -> pd.Series:
 
 
 def sync_latest_market_and_news() -> dict:
-    """Menarik harga 10 hari terakhir (update CSV) + berita terbaru yfinance ke DB."""
     kurs_series = _extract_history_close("IDR=X", period="10d")
     fb = _fetch_latest_kurs_fallback()
     if fb is not None:
@@ -2148,11 +2217,12 @@ def sync_latest_market_and_news() -> dict:
         CSV_PATH.parent.mkdir(parents=True, exist_ok=True)
         if CSV_PATH.exists():
             df_existing = pd.read_csv(CSV_PATH)
+            before_len = len(df_existing)
             combined = pd.concat([df_existing, df_new], ignore_index=True)
         else:
+            before_len = 0
             combined = df_new
 
-        before_len = len(df_existing) if CSV_PATH.exists() else 0
         combined = combined.sort_values(["Tanggal", "Komoditas"]).drop_duplicates(
             subset=["Tanggal", "Komoditas"], keep="last"
         ).reset_index(drop=True)
@@ -2225,7 +2295,7 @@ def analyze_commodity_on_click(
     ret_kurs: float,
 ) -> dict:
     is_up = ret_idr >= 0
-    arah_label = "Naik (Hijau)" if is_up else "Turun"
+    arah_label = "Naik" if is_up else "Turun"
 
     try:
         target_date = datetime.strptime(tanggal_iso, "%Y-%m-%d").date()
@@ -2587,11 +2657,9 @@ FILE: dashboard/templates/dashboard/base.html
 </head>
 <body class="bg-[#F1F5F9] text-[#0F172A] w-full min-h-screen flex flex-col">
 
-  
   <header class="navbar-dark-full sticky top-0 z-30" style="background-color: #121418; color: #f8fafc;">
     <div class="w-full px-4 lg:px-8 h-14 flex items-center justify-between gap-4">
 
-      
       <a href="{% url 'index' %}" class="flex items-center gap-2.5 shrink-0">
         <div class="w-8 h-8 rounded-xl bg-white text-[#121418] flex items-center justify-center font-extrabold text-sm tracking-tight"
              style="background-color: #ffffff; color: #121418;">
@@ -2602,7 +2670,6 @@ FILE: dashboard/templates/dashboard/base.html
         </span>
       </a>
 
-      
       <nav class="hidden md:flex items-center gap-1.5">
         <a href="{% url 'index' %}"
            class="px-4 py-1.5 rounded-full text-xs font-bold transition {% if active_page == 'dashboard' %}bg-white text-[#121418] shadow-xs{% else %}text-slate-400 hover:text-white{% endif %}"
@@ -2626,9 +2693,8 @@ FILE: dashboard/templates/dashboard/base.html
         </a>
       </nav>
 
-      
       <div class="flex items-center gap-2 shrink-0">
-        <a href="{% url 'export_pdf' %}" title="Unduh Laporan PDF"
+        <a href="{% url 'export_pdf' %}{% if filters and filters.start_date %}?start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}" title="Unduh Laporan PDF"
            class="px-3 py-1.5 rounded-full border border-[#2A2F3B] text-slate-200 hover:text-white text-xs font-bold transition"
            style="background-color: #1b1f27; border-color: #2a2f3b;">
           PDF
@@ -2641,15 +2707,17 @@ FILE: dashboard/templates/dashboard/base.html
           </div>
           <span class="text-xs font-bold text-slate-200 hidden sm:inline">{{ request.user.username }}</span>
         </div>
-        <a href="{% url 'logout' %}" title="Keluar"
-           class="px-3 py-1.5 rounded-full border border-[#2A2F3B] text-xs font-bold text-slate-300 hover:text-rose-200 transition"
-           style="background-color: #1b1f27; border-color: #2a2f3b;">
-          Keluar
-        </a>
+        <form method="post" action="{% url 'logout' %}" class="inline-flex">
+          {% csrf_token %}
+          <button type="submit" title="Keluar"
+                  class="px-3 py-1.5 rounded-full border border-[#2A2F3B] text-xs font-bold text-slate-300 hover:text-rose-200 transition cursor-pointer"
+                  style="background-color: #1b1f27; border-color: #2a2f3b;">
+            Keluar
+          </button>
+        </form>
       </div>
     </div>
 
-    
     <nav class="flex md:hidden items-center gap-1.5 overflow-x-auto px-4 py-2 border-t border-[#222630]"
          style="background-color: #161920; border-color: #222630;">
       <a href="{% url 'index' %}"
@@ -2675,7 +2743,6 @@ FILE: dashboard/templates/dashboard/base.html
     </nav>
   </header>
 
-  
   {% if messages %}
     <div class="w-full px-4 lg:px-8 pt-3 space-y-2" style="background-color: #121418;">
       {% for message in messages %}
@@ -2686,12 +2753,10 @@ FILE: dashboard/templates/dashboard/base.html
     </div>
   {% endif %}
 
-  
   <main class="w-full flex-1 flex flex-col">
     {% block content %}{% endblock %}
   </main>
 
-  
   <footer class="w-full bg-white border-t border-slate-200 mt-auto">
     <div class="w-full px-4 lg:px-8 py-3 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs font-medium text-slate-600 tabular-nums">
       <div class="flex flex-wrap items-center gap-x-5 gap-y-1">
@@ -2734,16 +2799,25 @@ FILE: dashboard/templates/dashboard/eda.html
         </div>
       </div>
 
-      <form method="get" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end bg-[#191C22] p-3.5 rounded-2xl border border-[#262A33]">
-        <div class="lg:col-span-3">
+           <form method="get" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end bg-[#191C22] p-3.5 rounded-2xl border border-[#262A33]">
+        <div class="lg:col-span-2">
           <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Dari Tanggal</label>
-          <input type="date" name="start_date" value="{{ filters.start_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
+          <input id="eda-filter-start-date" type="date" name="start_date" value="{{ filters.start_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
                  class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white" />
         </div>
-        <div class="lg:col-span-3">
+        <div class="lg:col-span-2">
           <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Sampai Tanggal</label>
-          <input type="date" name="end_date" value="{{ filters.end_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
+          <input id="eda-filter-end-date" type="date" name="end_date" value="{{ filters.end_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
                  class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white" />
+        </div>
+        <div class="lg:col-span-2">
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Tahun</label>
+          <select id="eda-filter-tahun" name="tahun" class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white">
+            <option value="Semua" {% if filters.tahun == 'Semua' %}selected{% endif %}>Semua Tahun</option>
+            {% for th in filters.tahun_list %}
+              <option value="{{ th }}" {% if filters.tahun == th %}selected{% endif %}>{{ th }}</option>
+            {% endfor %}
+          </select>
         </div>
         <div class="lg:col-span-2">
           <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Sektor</label>
@@ -2896,7 +2970,7 @@ FILE: dashboard/templates/dashboard/eda.html
               <td class="py-3 px-3 font-bold text-[#0F172A]">{{ ev.tanggal }}</td>
               <td class="py-3 px-3 font-bold text-slate-800">{{ ev.komoditas }}</td>
               <td class="py-3 px-3">
-                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {% if ev.kategori == 'Energi' %}bg-[#FFEDD5] text-[#9A3412]{% elif ev.kategori == 'Logam' %}bg-[#E0F2FE] text-[#0369A1]{% else %}bg-[#CCFBF1] text-[#0F766E]{% endif %}">
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {% if ev.kategori == 'Energi' %}bg-[#FFEDD5] text-[#9A3412]{% elif ev.kategori == 'Logam Mulia' or ev.kategori == 'Logam Industri' %}bg-[#E0F2FE] text-[#0369A1]{% else %}bg-[#CCFBF1] text-[#0F766E]{% endif %}">
                   {{ ev.kategori }}
                 </span>
               </td>
@@ -2938,6 +3012,22 @@ FILE: dashboard/templates/dashboard/eda.html
 
 {{ eda.corr_matrix|json_script:"corr-data" }}
 <script>
+  const edaTahunEl = document.getElementById("eda-filter-tahun");
+  const edaStartEl = document.getElementById("eda-filter-start-date");
+  const edaEndEl = document.getElementById("eda-filter-end-date");
+  if (edaTahunEl && edaStartEl && edaEndEl) {
+    edaTahunEl.addEventListener("change", () => {
+      edaStartEl.value = "";
+      edaEndEl.value = "";
+    });
+    edaStartEl.addEventListener("change", () => {
+      edaTahunEl.value = "Semua";
+    });
+    edaEndEl.addEventListener("change", () => {
+      edaTahunEl.value = "Semua";
+    });
+  }
+
   function openEdaChartModal(chartId, title, subtitle) {
     const sourceEl = document.getElementById(chartId);
     const modalEl = document.getElementById("eda-fullscreen-modal");
@@ -2997,7 +3087,7 @@ FILE: dashboard/templates/dashboard/eda.html
       ],
       zmin: -1,
       zmax: 1,
-      text: corr.z.map(row => row.map(v => v.toFixed(2).replace(".", ","))),
+      text: corr.z.map(row => row.map(v => v === null ? "—" : v.toFixed(2).replace(".", ","))),
       texttemplate: "%{text}",
       textfont: { family: "Plus Jakarta Sans, sans-serif", size: 12, color: "#0F172A" },
       showscale: true,
@@ -3070,6 +3160,20 @@ FILE: dashboard/templates/dashboard/index.html
              {% if filters.range_key == 'ALL' %}style="background-color: #2a303c;"{% endif %}>Semua</a>
         </div>
 
+        <form method="get" class="inline-flex items-center">
+          <input type="hidden" name="kategori" value="{{ filters.kategori }}" />
+          <input type="hidden" name="komoditas" value="{{ filters.komoditas }}" />
+          <select name="tahun"
+                  onchange="this.form.submit()"
+                  class="px-2.5 py-1.5 rounded-xl border text-xs font-bold text-white cursor-pointer"
+                  style="background-color: #191c22; border-color: {% if filters.range_key == 'YEAR' %}#38bdf8{% else %}#262a33{% endif %};">
+            <option value="Semua" {% if filters.range_key != 'YEAR' %}selected{% endif %}>Semua Tahun</option>
+            {% for th in filters.tahun_list %}
+              <option value="{{ th }}" {% if filters.tahun == th %}selected{% endif %}>Tahun {{ th }}</option>
+            {% endfor %}
+          </select>
+        </form>
+
         <form method="post" action="{% url 'sync_latest' %}" class="sync-latest-form">
           {% csrf_token %}
           <button type="submit"
@@ -3098,17 +3202,27 @@ FILE: dashboard/templates/dashboard/index.html
     <div id="filter-drawer" class="hidden w-full px-4 lg:px-8 py-3 border-b"
          style="background-color: #181b22; border-color: #262a33;">
       <form method="get" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
-        <div class="lg:col-span-3">
+        <div class="lg:col-span-2">
           <label class="block text-[11px] font-bold text-slate-400 mb-1">Dari Tanggal</label>
-          <input type="date" name="start_date" value="{{ filters.start_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
+          <input id="filter-start-date" type="date" name="start_date" value="{{ filters.start_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
                  class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-white"
                  style="background-color: #121418; border-color: #2e3440;" />
         </div>
-        <div class="lg:col-span-3">
+        <div class="lg:col-span-2">
           <label class="block text-[11px] font-bold text-slate-400 mb-1">Sampai Tanggal</label>
-          <input type="date" name="end_date" value="{{ filters.end_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
+          <input id="filter-end-date" type="date" name="end_date" value="{{ filters.end_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
                  class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-white"
                  style="background-color: #121418; border-color: #2e3440;" />
+        </div>
+        <div class="lg:col-span-2">
+          <label class="block text-[11px] font-bold text-slate-400 mb-1">Tahun</label>
+          <select id="filter-tahun" name="tahun" class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-white"
+                  style="background-color: #121418; border-color: #2e3440;">
+            <option value="Semua" {% if filters.tahun == 'Semua' %}selected{% endif %}>Semua Tahun</option>
+            {% for th in filters.tahun_list %}
+              <option value="{{ th }}" {% if filters.tahun == th %}selected{% endif %}>{{ th }}</option>
+            {% endfor %}
+          </select>
         </div>
         <div class="lg:col-span-2">
           <label class="block text-[11px] font-bold text-slate-400 mb-1">Sektor</label>
@@ -3215,7 +3329,7 @@ FILE: dashboard/templates/dashboard/index.html
         <div>
           <div class="flex items-center justify-between gap-2 mb-3">
             <h2 class="text-sm sm:text-base font-extrabold text-[#0F172A]">Komoditas Terpantau</h2>
-            <a href="?range={{ filters.range_key }}{% if filters.range_key == 'CUSTOM' %}&start_date={{ filters.start_date }}&end_date={{ filters.end_date }}{% endif %}&kategori=Semua&komoditas=Semua"
+            <a href="?range={{ filters.range_key }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun }}{% elif filters.range_key == 'CUSTOM' %}&start_date={{ filters.start_date }}&end_date={{ filters.end_date }}{% endif %}&kategori=Semua&komoditas=Semua"
                class="px-3 py-1 rounded-full text-white text-[11px] font-bold inline-flex items-center gap-1.5 transition"
                style="background-color: #121418;">
               <span>Semua</span>
@@ -3227,7 +3341,7 @@ FILE: dashboard/templates/dashboard/index.html
             {% for item in bento.commodity_cards %}
             <div class="group rounded-2xl overflow-hidden border transition flex flex-col justify-between {% if filters.komoditas == item.nama %}border-[#0072B2] ring-2 ring-[#0072B2]/25 text-white{% else %}border-slate-200 bg-slate-50/80 hover:bg-white hover:border-slate-300 text-[#0F172A]{% endif %}"
                  {% if filters.komoditas == item.nama %}style="background-color: #121418; color: #ffffff;"{% endif %}>
-              <a href="?range={{ filters.range_key }}{% if filters.range_key == 'CUSTOM' %}&start_date={{ filters.start_date }}&end_date={{ filters.end_date }}{% endif %}&kategori={{ item.kategori|urlencode }}&komoditas={{ item.nama|urlencode }}" class="block">
+              <a href="?range={{ filters.range_key }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun }}{% elif filters.range_key == 'CUSTOM' %}&start_date={{ filters.start_date }}&end_date={{ filters.end_date }}{% endif %}&kategori={{ item.kategori|urlencode }}&komoditas={{ item.nama|urlencode }}" class="block">
                 <div class="relative h-16 w-full overflow-hidden">
                   <img src="{% static item.image %}" alt="{{ item.nama }}"
                        class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
@@ -3240,7 +3354,7 @@ FILE: dashboard/templates/dashboard/index.html
                   </span>
                 </div>
 
-                  <div class="px-2.5 py-2 tabular-nums">
+                <div class="px-2.5 py-2 tabular-nums">
                   <p class="text-xs font-extrabold {% if filters.komoditas == item.nama %}text-white{% else %}text-[#0F172A]{% endif %}">
                     Rp {{ item.harga_idr }}
                   </p>
@@ -3368,7 +3482,7 @@ FILE: dashboard/templates/dashboard/index.html
         <div>
           <div class="flex items-center justify-between gap-2 mb-3">
             <h2 class="text-sm sm:text-base font-extrabold text-[#0F172A]">Observasi Pasar</h2>
-            <a href="{% url 'export_csv' %}?start_date={{ filters.start_date }}&end_date={{ filters.end_date }}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}"
+            <a href="{% url 'export_csv' %}?start_date={{ filters.start_date }}&end_date={{ filters.end_date }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}"
                class="px-3 py-1 rounded-full text-white text-[11px] font-bold inline-flex items-center gap-1.5 transition"
                style="background-color: #121418;">
               <span>Unduh CSV</span>
@@ -3782,6 +3896,22 @@ FILE: dashboard/templates/dashboard/index.html
     if (el) el.classList.toggle("hidden");
   }
 
+  const filterTahunEl = document.getElementById("filter-tahun");
+  const filterStartEl = document.getElementById("filter-start-date");
+  const filterEndEl = document.getElementById("filter-end-date");
+  if (filterTahunEl && filterStartEl && filterEndEl) {
+    filterTahunEl.addEventListener("change", () => {
+      filterStartEl.value = "";
+      filterEndEl.value = "";
+    });
+    filterStartEl.addEventListener("change", () => {
+      filterTahunEl.value = "Semua";
+    });
+    filterEndEl.addEventListener("change", () => {
+      filterTahunEl.value = "Semua";
+    });
+  }
+
   function openUploadModal() {
     document.getElementById("upload-modal").classList.remove("hidden");
   }
@@ -3827,14 +3957,18 @@ FILE: dashboard/templates/dashboard/index.html
     });
 
     if (tabKey === "norm") {
-      Plotly.Plots.resize(document.getElementById("chart-normalized"));
+      const el = document.getElementById("chart-normalized");
+      if (el && el.data) Plotly.Plots.resize(el);
     } else if (tabKey === "yoy") {
-      Plotly.Plots.resize(document.getElementById("chart-bar-yoy"));
+      const el = document.getElementById("chart-bar-yoy");
+      if (el && el.data) Plotly.Plots.resize(el);
     } else if (tabKey === "scatter") {
-      Plotly.Plots.resize(document.getElementById("chart-scatter"));
+      const el = document.getElementById("chart-scatter");
+      if (el && el.data) Plotly.Plots.resize(el);
     } else if (tabKey === "dist") {
       const isHist = !document.getElementById("chart-histogram").classList.contains("hidden");
-      Plotly.Plots.resize(document.getElementById(isHist ? "chart-histogram" : "chart-boxplot"));
+      const el = document.getElementById(isHist ? "chart-histogram" : "chart-boxplot");
+      if (el && el.data) Plotly.Plots.resize(el);
     }
   }
 
@@ -3848,13 +3982,13 @@ FILE: dashboard/templates/dashboard/index.html
       histEl.classList.add("hidden");
       btnBox.className = "px-3 py-0.5 rounded-full bg-white text-[#0F172A] shadow-2xs cursor-pointer";
       btnHist.className = "px-3 py-0.5 rounded-full text-slate-600 cursor-pointer";
-      Plotly.Plots.resize(boxEl);
+      if (boxEl && boxEl.data) Plotly.Plots.resize(boxEl);
     } else {
       histEl.classList.remove("hidden");
       boxEl.classList.add("hidden");
       btnHist.className = "px-3 py-0.5 rounded-full bg-white text-[#0F172A] shadow-2xs cursor-pointer";
       btnBox.className = "px-3 py-0.5 rounded-full text-slate-600 cursor-pointer";
-      Plotly.Plots.resize(histEl);
+      if (histEl && histEl.data) Plotly.Plots.resize(histEl);
     }
   }
 
@@ -3976,7 +4110,7 @@ FILE: dashboard/templates/dashboard/index.html
   window.addEventListener("resize", function () {
     const modalEl = document.getElementById("chart-fullscreen-modal");
     const canvasEl = document.getElementById("fullscreen-chart-canvas");
-    if (modalEl && !modalEl.classList.contains("hidden") && canvasEl) {
+    if (modalEl && !modalEl.classList.contains("hidden") && canvasEl && canvasEl.data) {
       Plotly.Plots.resize(canvasEl);
     }
   });
@@ -4221,7 +4355,7 @@ FILE: dashboard/templates/dashboard/index.html
     }, cfg);
   }
 
-  if (payload.bar_series) {
+  if (payload.bar_series && payload.bar_series.length > 0) {
     Plotly.newPlot("chart-bar-yoy", payload.bar_series.map((s, idx) => ({
       x: s.years,
       y: s.values,
@@ -4245,6 +4379,12 @@ FILE: dashboard/templates/dashboard/index.html
       xaxis: { showgrid: false, tickfont: { size: 11, color: "#1E293B" } },
       yaxis: { gridcolor: "#E2E8F0", zerolinecolor: "#64748B", ticksuffix: "%", tickfont: { size: 11, color: "#1E293B" } }
     }, cfg);
+  } else {
+    const barEl = document.getElementById("chart-bar-yoy");
+    if (barEl) {
+      if (barEl.data) Plotly.purge(barEl);
+      barEl.innerHTML = '<div class="h-full flex items-center justify-center text-xs font-medium text-slate-500 text-center px-4">Tidak ada tahun pembanding sebelumnya untuk menghitung pertumbuhan YoY pada periode ini.</div>';
+    }
   }
 
   if (payload.scatter_series) {
@@ -4335,7 +4475,6 @@ FILE: dashboard/templates/dashboard/insight.html
 {% block content %}
 <div class="w-full flex-1 flex flex-col">
 
-  
   <section class="hero-dark-full py-5">
     <div class="w-full px-4 lg:px-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
@@ -4350,7 +4489,7 @@ FILE: dashboard/templates/dashboard/insight.html
         </p>
       </div>
 
-      <a href="{% url 'export_pdf' %}?start_date={{ filters.start_date }}&end_date={{ filters.end_date }}&kategori={{ filters.kategori }}&komoditas={{ filters.komoditas }}"
+      <a href="{% url 'export_pdf' %}{% if filters and filters.start_date %}?start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
          class="px-4 py-2 rounded-full bg-white hover:bg-slate-200 text-[#121418] text-xs font-extrabold inline-flex items-center gap-2 self-start sm:self-auto shrink-0 transition">
         <span>Unduh Ringkasan PDF</span>
         <span>→</span>
@@ -4358,7 +4497,6 @@ FILE: dashboard/templates/dashboard/insight.html
     </div>
   </section>
 
-  
   <section class="w-full px-4 lg:px-8 py-5 flex-1">
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       {% for item in insights %}
@@ -4507,7 +4645,8 @@ FILE: static/src/input.css
 ================================================================================
 
 @import "tailwindcss";
-@source "../../dashboard/templates*.html";
+@source "../../dashboard/templates/**/*.html";
+
 
 @layer base {
   :root {

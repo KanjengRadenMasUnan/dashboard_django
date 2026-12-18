@@ -54,20 +54,17 @@ def get_commodity_meta(nama: str) -> dict:
 
 
 def fmt_id(value: float, decimals: int = 2) -> str:
-    """Format angka ke standar Indonesia: titik untuk ribuan, koma untuk desimal."""
     formatted = f"{float(value):,.{decimals}f}"
     return formatted.replace(",", "X").replace(".", ",").replace("X", ".")
 
 
 def fmt_id_signed(value: float, decimals: int = 2) -> str:
-    """Format angka bertanda (+/-) ke standar Indonesia."""
     val = float(value)
     sign = "+" if val >= 0 else "-"
     return f"{sign}{fmt_id(abs(val), decimals)}"
 
 
 def clean_raw_dataframe(df_raw: pd.DataFrame) -> pd.DataFrame:
-    """Pipeline pembersihan data mentah CSV menggunakan Pandas."""
     if df_raw is None or df_raw.empty:
         return pd.DataFrame(columns=REQUIRED_COLUMNS)
 
@@ -99,7 +96,6 @@ def clean_raw_dataframe(df_raw: pd.DataFrame) -> pd.DataFrame:
 
 
 def enrich_dataframe(df: pd.DataFrame) -> pd.DataFrame:
-    """Menghitung metrik turunan: Harga_IDR, Daily Return %, Tahun, dan Indeks Base=100."""
     if df is None or df.empty:
         return pd.DataFrame()
 
@@ -112,7 +108,6 @@ def enrich_dataframe(df: pd.DataFrame) -> pd.DataFrame:
     out["harga_idr"] = out["harga_usd"] * out["kurs_usd_idr"]
     out["tahun"] = out["tanggal"].dt.year
     out["bulan"] = out["tanggal"].dt.month
-
 
     out["daily_return_kurs_pct"] = (
         out.groupby("komoditas")["kurs_usd_idr"].pct_change().fillna(0.0) * 100.0
@@ -129,7 +124,6 @@ def enrich_dataframe(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def compute_kpis(df: pd.DataFrame) -> dict:
-    """Menghitung indikator utama (KPI) beserta format angka standar Indonesia."""
     if df is None or df.empty:
         return {
             "avg_kurs": 0.0,
@@ -247,7 +241,6 @@ def compute_kpis(df: pd.DataFrame) -> dict:
 
 
 def compute_bento_summary(df_all: pd.DataFrame, df_active: pd.DataFrame) -> dict:
-    """Menyusun kartu gambar 4 komoditas & bilah alokasi lintas sektor dari seluruh periode aktif."""
     source_cards_df = df_all if (df_all is not None and not df_all.empty) else df_active
     if source_cards_df is None or source_cards_df.empty:
         return {
@@ -350,12 +343,22 @@ def _padded_range(series: pd.Series, pad_ratio: float = 0.12) -> list:
     return [round(vmin - pad, 2), round(vmax + pad, 2)]
 
 
+def _clip_resampled_dates(resampled: pd.DataFrame, max_dt: pd.Timestamp) -> pd.DataFrame:
+    if resampled.empty:
+        return resampled
+    out = resampled.copy()
+    idx_name = out.index.name
+    out.index = out.index.where(out.index <= max_dt, max_dt)
+    out.index.name = idx_name
+    return out[~out.index.duplicated(keep="last")]
+
+
 def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua", df_ref: pd.DataFrame | None = None) -> dict:
-    """Menyusun payload JSON untuk seluruh grafik Plotly dengan agregasi kerapatan otomatis."""
     if df is None or df.empty:
         return {}
 
-    span_days = int((df["tanggal"].max() - df["tanggal"].min()).days)
+    max_dt = df["tanggal"].max()
+    span_days = int((max_dt - df["tanggal"].min()).days)
     is_single_commodity = filters_komoditas != "Semua" and len(df["komoditas"].unique()) == 1
 
     if is_single_commodity:
@@ -370,6 +373,7 @@ def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua", df_
                 harga_idr=("harga_idr", "last"),
                 daily_return_komoditas_pct=("daily_return_komoditas_pct", lambda s: float(s.abs().max())),
             ).dropna()
+            ts = _clip_resampled_dates(ts, max_dt)
         else:
             ts["daily_return_komoditas_pct"] = ts["daily_return_komoditas_pct"].abs()
         ts = ts.reset_index()
@@ -392,6 +396,7 @@ def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua", df_
                 norm_index=("norm_index", "mean"),
                 daily_return_komoditas_pct=("daily_return_komoditas_pct", "max"),
             ).dropna()
+            ts = _clip_resampled_dates(ts, max_dt)
         ts = ts.reset_index()
         sec_values = ts["norm_index"].round(2).tolist()
         sec_title = "Indeks Gabungan (Base=100)"
@@ -480,22 +485,6 @@ def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua", df_
                 }
             )
 
-
-    for kom, grp in df.groupby("komoditas"):
-        yr_mean = grp.groupby("tahun")["harga_idr"].mean().sort_index()
-        yr_yoy = yr_mean.pct_change() * 100.0
-        if len(yr_yoy) > 1:
-            yr_yoy = yr_yoy.iloc[1:]
-        else:
-            yr_yoy = yr_yoy.fillna(0.0)
-        bar_series.append(
-            {
-                "name": kom,
-                "years": [str(y) for y in yr_yoy.index.tolist()],
-                "values": yr_yoy.round(2).tolist(),
-            }
-        )
-
     if span_days > 365:
         resample_rule = "ME"
         granularity_label = "Bulanan"
@@ -514,7 +503,7 @@ def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua", df_
         .set_index("tanggal")
     )
     if resample_rule:
-        kurs_df = kurs_df.resample(resample_rule).last().dropna()
+        kurs_df = _clip_resampled_dates(kurs_df.resample(resample_rule).last().dropna(), max_dt)
     kurs_df = kurs_df.reset_index()
 
     if not kurs_df.empty and kurs_df["kurs_usd_idr"].iloc[0] > 0:
@@ -534,7 +523,7 @@ def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua", df_
     for kom, grp in df.groupby("komoditas"):
         g = grp[["tanggal", "harga_idr"]].sort_values("tanggal").set_index("tanggal")
         if resample_rule:
-            g = g.resample(resample_rule).last().dropna()
+            g = _clip_resampled_dates(g.resample(resample_rule).last().dropna(), max_dt)
         g = g.reset_index()
         if not g.empty and g["harga_idr"].iloc[0] > 0:
             base_c = float(g["harga_idr"].iloc[0])
@@ -584,7 +573,6 @@ def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua", df_
 
 
 def compute_eda(df: pd.DataFrame) -> dict:
-    """Statistik deskriptif, deteksi outlier IQR, dan matriks korelasi Pearson."""
     if df is None or df.empty:
         return {"desc_rows": [], "outlier_summary": [], "extreme_events": [], "corr_matrix": {}}
 
@@ -612,7 +600,6 @@ def compute_eda(df: pd.DataFrame) -> dict:
                 "max": fmt_id(0.0 if pd.isna(row["max"]) else row["max"], 2),
             }
         )
-
 
     outlier_summary = []
     outlier_frames = []
@@ -668,7 +655,6 @@ def compute_eda(df: pd.DataFrame) -> dict:
         "z": corr_z,
     }
 
-
     return {
         "desc_rows": desc_rows,
         "outlier_summary": outlier_summary,
@@ -717,14 +703,22 @@ def compute_insights(df: pd.DataFrame) -> list:
     perf_list.sort(key=lambda x: x[2], reverse=True)
     top_kom, top_usd, top_idr = perf_list[0]
     selisih_konversi = top_idr - top_usd
+    selisih_rounded = round(selisih_konversi, 2)
+    arah_harga = "kenaikan" if top_idr >= 0 else "penurunan"
+    if selisih_rounded > 0:
+        arah_kurs = "akumulasi pelemahan kurs USD/IDR"
+    elif selisih_rounded < 0:
+        arah_kurs = "penguatan kurs USD/IDR"
+    else:
+        arah_kurs = "pergerakan kurs USD/IDR yang relatif stabil"
 
     findings.append(
         {
             "judul": f"2. Efek Konversi Rupiah Paling Tinggi Terlihat pada Komoditas {top_kom}",
             "angka": f"IDR: {fmt_id_signed(top_idr, 2)}% | USD: {fmt_id_signed(top_usd, 2)}%",
             "temuan": (
-                f"Sepanjang periode analisis, kenaikan harga {top_kom} dalam satuan Rupiah ({fmt_id_signed(top_idr, 2)}%) "
-                f"berhubungan erat dengan akumulasi pelemahan kurs USD/IDR, menciptakan selisih nilai "
+                f"Sepanjang periode analisis, {arah_harga} harga {top_kom} dalam satuan Rupiah ({fmt_id_signed(top_idr, 2)}%) "
+                f"berhubungan erat dengan {arah_kurs}, menciptakan selisih nilai "
                 f"konversi sebesar {fmt_id_signed(selisih_konversi, 2)} poin persentase dibandingkan harga globalnya ({fmt_id_signed(top_usd, 2)}%)."
             ),
             "rekomendasi": (
@@ -733,6 +727,7 @@ def compute_insights(df: pd.DataFrame) -> list:
             ),
         }
     )
+
 
     vol_df = (
         df.groupby("komoditas")["daily_return_komoditas_pct"]

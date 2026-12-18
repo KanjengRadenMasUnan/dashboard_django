@@ -1,5 +1,6 @@
 import csv
 from io import BytesIO
+from xml.sax.saxutils import escape
 import pandas as pd
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
@@ -30,7 +31,6 @@ from .services.data_pipeline import (
 from .services.news_ml import analyze_commodity_on_click, sync_latest_market_and_news
 
 
-
 def login_view(request):
     if request.user.is_authenticated:
         return redirect("index")
@@ -41,12 +41,20 @@ def login_view(request):
         user = authenticate(request, username=username, password=password)
         if user is not None:
             login(request, user)
+            next_url = request.POST.get("next") or request.GET.get("next") or ""
+            if next_url and url_has_allowed_host_and_scheme(
+                next_url,
+                allowed_hosts={request.get_host()},
+                require_https=request.is_secure(),
+            ):
+                return redirect(next_url)
             return redirect("index")
         messages.error(request, "Username atau password salah. Gunakan admin / admin123.")
 
     return render(request, "dashboard/login.html")
 
 
+@require_POST
 def logout_view(request):
     logout(request)
     return redirect("login")
@@ -109,7 +117,6 @@ def _get_filtered_dataframe(request, default_komoditas: str = "Semua", return_re
         end_dt = max_dt
         tahun = "Semua"
     else:
-
         parsed_start = pd.to_datetime(request.GET.get("start_date"), errors="coerce")
         parsed_end = pd.to_datetime(request.GET.get("end_date"), errors="coerce")
         start_dt = (
@@ -184,7 +191,6 @@ def _get_filtered_dataframe(request, default_komoditas: str = "Semua", return_re
     return df_enriched, df_window_enriched, filter_ctx
 
 
-
 @login_required
 def index_view(request):
     df, df_window, filter_ctx, df_ref = _get_filtered_dataframe(
@@ -193,7 +199,6 @@ def index_view(request):
     kpis = compute_kpis(df)
     charts_payload = build_charts_payload(df, filter_ctx["komoditas"], df_ref=df_ref)
     bento = compute_bento_summary(df_window, df)
-
 
     source_cards = df_window if not df_window.empty else df
     latest_date_map = {}
@@ -280,23 +285,24 @@ def sync_latest_view(request):
         db_upserted = 0
 
         if latest_df is not None and not latest_df.empty:
-            for _, row in latest_df.iterrows():
-                dt = pd.to_datetime(row["Tanggal"]).date()
-                harga_usd = float(row["Harga_USD"])
-                kurs_usd_idr = float(row["Kurs_USD_IDR"])
-                KomoditasKurs.objects.update_or_create(
-                    tanggal=dt,
-                    komoditas=str(row["Komoditas"]).strip(),
-                    defaults={
-                        "tahun": int(dt.year),
-                        "bulan": int(dt.month),
-                        "kategori": str(row["Kategori"]).strip(),
-                        "kurs_usd_idr": kurs_usd_idr,
-                        "harga_usd": harga_usd,
-                        "harga_idr": harga_usd * kurs_usd_idr,
-                    },
-                )
-                db_upserted += 1
+            with transaction.atomic():
+                for _, row in latest_df.iterrows():
+                    dt = pd.to_datetime(row["Tanggal"]).date()
+                    harga_usd = float(row["Harga_USD"])
+                    kurs_usd_idr = float(row["Kurs_USD_IDR"])
+                    KomoditasKurs.objects.update_or_create(
+                        tanggal=dt,
+                        komoditas=str(row["Komoditas"]).strip(),
+                        defaults={
+                            "tahun": int(dt.year),
+                            "bulan": int(dt.month),
+                            "kategori": str(row["Kategori"]).strip(),
+                            "kurs_usd_idr": kurs_usd_idr,
+                            "harga_usd": harga_usd,
+                            "harga_idr": harga_usd * kurs_usd_idr,
+                        },
+                    )
+                    db_upserted += 1
 
         messages.success(
             request,
@@ -309,7 +315,11 @@ def sync_latest_view(request):
         messages.error(request, f"Gagal menyinkronkan data & berita terbaru: {exc}")
 
     referer = request.META.get("HTTP_REFERER", "")
-    if referer and url_has_allowed_host_and_scheme(referer, allowed_hosts={request.get_host()}):
+    if referer and url_has_allowed_host_and_scheme(
+        referer,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
         return redirect(referer)
     return redirect("index")
 
@@ -383,46 +393,49 @@ def analyze_news_view(request):
 
 
 @login_required
+@require_POST
 def upload_csv_view(request):
-    if request.method == "POST" and request.FILES.get("csv_file"):
-        csv_file = request.FILES["csv_file"]
-        try:
-            df_raw = pd.read_csv(csv_file)
-            df_clean = clean_raw_dataframe(df_raw)
-            if df_clean.empty:
-                raise ValueError("Tidak ada baris valid yang dapat diimpor dari file CSV.")
+    csv_file = request.FILES.get("csv_file")
+    if not csv_file:
+        messages.error(request, "File CSV belum dipilih.")
+        return redirect("index")
 
-            objs = []
-            for _, row in df_clean.iterrows():
-                dt = row["tanggal"].date()
-                harga_usd = float(row["harga_usd"])
-                kurs_usd_idr = float(row["kurs_usd_idr"])
-                objs.append(
-                    KomoditasKurs(
-                        tanggal=dt,
-                        tahun=int(dt.year),
-                        bulan=int(dt.month),
-                        kategori=row["kategori"],
-                        komoditas=row["komoditas"],
-                        kurs_usd_idr=kurs_usd_idr,
-                        harga_usd=harga_usd,
-                        harga_idr=harga_usd * kurs_usd_idr,
-                    )
+    try:
+        df_raw = pd.read_csv(csv_file)
+        df_clean = clean_raw_dataframe(df_raw)
+        if df_clean.empty:
+            raise ValueError("Tidak ada baris valid yang dapat diimpor dari file CSV.")
+
+        objs = []
+        for _, row in df_clean.iterrows():
+            dt = row["tanggal"].date()
+            harga_usd = float(row["harga_usd"])
+            kurs_usd_idr = float(row["kurs_usd_idr"])
+            objs.append(
+                KomoditasKurs(
+                    tanggal=dt,
+                    tahun=int(dt.year),
+                    bulan=int(dt.month),
+                    kategori=row["kategori"],
+                    komoditas=row["komoditas"],
+                    kurs_usd_idr=kurs_usd_idr,
+                    harga_usd=harga_usd,
+                    harga_idr=harga_usd * kurs_usd_idr,
                 )
-
-            with transaction.atomic():
-                KomoditasKurs.objects.all().delete()
-                KomoditasKurs.objects.bulk_create(objs, batch_size=1000)
-
-            messages.success(
-                request,
-                f"Pipeline Pandas berhasil memproses dan menyimpan {len(objs)} baris bersih ke database.",
             )
-        except Exception as exc:
-            messages.error(request, f"Gagal memproses CSV: {exc}")
+
+        with transaction.atomic():
+            KomoditasKurs.objects.all().delete()
+            KomoditasKurs.objects.bulk_create(objs, batch_size=1000)
+
+        messages.success(
+            request,
+            f"Pipeline Pandas berhasil memproses dan menyimpan {len(objs)} baris bersih ke database.",
+        )
+    except Exception as exc:
+        messages.error(request, f"Gagal memproses CSV: {exc}")
 
     return redirect("index")
-
 
 
 @login_required
@@ -479,8 +492,8 @@ def export_pdf_view(request):
     elements.append(Paragraph("Laporan Analitik Nilai Tukar USD/IDR & Harga Komoditas Global", styles["Title"]))
     elements.append(
         Paragraph(
-            f"Periode: {filter_ctx['start_date']} s.d. {filter_ctx['end_date']} | "
-            f"Kategori: {filter_ctx['kategori']} | Komoditas: {filter_ctx['komoditas']}",
+            f"Periode: {escape(filter_ctx['start_date'])} s.d. {escape(filter_ctx['end_date'])} | "
+            f"Kategori: {escape(filter_ctx['kategori'])} | Komoditas: {escape(filter_ctx['komoditas'])}",
             styles["Normal"],
         )
     )
@@ -511,8 +524,8 @@ def export_pdf_view(request):
 
     elements.append(Paragraph("Ringkasan Insight Analitik", styles["Heading2"]))
     for item in insights:
-        elements.append(Paragraph(f"<b>{item['judul']}</b> ({item['angka']})", styles["Normal"]))
-        elements.append(Paragraph(item["temuan"], styles["Normal"]))
+        elements.append(Paragraph(f"<b>{escape(item['judul'])}</b> ({escape(item['angka'])})", styles["Normal"]))
+        elements.append(Paragraph(escape(item["temuan"]), styles["Normal"]))
         elements.append(Spacer(1, 8))
 
     doc.build(elements)

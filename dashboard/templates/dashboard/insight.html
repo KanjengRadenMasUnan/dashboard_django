@@ -4,7 +4,6 @@
 {% block content %}
 <div class="w-full flex-1 flex flex-col">
 
-  
   <section class="hero-dark-full py-5">
     <div class="w-full px-4 lg:px-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
@@ -19,7 +18,7 @@
         </p>
       </div>
 
-      <a href="{% url 'export_pdf' %}?start_date={{ filters.start_date }}&end_date={{ filters.end_date }}&kategori={{ filters.kategori }}&komoditas={{ filters.komoditas }}"
+      <a href="{% url 'export_pdf' %}{% if filters and filters.start_date %}?start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
          class="px-4 py-2 rounded-full bg-white hover:bg-slate-200 text-[#121418] text-xs font-extrabold inline-flex items-center gap-2 self-start sm:self-auto shrink-0 transition">
         <span>Unduh Ringkasan PDF</span>
         <span>→</span>
@@ -27,7 +26,6 @@
     </div>
   </section>
 
-  
   <section class="w-full px-4 lg:px-8 py-5 flex-1">
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       {% for item in insights %}
