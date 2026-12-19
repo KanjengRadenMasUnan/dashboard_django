@@ -51,8 +51,8 @@
           <input type="hidden" name="komoditas" value="{{ filters.komoditas }}" />
           <select name="tahun"
                   onchange="this.form.submit()"
-                  class="px-2.5 py-1.5 rounded-xl border text-xs font-bold text-white cursor-pointer"
-                  style="background-color: #191c22; border-color: {% if filters.range_key == 'YEAR' %}#38bdf8{% else %}#262a33{% endif %};">
+                  class="px-2.5 py-1.5 rounded-xl border text-xs font-bold text-white cursor-pointer {% if filters.range_key == 'YEAR' %}border-[#38bdf8]{% else %}border-[#262a33]{% endif %}"
+                  style="background-color: #191c22;">
             <option value="Semua" {% if filters.range_key != 'YEAR' %}selected{% endif %}>Semua Tahun</option>
             {% for th in filters.tahun_list %}
               <option value="{{ th }}" {% if filters.tahun == th %}selected{% endif %}>Tahun {{ th }}</option>
@@ -162,7 +162,7 @@
           </div>
           <div class="flex items-center justify-between gap-2 pb-1.5 border-b" style="border-color: #242934;">
             <span class="text-slate-400 font-medium">Perubahan Kurs</span>
-            <span class="font-extrabold" style="color: {% if kpis.kurs_change_pct >= 0 %}#fb923c{% else %}#38bdf8{% endif %};">
+            <span class="font-extrabold {% if kpis.kurs_change_pct >= 0 %}text-[#fb923c]{% else %}text-[#38bdf8]{% endif %}">
               {{ kpis.kurs_change_pct_fmt }}%
             </span>
           </div>
@@ -248,7 +248,7 @@
                     <span class="{% if filters.komoditas == item.nama %}text-slate-300{% else %}text-slate-500{% endif %} font-semibold">
                       ${{ item.harga_usd }}
                     </span>
-                    <span class="font-extrabold {% if item.return_pct >= 0 %}{% if filters.komoditas == item.nama %}text-[#38BDF8]{% else %}text-[#0072B2]{% endif %}{% else %}{% if filters.komoditas == item.nama %}text-[#FB923C]{% else %}text-[#D55E00]{% endif %}{% endif %}">
+                    <span class="font-extrabold {% if item.return_pct >= 0 %}{% if filters.komoditas == item.nama %}text-[#4ade80]{% else %}text-[#15803d]{% endif %}{% else %}{% if filters.komoditas == item.nama %}text-[#f87171]{% else %}text-[#dc2626]{% endif %}{% endif %}">
                       {{ item.return_pct_fmt }}%
                     </span>
                   </div>
@@ -298,9 +298,14 @@
 
                 <div class="flex items-center gap-[3px] mt-4">
                   {% for tick_color in bento.allocation_ticks %}
-                    <span class="w-1 h-4 rounded-full inline-block" style="background-color: {{ tick_color }};"></span>
+                    <span class="w-1 h-4 rounded-full inline-block" data-bg="{{ tick_color }}"></span>
                   {% endfor %}
                 </div>
+                <script>
+                  document.querySelectorAll('[data-bg]').forEach(function (el) {
+                    el.style.backgroundColor = el.dataset.bg;
+                  });
+                </script>
                 <div class="flex items-center justify-between text-[11px] font-semibold text-slate-500 mt-1.5">
                   <span>Alokasi Sektor</span>
                   <span>Total {{ bento.window_total_rows_fmt }}</span>
@@ -341,7 +346,7 @@
 
           <div class="bento-card p-3.5">
             <p class="text-[11px] font-bold text-slate-500">Perubahan Komoditas</p>
-            <p class="text-sm sm:text-base font-extrabold mt-1 {% if kpis.harga_change_pct >= 0 %}text-[#0072B2]{% else %}text-[#D55E00]{% endif %}">
+            <p class="text-sm sm:text-base font-extrabold mt-1 {% if kpis.harga_change_pct >= 0 %}text-[#15803d]{% else %}text-[#dc2626]{% endif %}">
               {{ kpis.harga_change_pct_fmt }}%
             </p>
           </div>
@@ -403,7 +408,7 @@
 
               <div class="text-right shrink-0">
                 <p class="text-xs font-extrabold text-[#0F172A]">Rp {{ row.harga_idr }}</p>
-                <p class="text-[10px] font-bold {% if row.daily_return >= 0 %}text-[#0072B2]{% else %}text-[#D55E00]{% endif %}">
+                <p class="text-[10px] font-bold {% if row.daily_return >= 0 %}text-[#15803d]{% else %}text-[#dc2626]{% endif %}">
                   ${{ row.harga_usd }} ({{ row.daily_return_fmt }}%)
                 </p>
               </div>
@@ -428,7 +433,7 @@
               </div>
 
               <div class="text-right shrink-0">
-                <p class="text-xs font-extrabold {% if row.daily_return >= 0 %}text-[#0072B2]{% else %}text-[#D55E00]{% endif %}">
+                <p class="text-xs font-extrabold {% if row.daily_return >= 0 %}text-[#15803d]{% else %}text-[#dc2626]{% endif %}">
                   {{ row.daily_return_fmt }}%
                 </p>
                 <p class="text-[10px] font-medium text-slate-500">Rp {{ row.harga_idr }}</p>
@@ -689,8 +694,8 @@
           "Dianalisis dari " + data.jumlah_berita_dianalisis +
           " artikel (total " + data.total_berita_db + " berita di database).";
 
-        const badgeBg = data.is_up ? "#e0f2fe" : "#ffedd5";
-        const badgeColor = data.is_up ? "#0369a1" : "#9a3412";
+        const badgeBg = data.is_up ? "#dcfce7" : "#fee2e2";
+        const badgeColor = data.is_up ? "#166534" : "#991b1b";
 
         let html =
           '<div class="p-3.5 rounded-xl border" style="background-color: #f8fafc; border-color: #e2e8f0;">' +
@@ -704,7 +709,7 @@
 
         html += '<div class="space-y-3">';
         (data.kemungkinan || []).forEach((item) => {
-          const barColor = data.is_up ? "#0072b2" : "#d55e00";
+          const barColor = data.is_up ? "#16a34a" : "#dc2626";
           html +=
             '<div class="p-3.5 rounded-xl border border-slate-200 bg-white">' +
             '<div class="flex items-center justify-between gap-2 mb-1.5">' +

@@ -107,7 +107,7 @@
               <div class="min-w-0">
                 <p class="text-sm font-extrabold text-[#0F172A] truncate">{{ o.komoditas }}</p>
                 <p class="text-xs font-medium text-slate-700 mt-0.5 tabular-nums">
-                  Batas normal: <span class="text-[#D55E00] font-bold">{{ o.lower_bound }}%</span> s.d. <span class="text-[#0072B2] font-bold">{{ o.upper_bound }}%</span>
+                  Batas normal: <span class="font-bold" style="color: #dc2626;">{{ o.lower_bound }}%</span> s.d. <span class="font-bold" style="color: #15803d;">{{ o.upper_bound }}%</span>
                 </p>
               </div>
               <div class="text-right shrink-0">
@@ -198,7 +198,7 @@
               </td>
               <td class="py-3 px-3 text-right text-slate-700">Rp {{ ev.kurs }}</td>
               <td class="py-3 px-3 text-right text-slate-700">${{ ev.harga_usd }}</td>
-              <td class="py-3 px-3 text-right font-extrabold {% if ev.daily_return >= 0 %}text-[#0072B2]{% else %}text-[#D55E00]{% endif %}">
+              <td class="py-3 px-3 text-right font-extrabold {% if ev.daily_return >= 0 %}text-[#15803d]{% else %}text-[#dc2626]{% endif %}">
                 {% if ev.daily_return >= 0 %}▲{% else %}▼{% endif %} {{ ev.daily_return_fmt }}%
               </td>
             </tr>
