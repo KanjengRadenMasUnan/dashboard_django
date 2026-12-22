@@ -3,8 +3,7 @@
         <div>
           <div class="flex items-center justify-between gap-2 mb-3">
             <h2 class="text-sm sm:text-base font-extrabold text-[#0F172A]">Komoditas Terpantau</h2>
-            <a href="?range={{ filters.range_key }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun }}{% elif filters.range_key == 'CUSTOM' %}&start_date={{ filters.start_date }}
-&end_date={{ filters.end_date }}{% endif %}&kategori=Semua&komoditas=Semua"
+            <a href="?range={{ filters.range_key }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun|urlencode }}{% elif filters.range_key == 'CUSTOM' %}&start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori=Semua&komoditas=Semua"
                class="px-3 py-1 rounded-full text-white text-[11px] font-bold inline-flex items-center gap-1.5 transition"
                style="background-color: #121418;">
               <span>Semua</span>
@@ -14,15 +13,19 @@
 
           <div class="grid grid-cols-2 gap-2.5">
             {% for item in bento.commodity_cards %}
-            <div class="group rounded-2xl overflow-hidden border transition flex flex-col justify-between {% if filters.komoditas == item.nama %}border-[#0072B2] ring-2 ring-[#0072B2]/25 text-white{% else %}border-slate-200
-              bg-slate-50/80 hover:bg-white hover:border-slate-300 text-[#0F172A]{% endif %}"
+            <div class="group rounded-2xl overflow-hidden border transition flex flex-col justify-between {% if filters.komoditas == item.nama %}border-[#0072B2] ring-2 ring-[#0072B2]/25 text-white{% else %}border-slate-200 bg-slate-50/80 hover:bg-white hover:border-slate-300 text-[#0F172A]{% endif %}"
                  {% if filters.komoditas == item.nama %}style="background-color: #121418; color: #ffffff;"{% endif %}>
-              <a href="?range={{ filters.range_key }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun }}{% elif filters.range_key == 'CUSTOM' %}&start_date={{ filters.start_date }}
-&end_date={{ filters.end_date }}{% endif %}&kategori={{ item.kategori|urlencode }}&komoditas={{ item.nama|urlencode }}"
-                class="block">
+              <a href="?range={{ filters.range_key }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun|urlencode }}{% elif filters.range_key == 'CUSTOM' %}&start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ item.kategori|urlencode }}&komoditas={{ item.nama|urlencode }}"
+                 class="block">
                 <div class="relative h-16 w-full overflow-hidden">
-                  <img src="{% static item.image %}" alt="{{ item.nama }}"
-                       class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+                  {% if item.image %}
+                    <img src="{% static item.image %}" alt="{{ item.nama }}"
+                         class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+                  {% else %}
+                    <div class="w-full h-full bg-[#121418] flex items-center justify-center">
+                      <span class="text-xs font-extrabold text-[#38BDF8]">{{ item.ticker }}</span>
+                    </div>
+                  {% endif %}
                   <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent"></div>
                   <span class="absolute top-1.5 left-2 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold {{ item.badge_bg }} {{ item.badge_text }}">
                     {{ item.ticker }}
@@ -40,8 +43,7 @@
                     <span class="{% if filters.komoditas == item.nama %}text-slate-300{% else %}text-slate-500{% endif %} font-semibold">
                       ${{ item.harga_usd }}
                     </span>
-                    <span class="font-extrabold {% if item.return_pct >= 0 %}{% if filters.komoditas == item.nama %}text-[#4ade80]{% else %}text-[#15803d]{% endif %}{% else %}
-{% if filters.komoditas == item.nama %}text-[#f87171]{% else %}text-[#dc2626]{% endif %}{% endif %}">
+                    <span class="font-extrabold {% if item.return_pct > 0 %}{% if filters.komoditas == item.nama %}text-[#4ade80]{% else %}text-[#15803d]{% endif %}{% elif item.return_pct < 0 %}{% if filters.komoditas == item.nama %}text-[#f87171]{% else %}text-[#dc2626]{% endif %}{% else %}{% if filters.komoditas == item.nama %}text-slate-300{% else %}text-slate-500{% endif %}{% endif %}">
                       {{ item.return_pct_fmt }}%
                     </span>
                   </div>
@@ -54,8 +56,13 @@
 
         <div class="mt-3 pt-2.5 border-t border-slate-100 grid grid-cols-2 gap-3 tabular-nums">
           <div>
-            <p class="text-xs font-extrabold text-[#0F172A]">Rp {{ kpis.avg_harga_idr_fmt }}</p>
-            <p class="text-[11px] font-medium text-slate-500">Rata-rata Harga IDR</p>
+            {% if kpis.is_multi_commodity %}
+              <p class="text-xs font-extrabold text-[#0F172A]">{{ kpis.avg_norm_index_fmt }}</p>
+              <p class="text-[11px] font-medium text-slate-500">Rata-rata Indeks (Base=100)</p>
+            {% else %}
+              <p class="text-xs font-extrabold text-[#0F172A]">Rp {{ kpis.avg_harga_idr_fmt }}</p>
+              <p class="text-[11px] font-medium text-slate-500">Rata-rata Harga IDR</p>
+            {% endif %}
           </div>
           <div class="text-right">
             <p class="text-xs font-extrabold text-[#0072B2]">{{ kpis.total_rows_fmt }} Baris</p>

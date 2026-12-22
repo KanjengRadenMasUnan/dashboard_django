@@ -1,0 +1,160 @@
+================================================================================
+LAPORAN AUDIT TAHAP 6D — MACROKURS ANALITIK (TEST, AUDIT EDGE CASE & FINAL)
+================================================================================
+
+1. RINGKASAN EKSEKUTIF
+--------------------------------------------------------------------------------
+Status Penyelesaian:
+- Tahap 6D-1 (Unit test kontrak Tahap 6A di test_pipeline.py): SELESAI
+- Tahap 6D-2 (Integration test view/template di test_views.py): SELESAI
+- Tahap 6D-3 (Audit terarah 3 titik edge case & verifikasi akhir): SELESAI
+
+Seluruh kode test ditulis tanpa komentar maupun docstring (pure code). Tidak
+ada file produksi yang diubah pada Tahap 6D.
+
+Daftar File yang Diubah (path relatif dari root + jumlah baris):
+- dashboard/tests/test_pipeline.py   (352 baris)
+- dashboard/tests/test_views.py      (264 baris)
+
+
+2. DAFTAR TEST BARU YANG DITAMBAHKAN
+--------------------------------------------------------------------------------
+[A] dashboard/tests/test_pipeline.py — Class ChartPayloadContractTests (8 test)
+  1. test_yoy_1y_matches_custom_365_days_and_uses_indonesian_months
+     Memverifikasi bar_series dan yoy_meta identik antara range_key="1Y" dan
+     "CUSTOM" (365 hari), mode="same_period", has_ytd=False, label bulan
+     Indonesia ("Okt", bukan "Oct"/"Aug"/"Dec"/"May"), serta kedua rentang
+     tanggal ada di comparison_note.
+  2. test_yoy_all_marks_ytd_and_skips_baseline_year
+     Memverifikasi mode="calendar", has_ytd=True, skipped_baseline_year=2021,
+     "2026 (YTD)" masuk years_included, dan "2021" tidak ditampilkan.
+  3. test_yoy_single_year_2021_returns_empty_reason
+     Memverifikasi YEAR="2021" mengembalikan bar_series=[] dan empty_reason
+     menyebut tahun 2020 dan 2021.
+  4. test_yoy_3y_excludes_partial_first_year_under_20_days
+     Memverifikasi rentang 3Y dengan tahun awal parsial (< 20 hari perdagangan)
+     mengecualikan tahun "2023" dari years_included sementara comparison_note
+     tetap terisi akurat.
+  5. test_norm_series_and_norm_summary_contain_delta_peak_low
+     Memverifikasi keberadaan delta_pct, delta_pct_fmt, peak_val/date/date_fmt,
+     low_val/date/date_fmt, trading_days pada norm_series[] serta leader_name
+     dan summary_text pada norm_summary.
+  6. test_scatter_regression_uses_full_data_and_handles_small_or_constant_samples
+     Memverifikasi downsampling maksimal 450 titik dengan kesejajaran seluruh
+     array, statistik dihitung dari data penuh (n=600), default_idr_mode
+     "idr_index" (multi) vs "idr" (tunggal), nilai None pada return hari
+     pertama, sampel < 5 tidak representatif, dan kurs konstan r=0.0.
+  7. test_dist_adaptive_nbins_and_small_sample_flag
+     Memverifikasi _compute_adaptive_nbins ter-clamp di [8, 40], 3 hari data
+     menghasilkan has_enough_samples=False (n=2), dan 1 hari data menghasilkan
+     returns=[], total_obs=0, serta empty_reason tidak kosong.
+  8. test_single_day_custom_axis_info
+     Memverifikasi rentang 1 hari (axis_start_dt == axis_end_dt) menghasilkan
+     axis_start berakhiran "00:00:00", axis_end berakhiran "23:59:59", dan
+     chart_meta["trading_days"] == 1.
+
+[B] dashboard/tests/test_views.py — Class DashboardViewsTests (+4 test)
+  1. test_index_custom_weekend_empty_fallback_renders_cleanly
+     Memverifikasi rentang akhir pekan kosong mengembalikan HTTP 200,
+     has_data=False, trading_days=0, empty_reason tidak kosong, seluruh array
+     seri kosong, menampilkan "0 hari data", dan bebas Traceback.
+  2. test_index_explorer_renders_all_optional_ids_and_quick_link
+     Memverifikasi seluruh 8 ID opsional hadir di HTML, label tombol
+     btn-scatter-idr berubah antara "Harga IDR" (tunggal) dan
+     "Harga IDR (Indeks)" (multi), serta tautan pintas membawa query tepat
+     untuk mode 1Y, YEAR (2025), CUSTOM, dan hilang pada mode Semua.
+  3. test_index_1y_and_custom_365_days_produce_identical_yoy
+     Memverifikasi request GET nyata ke index untuk range="1Y" dan CUSTOM 365
+     hari menghasilkan bar_series dan yoy_meta yang identik.
+  4. test_index_explorer_attributes_have_no_literal_newlines
+     Memverifikasi tidak ada karakter newline literal di dalam atribut href,
+     class, onclick, dan onkeydown pada explorer.html.
+
+
+3. HASIL AUDIT 3 TITIK EDGE CASE (TAHAP 6D-3)
+--------------------------------------------------------------------------------
+- Poin 1 — static/js/index/charts-compare.js (Badge "Paling Fluktuatif" & mobile)
+  Status: AMAN (tidak diubah).
+  Detail: Pencocokan badge menggunakan s.name === distMeta.most_volatile_name
+  (nama komoditas asli, bukan label sumbu X berakhiran "(n=X)"). Posisi x
+  anotasi memakai xLabel yang sama dengan name trace box sehingga valid untuk
+  2+ seri maupun saat diperbesar di chart-modal.js. Margin kanan 118px pada
+  chart-normalized aman tanpa overflow/error; penyesuaian dinamis untuk layar
+  < 480px dicatat sebagai saran pemeliharaan opsional.
+
+- Poin 2 — dashboard/services/data_pipeline/chart_yoy.py (comparison_note 3Y)
+  Status: AMAN (tidak diubah).
+  Detail: skipped_baseline_year hanya terisi bila (first_year - 1) benar-benar
+  tidak ada di available_years (mis. 2021 tanpa 2020). Pada rentang 3Y dengan
+  tahun awal < 20 hari perdagangan unik, tahun tersebut disaring keluar dari
+  selected_years sebelum evaluasi baseline sehingga comparison_note tidak salah
+  menyebut "data pembanding tahun sebelumnya belum tersedia".
+
+- Poin 3 — static/js/index/ui-controls.js (storage, aria-pressed & persistensi)
+  Status: AMAN (tidak diubah).
+  Detail: Klik pada btn-scatter-idr/usd/return menyimpan mode ke
+  SCATTER_STORAGE_KEY dan memperbarui aria-pressed secara konsisten.
+  restoreExplorerState() memprioritaskan window.location.hash lalu fallback ke
+  sessionStorage tanpa ReferenceError (guard typeof switchScatterMode) dan
+  memanggil switchAnalysisTab(savedTab, { persist: false }) sehingga tidak
+  menimpa hash. Untuk #dist mode "hist" pasca submit GET filter,
+  switchDistChart dijalankan lebih dulu sebelum switchAnalysisTab sehingga
+  chart-histogram yang tampil langsung di-resize via requestAnimationFrame.
+
+
+4. HASIL VERIFIKASI OTOMATIS
+--------------------------------------------------------------------------------
+[1] node --check static/js/index/ui-controls.js
+    node --check static/js/index/charts-compare.js
+    node --check static/js/index/chart-modal.js
+Status: exit code 0 (OK)
+
+[2] DJANGO_DEBUG=True .venv/bin/python manage.py check
+System check identified no issues (0 silenced).
+
+[3] DJANGO_DEBUG=True .venv/bin/python manage.py test dashboard
+Ran 25 tests in 4.747s
+OK
+System check identified no issues (0 silenced).
+(Rincian: 13 test lama + 8 test kontrak baru + 4 test integrasi view baru = 25 test OK.)
+
+
+5. CHECKLIST UJI VISUAL MANUAL DI BROWSER (UNTUK USER)
+--------------------------------------------------------------------------------
+1. Desktop — Preset 1B / 3B / 6B / 1T / 3T / Semua:
+   Pastikan badge periode, granulasi, dan jumlah hari data di header card
+   eksplorasi sinkron dengan grafik hero di atas.
+2. Tahun 2021 & Tahun 2026 (YTD):
+   Pada tab Pertumbuhan YoY, pastikan Tahun 2021 menampilkan empty state ramah
+   (data 2020 belum tersedia) dan Tahun 2026 berlabel "2026 (YTD)".
+3. Kesetaraan 1T vs Custom 365 hari:
+   Bandingkan preset 1T dan filter Custom tepat 365 hari; pastikan label,
+   batang YoY, dan catatan perbandingan identik.
+4. Persistensi tab & sub-mode saat ganti filter:
+   Pindah ke tab #dist -> Histogram (atau #scatter -> Return Harian %), lalu
+   submit filter tanggal/komoditas; pastikan tab & sub-mode tetap bertahan.
+5. Switcher 3 mode Scatter & garis tren:
+   Cek mode Harga IDR (Indeks), Harga USD, dan Return Harian %; pastikan
+   tooltip menampilkan tanggal Indonesia dan garis tren linear ter-toggle
+   bersama titik datanya saat klik legenda.
+6. Boxplot/Histogram + tombol Perbesar (Fullscreen):
+   Pastikan label ujung kanan chart-normalized, "Titik Awal (0%)", badge
+   "Paling Fluktuatif", dan "0% (Tetap)" tidak terpotong di modal fullscreen.
+7. Empty state rentang akhir pekan (Sabtu–Minggu tanpa data):
+   Pastikan tampil "0 hari data", keempat tab menampilkan empty state bersih,
+   dan klik grafik tidak membuka modal kosong.
+8. Mobile (~360px):
+   Cek lebar area plot chart-normalized (margin kanan 118px) dan keterbacaan
+   label sumbu X boxplot "<Nama> (n=X)".
+
+
+6. CATATAN PEMELIHARAAN OPSIONAL PASCA-TAHAP 6
+--------------------------------------------------------------------------------
+1. Modularisasi opsional: static/js/index/charts-compare.js (794 baris) dan
+   dashboard/services/data_pipeline/charts.py (301 baris) dapat dipecah tipis
+   per jenis grafik bila ke depannya ada penambahan fitur analitik baru.
+2. Responsivitas mobile: jika saat uji visual (~360px) plot chart-normalized
+   terasa terlalu sempit akibat margin kanan 118px, pertimbangkan margin/font
+   adaptif berbasis window.innerWidth.
+3. Kompatibilitas Django test runner: jalankan `manage.py check/test` dengan
+   `DJANGO_DEBUG=True` saat pengujian lokal tanpa `DJANGO_SECRET_KEY` produksi.

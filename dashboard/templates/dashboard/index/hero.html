@@ -5,8 +5,15 @@
          style="border-color: #242934;">
 
       <div class="flex flex-wrap items-center gap-2.5">
-        <img src="{% static active_meta.image %}" alt="{{ filters.komoditas }}"
-             class="w-7 h-7 rounded-lg object-cover border" style="border-color: #2e3440;" />
+        {% if active_meta.image %}
+          <img src="{% static active_meta.image %}" alt="{{ filters.komoditas }}"
+               class="w-7 h-7 rounded-lg object-cover border" style="border-color: #2e3440;" />
+        {% else %}
+          <div class="w-7 h-7 rounded-lg border flex items-center justify-center font-extrabold text-[10px] shrink-0"
+               style="background-color: #191c22; border-color: #38bdf8; color: #38bdf8;">
+            {{ active_meta.ticker }}
+          </div>
+        {% endif %}
         <span class="text-sm sm:text-base font-extrabold text-white tracking-tight">
           {% if filters.komoditas == 'Semua' %}Semua Komoditas Global{% else %}{{ filters.komoditas }} ({{ active_meta.ticker }}){% endif %}
         </span>
@@ -44,6 +51,7 @@
           <input type="hidden" name="kategori" value="{{ filters.kategori }}" />
           <input type="hidden" name="komoditas" value="{{ filters.komoditas }}" />
           <select name="tahun"
+                  aria-label="Pilih filter tahun"
                   onchange="this.form.submit()"
                   class="px-2.5 py-1.5 rounded-xl border text-xs font-bold text-white cursor-pointer {% if filters.range_key == 'YEAR' %}border-[#38bdf8]{% else %}border-[#262a33]{% endif %}"
                   style="background-color: #191c22;">
@@ -83,19 +91,19 @@
          style="background-color: #181b22; border-color: #262a33;">
       <form method="get" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
         <div class="lg:col-span-2">
-          <label class="block text-[11px] font-bold text-slate-400 mb-1">Dari Tanggal</label>
+          <label for="filter-start-date" class="block text-[11px] font-bold text-slate-400 mb-1">Dari Tanggal</label>
           <input id="filter-start-date" type="date" name="start_date" value="{{ filters.start_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
                  class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-white"
                  style="background-color: #121418; border-color: #2e3440;" />
         </div>
         <div class="lg:col-span-2">
-          <label class="block text-[11px] font-bold text-slate-400 mb-1">Sampai Tanggal</label>
+          <label for="filter-end-date" class="block text-[11px] font-bold text-slate-400 mb-1">Sampai Tanggal</label>
           <input id="filter-end-date" type="date" name="end_date" value="{{ filters.end_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
                  class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-white"
                  style="background-color: #121418; border-color: #2e3440;" />
         </div>
         <div class="lg:col-span-2">
-          <label class="block text-[11px] font-bold text-slate-400 mb-1">Tahun</label>
+          <label for="filter-tahun" class="block text-[11px] font-bold text-slate-400 mb-1">Tahun</label>
           <select id="filter-tahun" name="tahun" class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-white"
                   style="background-color: #121418; border-color: #2e3440;">
             <option value="Semua" {% if filters.tahun == 'Semua' %}selected{% endif %}>Semua Tahun</option>
@@ -105,8 +113,8 @@
           </select>
         </div>
         <div class="lg:col-span-2">
-          <label class="block text-[11px] font-bold text-slate-400 mb-1">Sektor</label>
-          <select name="kategori" class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-white"
+          <label for="filter-kategori" class="block text-[11px] font-bold text-slate-400 mb-1">Sektor</label>
+          <select id="filter-kategori" name="kategori" class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-white"
                   style="background-color: #121418; border-color: #2e3440;">
             <option value="Semua" {% if filters.kategori == 'Semua' %}selected{% endif %}>Semua Sektor</option>
             {% for kat in filters.kategori_list %}
@@ -115,8 +123,8 @@
           </select>
         </div>
         <div class="lg:col-span-2">
-          <label class="block text-[11px] font-bold text-slate-400 mb-1">Komoditas</label>
-          <select name="komoditas" class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-white"
+          <label for="filter-komoditas" class="block text-[11px] font-bold text-slate-400 mb-1">Komoditas</label>
+          <select id="filter-komoditas" name="komoditas" class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-white"
                   style="background-color: #121418; border-color: #2e3440;">
             <option value="Semua" {% if filters.komoditas == 'Semua' %}selected{% endif %}>Semua Komoditas</option>
             {% for kom in filters.komoditas_list %}
@@ -142,6 +150,16 @@
       <div class="hero-stat-panel lg:col-span-3 p-3.5 flex flex-col justify-between tabular-nums"
            style="background-color: #171a21; border-color: #262b36;">
         <div class="space-y-2 text-xs">
+          {% if kpis.is_multi_commodity %}
+          <div class="flex items-center justify-between gap-2 pb-1.5 border-b" style="border-color: #242934;">
+            <span class="text-slate-400 font-medium">Indeks Gabungan</span>
+            <span class="text-white font-extrabold">{{ kpis.latest_norm_index_fmt }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2 pb-1.5 border-b" style="border-color: #242934;">
+            <span class="text-slate-400 font-medium">Rata-rata Indeks</span>
+            <span class="text-white font-bold">{{ kpis.avg_norm_index_fmt }}</span>
+          </div>
+          {% else %}
           <div class="flex items-center justify-between gap-2 pb-1.5 border-b" style="border-color: #242934;">
             <span class="text-slate-400 font-medium">Harga Konversi IDR</span>
             <span class="text-white font-extrabold">Rp {{ kpis.latest_harga_idr_fmt }}</span>
@@ -150,13 +168,14 @@
             <span class="text-slate-400 font-medium">Harga Global (USD)</span>
             <span class="text-white font-bold">${{ kpis.latest_harga_usd_fmt }}</span>
           </div>
+          {% endif %}
           <div class="flex items-center justify-between gap-2 pb-1.5 border-b" style="border-color: #242934;">
             <span class="text-slate-400 font-medium">Rata-rata Kurs</span>
             <span class="text-white font-bold">Rp {{ kpis.avg_kurs_fmt }}</span>
           </div>
           <div class="flex items-center justify-between gap-2 pb-1.5 border-b" style="border-color: #242934;">
             <span class="text-slate-400 font-medium">Perubahan Kurs</span>
-            <span class="font-extrabold {% if kpis.kurs_change_pct >= 0 %}text-[#fb923c]{% else %}text-[#38bdf8]{% endif %}">
+            <span class="font-extrabold {% if kpis.kurs_change_pct > 0 %}text-[#fb923c]{% elif kpis.kurs_change_pct < 0 %}text-[#38bdf8]{% else %}text-slate-300{% endif %}">
               {{ kpis.kurs_change_pct_fmt }}%
             </span>
           </div>
@@ -165,8 +184,8 @@
             <span class="text-white font-bold">{{ kpis.max_volatility_pct_fmt }}%</span>
           </div>
           <div class="flex items-center justify-between gap-2">
-            <span class="text-slate-400 font-medium">Korelasi Pearson (r)</span>
-            <span class="font-extrabold" style="color: #38bdf8;">{{ kpis.corr_pearson_fmt }}</span>
+            <span class="text-slate-400 font-medium">r Level / Return</span>
+            <span class="font-extrabold" style="color: #38bdf8;">{{ kpis.corr_pearson_fmt }} <span class="text-slate-400 font-bold">/ {{ kpis.corr_return_pearson_fmt }}</span></span>
           </div>
         </div>
 
@@ -192,7 +211,11 @@
 
       <div class="lg:col-span-9 flex flex-col justify-center">
         <div id="chart-overview-main"
+             role="button"
+             tabindex="0"
+             aria-label="Perbesar grafik utama ke layar penuh"
              onclick="if (!event.target.closest('.legend')) openChartModal('chart-overview-main', heroModalTitle, heroModalSubtitle)"
+             onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openChartModal('chart-overview-main', heroModalTitle, heroModalSubtitle); }"
              title="Klik grafik untuk memperbesar layar penuh"
              class="w-full h-60 sm:h-64 xl:h-[260px] cursor-zoom-in"></div>
       </div>

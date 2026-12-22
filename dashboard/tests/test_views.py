@@ -1,5 +1,8 @@
+import re
+from pathlib import Path
+import pandas as pd
 from dashboard.models import KomoditasKurs
-from datetime import timedelta
+from datetime import date, timedelta
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
@@ -118,3 +121,149 @@ class DashboardViewsTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertIn("charset=utf-8", resp["Content-Type"])
         self.assertIn("'=SUM(A1:A2)", resp.content.decode("utf-8"))
+
+    def test_index_custom_weekend_empty_fallback_renders_cleanly(self):
+        self._create_record(self.today, "Logam Mulia", "Emas")
+        days_since_sun = (self.today.weekday() - 6) % 7
+        last_sun = self.today - timedelta(days=days_since_sun or 7)
+        last_sat = last_sun - timedelta(days=1)
+        if last_sat == self.today or last_sun == self.today:
+            last_sat -= timedelta(days=7)
+            last_sun -= timedelta(days=7)
+
+        self.client.force_login(self.staff_user)
+        resp = self.client.get(
+            reverse("index"),
+            {
+                "start_date": last_sat.isoformat(),
+                "end_date": last_sun.isoformat(),
+                "komoditas": "Emas",
+            },
+        )
+        self.assertEqual(resp.status_code, 200)
+        payload = resp.context["charts_payload"]
+        self.assertFalse(payload["chart_meta"]["has_data"])
+        self.assertEqual(payload["chart_meta"]["trading_days"], 0)
+        self.assertTrue(bool(payload["chart_meta"]["empty_reason"]))
+        self.assertEqual(payload["bar_series"], [])
+        self.assertEqual(payload["norm_series"], [])
+        self.assertEqual(payload["dist_series"], [])
+        self.assertEqual(payload["scatter_series"], [])
+        self.assertContains(resp, "0 hari data")
+        self.assertNotContains(resp, "Traceback")
+
+    def test_index_explorer_renders_all_optional_ids_and_quick_link(self):
+        self._create_record(date(2025, 1, 2), "Logam Mulia", "Emas", 16000.0, 2600.0)
+        self._create_record(date(2025, 4, 15), "Logam Mulia", "Emas", 16100.0, 2700.0)
+        self._create_record(date(2025, 1, 2), "Logam Industri", "Tembaga", 16000.0, 4.1)
+        self._create_record(date(2025, 4, 15), "Logam Industri", "Tembaga", 16100.0, 4.4)
+        self._create_record(date(2026, 6, 30), "Logam Mulia", "Emas", 16200.0, 2850.0)
+        self._create_record(date(2026, 6, 30), "Logam Industri", "Tembaga", 16200.0, 4.7)
+
+        self.client.force_login(self.staff_user)
+        resp_single = self.client.get(reverse("index"), {"komoditas": "Emas", "range": "1Y"})
+        self.assertEqual(resp_single.status_code, 200)
+        html_single = resp_single.content.decode("utf-8")
+        for eid in (
+            "norm-summary-text",
+            "yoy-comparison-note",
+            "yoy-mode-badge",
+            "scatter-summary-text",
+            "btn-scatter-idr",
+            "btn-scatter-usd",
+            "btn-scatter-return",
+            "dist-summary-text",
+            "chart-normalized",
+            "chart-bar-yoy",
+            "chart-scatter",
+            "chart-boxplot",
+            "chart-histogram",
+        ):
+            self.assertEqual(html_single.count(f'id="{eid}"'), 1)
+        m_single = re.search(r'id="btn-scatter-idr"[^>]*>(.*?)</button>', html_single, re.S)
+        self.assertIsNotNone(m_single)
+        self.assertEqual(m_single.group(1).strip(), "Harga IDR")
+        self.assertIn("Bandingkan semua komoditas pada periode ini", html_single)
+        self.assertIn("range=1Y", html_single)
+        self.assertIn("komoditas=Semua", html_single)
+
+        resp_multi = self.client.get(reverse("index"), {"komoditas": "Semua", "range": "ALL"})
+        self.assertEqual(resp_multi.status_code, 200)
+        html_multi = resp_multi.content.decode("utf-8")
+        m_multi = re.search(r'id="btn-scatter-idr"[^>]*>(.*?)</button>', html_multi, re.S)
+        self.assertIsNotNone(m_multi)
+        self.assertEqual(m_multi.group(1).strip(), "Harga IDR (Indeks)")
+        self.assertNotIn("Bandingkan semua komoditas pada periode ini", html_multi)
+
+        resp_year = self.client.get(reverse("index"), {"tahun": "2025", "komoditas": "Emas"})
+        self.assertEqual(resp_year.status_code, 200)
+        self.assertIn("tahun=2025", resp_year.content.decode("utf-8"))
+
+        resp_custom = self.client.get(
+            reverse("index"),
+            {"start_date": "2025-03-01", "end_date": "2025-06-01", "komoditas": "Emas"},
+        )
+        self.assertEqual(resp_custom.status_code, 200)
+        html_custom = resp_custom.content.decode("utf-8")
+        self.assertIn("start_date=2025-03-01", html_custom)
+        self.assertIn("end_date=2025-06-01", html_custom)
+
+    def test_index_1y_and_custom_365_days_produce_identical_yoy(self):
+        start_all = self.today - timedelta(days=730)
+        biz_dates = pd.date_range(start_all, self.today, freq="B")
+        records = []
+        for i, ts in enumerate(biz_dates):
+            dt = ts.date()
+            kurs = 15500.0 + (i * 1.5)
+            records.append(
+                KomoditasKurs(
+                    tanggal=dt,
+                    tahun=dt.year,
+                    bulan=dt.month,
+                    kategori="Logam Mulia",
+                    komoditas="Emas",
+                    kurs_usd_idr=kurs,
+                    harga_usd=2200.0 + (i * 0.8),
+                    harga_idr=kurs * (2200.0 + (i * 0.8)),
+                )
+            )
+            records.append(
+                KomoditasKurs(
+                    tanggal=dt,
+                    tahun=dt.year,
+                    bulan=dt.month,
+                    kategori="Logam Industri",
+                    komoditas="Tembaga",
+                    kurs_usd_idr=kurs,
+                    harga_usd=4.0 + (i * 0.002),
+                    harga_idr=kurs * (4.0 + (i * 0.002)),
+                )
+            )
+        KomoditasKurs.objects.bulk_create(records)
+
+        custom_start = self.today - timedelta(days=365)
+        self.client.force_login(self.staff_user)
+        resp1 = self.client.get(reverse("index"), {"range": "1Y", "komoditas": "Semua"})
+        resp2 = self.client.get(
+            reverse("index"),
+            {
+                "start_date": custom_start.isoformat(),
+                "end_date": self.today.isoformat(),
+                "komoditas": "Semua",
+            },
+        )
+        self.assertEqual(resp1.status_code, 200)
+        self.assertEqual(resp2.status_code, 200)
+        p1 = resp1.context["charts_payload"]
+        p2 = resp2.context["charts_payload"]
+        self.assertEqual(p1["bar_series"], p2["bar_series"])
+        self.assertEqual(p1["yoy_meta"], p2["yoy_meta"])
+
+    def test_index_explorer_attributes_have_no_literal_newlines(self):
+        template_path = (
+            Path(__file__).resolve().parent.parent / "templates" / "dashboard" / "index" / "explorer.html"
+        )
+        raw = template_path.read_text(encoding="utf-8")
+        for attr in ("href", "class", "onclick", "onkeydown"):
+            for match in re.finditer(rf'\b{attr}="([^"]*)"', raw):
+                self.assertNotIn("\n", match.group(1))

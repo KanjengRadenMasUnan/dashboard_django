@@ -1,0 +1,367 @@
+================================================================================
+LAPORAN AUDIT TAHAP 6A — MACROKURS ANALITIK (BACKEND & DATA PIPELINE)
+================================================================================
+
+1. RINGKASAN EKSEKUTIF
+--------------------------------------------------------------------------------
+Status Penyelesaian:
+- Tahap 6A-1 (Helper label, rentang tanggal, tahun parsial & mode YoY): SELESAI
+- Tahap 6A-2 (Refaktor YoY kalender/YTD & same-period + yoy_meta): SELESAI
+- Tahap 6A-3 (Metadata norm_series[], norm_summary, dan chart_meta): SELESAI
+- Tahap 6A-4 (Regresi/korelasi penuh scatter & statistik/nbins distribusi): SELESAI
+- Tahap 6A-5 (Integrasi home.py, fallback rentang kosong & verifikasi): SELESAI
+
+Seluruh kode baru ditulis tanpa komentar maupun docstring. Tidak ada file
+template HTML maupun JavaScript yang diubah pada Tahap 6A.
+
+Daftar File yang Diubah (path relatif dari root proyek):
+- dashboard/services/data_pipeline/chart_axis.py      (227 baris)
+- dashboard/services/data_pipeline/chart_yoy.py       (251 baris)
+- dashboard/services/data_pipeline/charts.py          (301 baris)
+- dashboard/services/data_pipeline/__init__.py        (36 baris)
+- dashboard/views/home.py                             (250 baris)
+
+
+2. RINCIAN PERUBAHAN PER FILE
+--------------------------------------------------------------------------------
+[A] dashboard/services/data_pipeline/chart_axis.py
+  Ditambah:
+  - _RANGE_LABELS: dict[str, str]
+      Pemetaan label Indonesia untuk 1M, 3M, 6M, 1Y, 3Y, ALL, YEAR, CUSTOM.
+  - _format_period_range_id(start_dt: pd.Timestamp, end_dt: pd.Timestamp) -> str
+  - _format_month_range_id(start_dt: pd.Timestamp, end_dt: pd.Timestamp) -> str
+  - _range_key_label(range_key: str, tahun: str | None = None) -> str
+  - _is_partial_year(year: int, max_dt: pd.Timestamp, as_of_dt: pd.Timestamp | None = None) -> bool
+  - _should_use_calendar_yoy(start_dt: pd.Timestamp, end_dt: pd.Timestamp, range_key: str) -> bool
+  Diubah / Dihapus: Tidak ada.
+  Alasan Teknis:
+  Menyediakan sumber tunggal untuk format tanggal/bulan berbahasa Indonesia,
+  label preset rentang, deteksi tahun parsial (YTD), dan penentuan mode YoY
+  yang konsisten antara preset (1Y) dan CUSTOM (365 hari).
+
+[B] dashboard/services/data_pipeline/chart_yoy.py
+  Ditambah:
+  - _compute_year_yoy_value(df_src: pd.DataFrame, val_col: str, year: int, is_ytd: bool, cur_end: pd.Timestamp | None) -> float | None
+  - _collect_calendar_series(df_src: pd.DataFrame, val_col: str, name: str, selected_years: list[int], ytd_map: dict[int, pd.Timestamp | None]) -> dict | None
+  Diubah:
+  - _yoy_period_label(start_dt: pd.Timestamp, end_dt: pd.Timestamp) -> str
+      Mengganti strftime('%b') berbahasa Inggris dengan _format_month_range_id.
+  - _yoy_calendar_series(work, yoy_source, active_komoditas, start_norm, end_norm, as_of_dt=None) -> tuple[list, dict]
+      Mendukung deteksi tahun parsial (YTD), penyaringan tahun >= 20 hari
+      perdagangan untuk rentang multi-tahun non-1-Jan, catatan tahun baseline
+      yang dilewati, serta empty_reason spesifik.
+  - _yoy_period_series(work, yoy_source, active_komoditas, start_norm, end_norm) -> tuple[list, dict]
+      Menggunakan axis_start..axis_end sebagai jangkar perbandingan same-period
+      dan menghasilkan yoy_meta + empty_reason.
+  - _build_yoy_series(work, df_ref, range_key, axis_start, axis_end, as_of_dt=None) -> tuple[list, dict]
+      Mengembalikan tuple (bar_series, yoy_meta) menggunakan
+      _should_use_calendar_yoy.
+  Dipertahankan:
+  - _yoy_entry(name, labels, values) -> dict
+  - _pct_change_between(prev_mean, cur_mean) -> float
+  Dihapus: Tidak ada.
+  Alasan Teknis:
+  Menjamin akurasi perbandingan apple-to-apple pada tahun berjalan (YTD),
+  konsistensi preset 1Y vs CUSTOM 365 hari, serta kejelasan teks UI/empty state.
+
+[C] dashboard/services/data_pipeline/charts.py
+  Ditambah:
+  - _correlation_strength_label(r: float) -> str
+  - _compute_regression_stats(x_series: pd.Series, y_series: pd.Series) -> dict
+  - _compute_adaptive_nbins(values: list[float]) -> int
+  - _build_norm_summary(norm_series: list, range_label: str) -> dict
+  - _build_chart_meta(work, axis_start, axis_end, range_key, kategori, komoditas, tahun, is_single_commodity, granularity_label) -> dict
+  Diubah:
+  - _norm_series_entry(name, points, is_kurs, trading_days=0) -> dict
+      Menambahkan delta_pct, delta_pct_fmt, peak_val/date/date_fmt,
+      low_val/date/date_fmt, dan trading_days.
+  - _build_norm_series(work, span_days) -> tuple[list, str]
+      Menghitung jumlah hari perdagangan unik sebelum resampling.
+  - _build_dist_series(work) -> tuple[list, dict]
+      Menambahkan stats kuartil/IQR/outlier per komoditas dan dist_meta
+      (nbins adaptif, most_volatile, summary_text, empty_reason).
+  - _build_scatter_series(work) -> list
+      Menghitung stats regresi/korelasi dari data penuh untuk 4 mode
+      (idr, idr_index, usd, return), serta menambahkan array tersampel
+      y_index, y_usd, x_ret, y_ret, dates, dates_fmt, n_total, is_downsampled.
+  - build_charts_payload(df, filters_komoditas="Semua", df_ref=None, range_key="ALL", axis_start_dt=None, axis_end_dt=None, kategori="Semua", tahun="Semua", as_of_dt=None) -> dict
+      Menyertakan yoy_meta, norm_summary, chart_meta, dist_meta, scatter_meta.
+  Dihapus: Tidak ada.
+  Alasan Teknis:
+  Menyediakan seluruh statistik siap pakai bagi Tahap 6B tanpa menduplikasi
+  rumus korelasi (_safe_pearson) atau format angka (fmt_id / fmt_id_signed).
+
+[D] dashboard/services/data_pipeline/__init__.py
+  Diubah:
+  - Ekspor ulang dari .chart_axis:
+      _RANGE_LABELS, _format_period_range_id, _format_month_range_id,
+      _is_partial_year, _range_key_label, _should_use_calendar_yoy
+  - Ekspor ulang dari .charts:
+      _build_norm_summary, _build_chart_meta, _correlation_strength_label,
+      _compute_regression_stats, _compute_adaptive_nbins
+
+[E] dashboard/views/home.py
+  Diubah:
+  - Menambah impor _format_date_id, _format_period_range_id, _range_key_label
+    dari ..services.data_pipeline.
+  - index_view(request):
+      Menghitung as_of_dt = pd.Timestamp(dj_timezone.localdate()).normalize(),
+      meneruskan kategori, tahun, as_of_dt ke build_charts_payload, serta
+      menyediakan fallback metadata kosong aman saat df kosong namun
+      filter_ctx["start_date"] dan filter_ctx["end_date"] terisi.
+
+
+3. KONTRAK STRUKTUR JSON charts_payload
+--------------------------------------------------------------------------------
+Key Top-Level:
+- Lama (tetap ada): dual_axis, bar_series, norm_series, norm_granularity,
+                    dist_series, scatter_series
+- Baru            : yoy_meta, norm_summary, chart_meta, dist_meta, scatter_meta
+
+Sub-Key Detail:
+- chart_meta:
+    range_key, range_label, start_date, end_date, start_date_fmt, end_date_fmt,
+    period_label, kategori, komoditas, is_single_commodity, trading_days,
+    norm_granularity, has_data, empty_reason, data_min_date, data_max_date,
+    data_min_date_fmt, data_max_date_fmt
+    (Catatan: fallback kosong di home.py menyertakan 13 key utama tanpa
+    data_min_date/data_max_date/data_min_date_fmt/data_max_date_fmt.)
+- yoy_meta:
+    mode, label, comparison_note, empty_reason, has_ytd, years_included,
+    skipped_baseline_year
+- norm_series[]:
+    name, dates, values, last_date, last_val, is_kurs, delta_pct, delta_pct_fmt,
+    peak_val, peak_date, peak_date_fmt, low_val, low_date, low_date_fmt,
+    trading_days
+- norm_summary:
+    leader_name, leader_delta_fmt, laggard_name, laggard_delta_fmt,
+    kurs_delta_fmt, summary_text, empty_reason
+- scatter_series[]:
+    name, x, y, y_index, y_usd, x_ret, y_ret, dates, dates_fmt, n_total,
+    is_downsampled, stats
+    stats berisi 4 key: "idr", "idr_index", "usd", "return"
+    Masing-masing stats[mode]: n, r, r_fmt, strength, is_representative,
+    slope, intercept, x_line, y_line
+- scatter_meta:
+    is_multi_commodity, default_idr_mode
+- dist_series[]:
+    name, returns, stats
+    stats: n, mean, mean_fmt, std, std_fmt, min, min_fmt, q1, q1_fmt,
+    median, median_fmt, q3, q3_fmt, max, max_fmt, iqr, iqr_fmt, lower,
+    lower_fmt, upper, upper_fmt, outlier_count
+- dist_meta:
+    nbins, total_obs, has_enough_samples, most_volatile_name,
+    most_volatile_std, most_volatile_std_fmt, summary_text, empty_reason
+
+Contoh Output Nyata Mode "Semua" (range_key="ALL", data uji 2021-01-04..2025-06-30):
+{
+  "chart_meta": {
+    "range_key": "ALL",
+    "range_label": "Semua Data",
+    "start_date": "2021-01-04",
+    "end_date": "2025-06-30",
+    "start_date_fmt": "04 Jan 2021",
+    "end_date_fmt": "30 Jun 2025",
+    "period_label": "Semua Data • 04 Jan 2021 – 30 Jun 2025",
+    "kategori": "Semua",
+    "komoditas": "Semua",
+    "is_single_commodity": false,
+    "trading_days": 1171,
+    "norm_granularity": "Bulanan",
+    "has_data": true,
+    "empty_reason": "",
+    "data_min_date": "2021-01-04",
+    "data_max_date": "2025-06-30",
+    "data_min_date_fmt": "04 Jan 2021",
+    "data_max_date_fmt": "30 Jun 2025"
+  },
+  "yoy_meta": {
+    "mode": "calendar",
+    "label": "Tahunan (Kalender)",
+    "comparison_note": "Tahun berjalan (YTD) membandingkan rata-rata sejak 1 Jan hingga tanggal data terakhir terhadap rentang tanggal yang sama pada tahun sebelumnya. Tahun 2021 tidak ditampilkan karena data pembanding tahun 2020 belum tersedia.",
+    "empty_reason": "",
+    "has_ytd": true,
+    "years_included": ["2022", "2023", "2024", "2025 (YTD)"],
+    "skipped_baseline_year": 2021
+  },
+  "bar_series": [
+    {"name": "Kurs USD/IDR", "years": ["2022", "2023", "2024", "2025 (YTD)"], "values": [7.98, 3.69, 6.23, 4.18]},
+    {"name": "Emas", "years": ["2022", "2023", "2024", "2025 (YTD)"], "values": [16.53, 7.5, 12.8, 8.53]},
+    {"name": "WTI", "years": ["2022", "2023", "2024", "2025 (YTD)"], "values": [16.46, 7.47, 12.76, 8.5]}
+  ],
+  "norm_summary": {
+    "leader_name": "Emas (IDR)",
+    "leader_delta_fmt": "+54,99",
+    "laggard_name": "WTI (IDR)",
+    "laggard_delta_fmt": "+53,89",
+    "kurs_delta_fmt": "+24,11",
+    "summary_text": "Pada Semua Data, kinerja tertinggi dicatat Emas (IDR) (+54,99%) dan terendah WTI (IDR) (+53,89%), dibanding Kurs USD/IDR (+24,11%).",
+    "empty_reason": ""
+  },
+  "scatter_meta": {"is_multi_commodity": true, "default_idr_mode": "idr_index"},
+  "scatter_series[0]": {
+    "name": "Emas",
+    "n_pts": 450,
+    "n_total": 1171,
+    "is_downsampled": true,
+    "stats.idr": {
+      "n": 1171,
+      "r": 0.998,
+      "r_fmt": "+0,998",
+      "strength": "Sangat kuat",
+      "is_representative": true,
+      "slope": 4030.39636,
+      "intercept": -31652476.3028,
+      "x_line": [14200.0, 17698.0],
+      "y_line": [25579152.0127, 39677478.4809]
+    }
+  },
+  "dist_meta": {
+    "nbins": 40,
+    "total_obs": 2340,
+    "has_enough_samples": true,
+    "most_volatile_name": "WTI",
+    "most_volatile_std": 1.72,
+    "most_volatile_std_fmt": "1,72",
+    "summary_text": "Fluktuasi harian terbesar dicatat WTI dengan simpangan baku sekitar ±1,72% per hari.",
+    "empty_reason": ""
+  }
+}
+
+Contoh Perbandingan Preset "1Y" vs "CUSTOM" (365 hari, 2024-06-30..2025-06-30):
+- span_days: 365
+- bar_series_identical: true
+- yoy_meta_identical: true
+- bar_series:
+  [
+    {"name": "Kurs USD/IDR", "years": ["Jun 2024–Jun 2025 YoY"], "values": [5.16]},
+    {"name": "Emas", "years": ["Jun 2024–Jun 2025 YoY"], "values": [10.52]},
+    {"name": "WTI", "years": ["Jun 2024–Jun 2025 YoY"], "values": [10.46]}
+  ]
+- yoy_meta:
+  {
+    "mode": "same_period",
+    "label": "Periode Sama Tahun Lalu",
+    "comparison_note": "Membandingkan rata-rata periode 30 Jun 2024 – 30 Jun 2025 terhadap periode yang sama tahun lalu (30 Jun 2023 – 30 Jun 2024).",
+    "empty_reason": "",
+    "has_ytd": false,
+    "years_included": ["Jun 2024–Jun 2025 YoY"],
+    "skipped_baseline_year": null
+  }
+
+
+4. ATURAN LOGIKA YANG DITERAPKAN
+--------------------------------------------------------------------------------
+- Pemilihan mode YoY (_should_use_calendar_yoy):
+  - ALL, YEAR -> calendar.
+  - 1M, 3M, 6M, 1Y -> same_period.
+  - 3Y, CUSTOM -> calendar hanya jika rentang >= 700 hari ATAU tepat mulai
+    1 Jan dan berakhir 31 Des; selain itu same_period.
+- Label YTD & Tahun Tanpa Baseline:
+  - Tahun berjalan parsial (ref_dt.year == year dan bukan 31 Des) dilabeli
+    "<year> (YTD)" dan dibandingkan 1 Jan..cur_end terhadap 1 Jan..(cur_end-1y).
+  - Tahun paling awal tanpa data tahun sebelumnya (mis. 2021 tanpa 2020)
+    dilewati, dicatat di skipped_baseline_year, dan dijelaskan di
+    comparison_note (atau empty_reason jika bar_series kosong).
+- Regresi Linear & Korelasi Scatter:
+  - Dihitung dari DataFrame penuh (g_full) sebelum downsampling maksimal 450
+    titik, memakai np.polyfit derajat 1 dan _safe_pearson.
+  - Titik awal dan akhir seri selalu dipertahankan via np.linspace.
+- Histogram Adaptif & Sampel Kecil:
+  - _compute_adaptive_nbins mengombinasikan aturan akar kuadrat (sqrt(n)*1.15)
+    dan Freedman-Diaconis (saat n >= 20 dan IQR > 0), lalu di-clamp ke [8, 40].
+  - Untuk scatter, is_representative bernilai False bila n < 5 atau nilai
+    x/y konstan (x_line/y_line kosong).
+  - Untuk distribusi, jika valid kosong tetap masuk dengan returns=[] dan
+    empty_reason terisi; has_enough_samples=True bila minimal 1 seri n >= 5.
+
+
+5. KOMPATIBILITAS & TEMUAN
+--------------------------------------------------------------------------------
+- Kompatibilitas Backward:
+  Seluruh key lama (dual_axis, bar_series, norm_series, norm_granularity,
+  dist_series, scatter_series) beserta struktur internalnya tetap utuh.
+  Unit test lama dan JS Tahap 5C kompatibel tanpa perubahan.
+- Catatan / Edge Case untuk Tahap 6B (Frontend):
+  1. Pada fallback kosong home.py, key norm_summary, yoy_meta, dist_meta,
+     scatter_meta tidak disertakan — frontend perlu defensif (payload.yoy_meta || null).
+  2. Pada charts.py jumlah baris saat ini 301 (melebihi target kerapian 250 baris
+     dari refactor sebelumnya); dapat dipecah menjadi charts.py + chart_stats.py
+     bila diperlukan saat pemeliharaan lanjutan.
+  3. Di scatter_series[], x_ret dan y_ret dapat mengandung null (hari pertama
+     tanpa return harian); renderer JS harus memfilter pasangan non-null saat
+     mode "return".
+  4. Di mode distribusi, jika hanya ada 1 komoditas dengan n < 5,
+     has_enough_samples bernilai False dan frontend disarankan menampilkan
+     peringatan sampel terlalu sedikit.
+
+
+6. HASIL VERIFIKASI
+--------------------------------------------------------------------------------
+[1] python manage.py check (dengan DJANGO_DEBUG=True):
+System check identified no issues (0 silenced).
+
+[2] python manage.py test dashboard (dengan DJANGO_DEBUG=True):
+Ran 13 tests in 1.996s
+OK
+System check identified no issues (0 silenced).
+
+[3] Shell check 1Y vs CUSTOM (365 hari):
+bar_series_identical: true
+yoy_meta_identical: true
+Seluruh key lama & key baru terbentuk dan tervalidasi: SHELL_VERIFY_OK
+
+
+7. DAFTAR ISI FILE YANG DIUBAH (TANDA TANGAN AKHIR RINGKAS)
+--------------------------------------------------------------------------------
+dashboard/services/data_pipeline/chart_axis.py
+  Imports: numpy as np, pandas as pd
+  Const: _MONTH_NAMES_ID, _RANGE_LABELS
+  Defs:
+    _padded_range(series: pd.Series, pad_ratio: float = 0.12) -> list
+    _clip_resampled_dates(resampled: pd.DataFrame, max_dt: pd.Timestamp) -> pd.DataFrame
+    _build_normalized_series_points(frame: pd.DataFrame, value_col: str, resample_rule: str | None) -> tuple[list[str], list[float]] | None
+    _format_date_id(dt: pd.Timestamp) -> str
+    _format_period_range_id(start_dt: pd.Timestamp, end_dt: pd.Timestamp) -> str
+    _format_month_range_id(start_dt: pd.Timestamp, end_dt: pd.Timestamp) -> str
+    _range_key_label(range_key: str, tahun: str | None = None) -> str
+    _is_partial_year(year: int, max_dt: pd.Timestamp, as_of_dt: pd.Timestamp | None = None) -> bool
+    _should_use_calendar_yoy(start_dt: pd.Timestamp, end_dt: pd.Timestamp, range_key: str) -> bool
+    _build_date_axis_ticks(start_dt: pd.Timestamp, end_dt: pd.Timestamp, max_ticks: int = 8) -> tuple[list[str], list[str]]
+    _resolve_axis_bounds(work, axis_start_dt, axis_end_dt)
+    _build_axis_info(start: pd.Timestamp, end: pd.Timestamp) -> dict
+
+dashboard/services/data_pipeline/chart_yoy.py
+  Imports: pandas as pd, .chart_axis (_format_month_range_id, _format_period_range_id, _is_partial_year, _should_use_calendar_yoy)
+  Defs:
+    _yoy_entry(name: str, labels: list, values: list) -> dict
+    _yoy_period_label(start_dt: pd.Timestamp, end_dt: pd.Timestamp) -> str
+    _pct_change_between(prev_mean: float, cur_mean: float) -> float
+    _compute_year_yoy_value(df_src: pd.DataFrame, val_col: str, year: int, is_ytd: bool, cur_end: pd.Timestamp | None) -> float | None
+    _collect_calendar_series(df_src: pd.DataFrame, val_col: str, name: str, selected_years: list[int], ytd_map: dict[int, pd.Timestamp | None]) -> dict | None
+    _yoy_calendar_series(work, yoy_source, active_komoditas, start_norm, end_norm, as_of_dt=None) -> tuple[list, dict]
+    _yoy_period_series(work, yoy_source, active_komoditas, start_norm, end_norm) -> tuple[list, dict]
+    _build_yoy_series(work, df_ref, range_key, axis_start, axis_end, as_of_dt=None) -> tuple[list, dict]
+
+dashboard/services/data_pipeline/charts.py
+  Imports: numpy as np, pandas as pd, .chart_axis, .chart_timeseries, .chart_yoy, .cleaning, .core (fmt_id, fmt_id_signed), .kpis (_safe_pearson)
+  Defs:
+    _correlation_strength_label(r: float) -> str
+    _compute_regression_stats(x_series: pd.Series, y_series: pd.Series) -> dict
+    _compute_adaptive_nbins(values: list[float]) -> int
+    _norm_series_entry(name: str, points: tuple, is_kurs: bool, trading_days: int = 0) -> dict
+    _build_norm_series(work: pd.DataFrame, span_days: int) -> tuple[list, str]
+    _build_norm_summary(norm_series: list, range_label: str) -> dict
+    _build_chart_meta(work, axis_start, axis_end, range_key, kategori, komoditas, tahun, is_single_commodity, granularity_label) -> dict
+    _build_dist_series(work: pd.DataFrame) -> tuple[list, dict]
+    _build_scatter_series(work: pd.DataFrame) -> list
+    build_charts_payload(df, filters_komoditas="Semua", df_ref=None, range_key="ALL", axis_start_dt=None, axis_end_dt=None, kategori="Semua", tahun="Semua", as_of_dt=None) -> dict
+
+dashboard/services/data_pipeline/__init__.py
+  Mengekspor ulang seluruh simbol dari .core, .cleaning, .kpis, .bento,
+  .chart_axis (termasuk 6 simbol baru), .chart_timeseries, .chart_yoy,
+  .charts (termasuk 5 helper baru), .eda, dan .insights.
+
+dashboard/views/home.py
+  Imports: + (_format_date_id, _format_period_range_id, _range_key_label)
+  Defs: index_view(request), sync_latest_view(request), analyze_news_view(request)

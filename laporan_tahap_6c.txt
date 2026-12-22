@@ -1,0 +1,145 @@
+================================================================================
+LAPORAN AUDIT TAHAP 6C — MACROKURS ANALITIK (TEMPLATE EXPLORER & UI CONTROLS)
+================================================================================
+
+1. RINGKASAN EKSEKUTIF
+--------------------------------------------------------------------------------
+Status Penyelesaian:
+- Tahap 6C-1 (Pembaruan explorer.html, status filter, panduan & aksesibilitas): SELESAI
+- Tahap 6C-2 (Persistensi tab/mode, resize rAF & build CSS Tailwind v4): SELESAI
+
+Tidak ada file kode yang diubah pada langkah verifikasi laporan ini.
+
+Daftar File yang Diubah pada Tahap 6C (path relatif dari root + jumlah baris):
+- dashboard/templates/dashboard/index/explorer.html   (125 baris)
+- static/js/index/ui-controls.js                      (273 baris)
+- static/css/output.css                               (1 baris minified, 36.994 bytes)
+
+
+2. RINCIAN PERUBAHAN PER FILE
+--------------------------------------------------------------------------------
+[A] dashboard/templates/dashboard/index/explorer.html
+  - Strip Status Sinkronisasi Filter di Header Card:
+      Menampilkan charts_payload.chart_meta.period_label (fallback ke
+      "filters.start_date – filters.end_date"), badge sektor/komoditas aktif
+      (filters.kategori / filters.komoditas), dan jumlah hari perdagangan
+      ("X hari data" atau "0 hari data").
+  - Tautan Pintas Multi-Komoditas (saat filters.komoditas != "Semua"):
+      "Bandingkan semua komoditas pada periode ini →" mempertahankan:
+      - YEAR   : ?tahun=<tahun>&kategori=Semua&komoditas=Semua
+      - non-CUSTOM (mis. 1Y, 3M, ALL): ?range=<range_key>&kategori=Semua&komoditas=Semua
+      - CUSTOM : ?start_date=<start_date>&end_date=<end_date>&kategori=Semua&komoditas=Semua
+  - Elemen Ringkasan, Badge & Panduan "Cara baca:" pada Keempat Tab:
+      - Tab 1 (Indeks Base=100): badge norm_granularity, #norm-summary-text,
+        panduan cara baca.
+      - Tab 2 (Pertumbuhan YoY): #yoy-mode-badge, #yoy-comparison-note,
+        panduan cara baca.
+      - Tab 3 (Scatter Kurs vs Harga): switcher 3 mode (#btn-scatter-idr,
+        #btn-scatter-usd, #btn-scatter-return), #scatter-summary-text,
+        panduan cara baca.
+      - Tab 4 (Fluktuasi Harian): switcher Boxplot/Histogram (#btn-dist-box,
+        #btn-dist-hist), #dist-summary-text, panduan cara baca.
+  - Aksesibilitas & Kerapian Markup:
+      - Menambahkan role="tablist", role="tab", aria-selected, aria-controls,
+        role="tabpanel", aria-labelledby, dan role="group" + aria-pressed.
+      - Mempertahankan role="button", tabindex="0", aria-label, dan onkeydown
+        (Enter/Space) pada seluruh kontainer grafik.
+      - Menghindari karakter newline literal di dalam atribut HTML
+        (href, class, onclick, onkeydown).
+  - Penyelarasan Class Tombol Scatter dengan charts-compare.js:
+      - Aktif    : "px-2.5 py-0.5 rounded-full bg-white text-[#0F172A] shadow-2xs cursor-pointer"
+      - Non-aktif: "px-2.5 py-0.5 rounded-full text-slate-600 cursor-pointer"
+
+[B] static/js/index/ui-controls.js
+  - Konstanta Penyimpanan:
+      TAB_STORAGE_KEY     = "macrokurs_active_analysis_tab" ("norm"|"yoy"|"scatter"|"dist")
+      DIST_STORAGE_KEY    = "macrokurs_active_dist_mode"    ("box"|"hist")
+      SCATTER_STORAGE_KEY = "macrokurs_active_scatter_mode" ("idr"|"usd"|"return")
+  - Helper Baru:
+      - safeStorageGet(key) / safeStorageSet(key, val) (try/catch aman mode privat)
+      - resizeChartById(id) (guard Array.isArray(el.data) && el.data.length > 0)
+      - getActiveExplorerChartId()
+      - updateScatterAriaPressed(activeMode)
+      - restoreExplorerState()
+  - Fungsi Diperbarui:
+      - switchAnalysisTab(tabKey, options): validasi tab, aria-selected,
+        tabindex, persistensi sessionStorage + history.replaceState hash,
+        dan resize Plotly via requestAnimationFrame.
+      - switchDistChart(mode, options): validasi mode, aria-pressed,
+        persistensi sessionStorage, dan resize Plotly via requestAnimationFrame.
+  - Urutan Load & Resize:
+      - restoreExplorerState() dijalankan saat DOMContentLoaded (aman karena
+        ui-controls.js dimuat sebelum charts-main.js dan charts-compare.js)
+        dengan pengecekan typeof switchScatterMode === "function".
+      - Listener window resize hanya me-resize grafik di tab yang sedang aktif.
+  - Seluruh fungsi lama tetap dipertahankan (toggleFilterDrawer, listener
+    filter-tahun/start/end, openUploadModal, closeUploadModal, switchObsTab,
+    openActiveDistModal, pewarnaan [data-bg]).
+
+[C] static/css/output.css
+  - Hasil build npm run build:css (Tailwind CSS v4.3.5 minified):
+    36.994 bytes, mtime 2026-12-22 14:39.
+
+
+3. VERIFIKASI KONTRAK 6B -> 6C
+--------------------------------------------------------------------------------
+ID DOM Opsional            | Ditulis charts-compare.js       | Di explorer.html | Status
+---------------------------|---------------------------------|------------------|-------
+norm-summary-text          | textContent summary_text        | <p id="...">     | COCOK
+yoy-comparison-note        | textContent comparison_note     | <p id="...">     | COCOK
+yoy-mode-badge             | textContent yoy_meta.label      | <span id="...">  | COCOK
+scatter-summary-text       | textContent ringkasan korelasi  | <p id="...">     | COCOK
+btn-scatter-idr            | class aktif/non-aktif + mode    | <button id="...">| COCOK
+btn-scatter-usd            | class aktif/non-aktif + mode    | <button id="...">| COCOK
+btn-scatter-return         | class aktif/non-aktif + mode    | <button id="...">| COCOK
+dist-summary-text          | textContent summary_text (+warn)| <p id="...">     | COCOK
+
+Keselarasan Class Tombol Scatter:
+- explorer.html memakai class yang identik dengan updateScatterModeButtons()
+  di static/js/index/charts-compare.js, sehingga tidak terjadi lompatan padding
+  atau bentrok styling saat pengguna berpindah mode.
+
+
+4. HASIL VERIFIKASI
+--------------------------------------------------------------------------------
+[1] node --check static/js/index/ui-controls.js
+    node --check static/js/index/charts-compare.js
+    node --check static/js/index/chart-modal.js
+Output: NODE_CHECK_OK
+
+[2] npm run build:css / static/css/output.css
+-rw-r--r-- 1 nann nann 36994 2026-12-22 14:39 static/css/output.css
+
+[3] python manage.py check (dengan DJANGO_DEBUG=True)
+System check identified no issues (0 silenced).
+
+[4] python manage.py test dashboard (dengan DJANGO_DEBUG=True)
+Ran 13 tests in 2.077s
+OK
+System check identified no issues (0 silenced).
+
+[5] Shell check render_to_string("dashboard/index/explorer.html", ...)
+- 8 ID opsional terdeteksi pada mode tunggal maupun multi-komoditas: OK
+- Tautan pintas muncul pada "Emas" (1Y -> ?range=1Y&..., YEAR -> ?tahun=2025&...,
+  CUSTOM -> ?start_date=2024-06-30&end_date=2025-06-30&...) dan tidak muncul
+  pada "Semua": OK
+- SINGLE_LABEL=Harga IDR
+- MULTI_LABEL=Harga IDR (Indeks)
+- Tidak ada newline literal pada atribut href/class/onclick/onkeydown: OK
+Output: RENDER_TO_STRING_OK
+
+
+5. CATATAN & HAL YANG PERLU DICEK DI TAHAP 6D (TEST & VISUAL BROWSER)
+--------------------------------------------------------------------------------
+1. Responsivitas mobile (~360px): pastikan margin kanan 118px pada
+   chart-normalized tidak membuat area garis terlalu sempit; pertimbangkan
+   penyesuaian margin/font berbasis window.innerWidth bila diperlukan.
+2. Label sumbu X boxplot "<Nama> (n=X)": uji apakah label berdesakan pada
+   layar sempit saat menampilkan banyak komoditas sekaligus.
+3. Persistensi tab/mode saat submit form GET filter: pastikan hash/sessionStorage
+   memulihkan tab aktif, mode distribusi, dan mode scatter dengan mulus tanpa
+   flash layout.
+4. Empty state rentang akhir pekan / hari libur: pastikan keempat tab grafik
+   menampilkan pesan kosong yang ramah dan modal fullscreen tidak terbuka.
+5. Catatan file size: static/js/index/ui-controls.js saat ini 273 baris;
+   masih rapi namun dapat dipecah tipis bila ada penambahan fitur baru.

@@ -1,0 +1,172 @@
+================================================================================
+LAPORAN AUDIT TAHAP 6B — MACROKURS ANALITIK (FRONTEND GRAFIK & MODAL)
+================================================================================
+
+1. RINGKASAN EKSEKUTIF
+--------------------------------------------------------------------------------
+Status Penyelesaian:
+- Tahap 6B-1 (Helper defensif, anti-tumpuk label & chart-normalized): SELESAI
+- Tahap 6B-2 (YoY label outside & Scatter 3/4-mode + regresi linear): SELESAI
+- Tahap 6B-3 (Boxplot, Histogram adaptif & empty state distribusi): SELESAI
+- Tahap 6B-4 (Preservasi anotasi/shapes & margin dinamis chart-modal.js): SELESAI
+
+Seluruh kode ditulis tanpa komentar maupun docstring (pure code). Tidak ada
+file HTML, CSS, atau Python yang diubah pada Tahap 6B.
+
+Daftar File yang Diubah (path relatif dari root + jumlah baris):
+- static/js/index/charts-compare.js   (794 baris)
+- static/js/index/chart-modal.js      (166 baris)
+
+
+2. RINCIAN PERUBAHAN PER FILE
+--------------------------------------------------------------------------------
+[A] static/js/index/charts-compare.js
+  Fungsi Baru:
+  - renderChartEmptyState(elId, message)
+      Menjalankan Plotly.purge(el) bila ada data lalu menampilkan empty state
+      rata tengah memakai document.createElement + textContent (aman XSS).
+  - setOptionalText(elId, text)
+      Mengisi textContent elemen opsional secara defensif bila elemen ada di DOM.
+  - computeNudgedLabelPositions(items, minGap)
+      Menggeser vertikal posisi label ujung garis yang berdekatan dengan batas
+      pergeseran terkendali (maxDrift = gap * 2.5) tanpa memindahkan marker asli.
+  - formatNormDeltaText(lastVal, deltaPctFmt)
+      Memformat label ujung kanan indeks menjadi "<indeks> (<delta>%)" dengan
+      fallback perhitungan lokal jika delta_pct_fmt belum tersedia.
+  - renderNormalizedChart()
+      Merender chart-normalized dengan customdata delta hover, garis y=100,
+      label "Titik Awal (0%)", judul sumbu Y, anotasi label ujung kanan hasil
+      nudge, dan ringkasan ke norm-summary-text.
+  - formatSignedPctId(val, decimals)
+      Memformat persentase bertanda Indonesia tanpa "-0,0%".
+  - renderYoyChart()
+      Merender chart-bar-yoy dengan label persentase di luar batang, garis
+      acuan y=0 tegas, bargap/bargroupgap proporsional untuk single-period,
+      padding rentang Y (~20%), hover bahasa Indonesia, serta metadata ke
+      yoy-comparison-note dan yoy-mode-badge.
+  - resolveScatterMode(mode)
+      Menentukan mode efektif ("idr", "idr_index", "usd", "return"); bila
+      mode === "idr" pada multi-komoditas, otomatis diarahkan ke "idr_index".
+  - getScatterConfig(effectiveMode)
+      Mengembalikan konfigurasi judul sumbu, format tick, suffix, dan hover
+      sesuai mode scatter aktif.
+  - updateScatterModeButtons(effectiveMode)
+      Memperbarui class tombol aktif opsional (btn-scatter-idr/usd/return).
+  - renderScatterChart(mode)
+      Merender chart-scatter dengan penyaringan titik null pada mode "return",
+      customdata tanggal Indonesia, garis tren regresi linear (putus-putus,
+      legendgroup sama dengan seri), garis acuan x=0/y=0 pada mode "return",
+      dan ringkasan korelasi ke scatter-summary-text.
+  - switchScatterMode(mode)
+      Berpindah mode scatter secara reaktif dan merender ulang chart-scatter.
+  - renderDistCharts()
+      Merender chart-boxplot (boxmean, label n=X, garis y=0, badge
+      "Paling Fluktuatif", tanpa customdata rusak) dan chart-histogram (nbinsx
+      adaptif, opacity 0.42 multi / 0.78 tunggal, garis x=0 + "0% (Tetap)",
+      hover berbahasa Indonesia), serta mengisi dist-summary-text.
+
+  State Global Tambahan:
+  - scatterMeta, defaultScatterMode, currentScatterMode.
+
+[B] static/js/index/chart-modal.js
+  Fungsi Diubah:
+  - openChartModal(chartId, title, subtitle)
+      - Memperketat guard empty state (!Array.isArray(sourceEl.data) || length === 0).
+      - Menghapus penghapusan clonedLayout.annotations untuk grafik selain
+        chart-overview-main agar seluruh label ujung/acuan/badge tetap tampil.
+      - Memperbesar font anotasi non-overview menjadi 12px agar terbaca jelas.
+      - Mengatur margin spesifik per chartId via marginMap agar label kanan/atas
+        tidak terpotong pada layar penuh.
+      - Mengatur showlegend = chartId !== "chart-boxplot".
+      - Mengatur legend.y = -0.2 untuk chart-scatter & chart-histogram, dan
+        -0.15 untuk grafik lainnya.
+      - Tidak menimpa judul sumbu X/Y sehingga mode scatter terbaru tetap utuh.
+      - Mempertahankan warna chart-overview-main (Harga = #0F172A, Kurs = #0072B2)
+        dan penutupan Escape untuk semua modal.
+
+
+3. ID DOM OPSIONAL & KONTRAK INTEGRASI UNTUK TAHAP 6C
+--------------------------------------------------------------------------------
+ID Elemen DOM Opsional yang Dibaca/Diisi charts-compare.js:
+- norm-summary-text    : textContent diisi norm_summary.summary_text (kosong jika tidak ada).
+- yoy-comparison-note  : textContent diisi yoy_meta.comparison_note.
+- yoy-mode-badge       : textContent diisi yoy_meta.label ("Tahunan (Kalender)" / "Periode Sama Tahun Lalu").
+- scatter-summary-text : textContent diisi ringkasan korelasi r, kekuatan, n, catatan
+                         downsampling, atau peringatan sampel < 5 titik.
+- btn-scatter-idr      : tombol mode IDR/Indeks (class aktif otomatis diperbarui).
+- btn-scatter-usd      : tombol mode USD (class aktif otomatis diperbarui).
+- btn-scatter-return   : tombol mode Return Harian (class aktif otomatis diperbarui).
+- dist-summary-text    : textContent diisi dist_meta.summary_text (+ peringatan
+                         sampel < 5 hari bila has_enough_samples === false).
+
+Fungsi Global untuk Dipanggil HTML/UI pada Tahap 6C:
+- renderNormalizedChart()
+- renderYoyChart()
+- renderScatterChart(mode)
+- switchScatterMode(mode)
+- renderDistCharts()
+- renderChartEmptyState(elId, message)
+- setOptionalText(elId, text)
+
+
+4. PENANGANAN VISUAL & EDGE CASE
+--------------------------------------------------------------------------------
+- Anti-tumpuk label chart-normalized:
+  Marker tetap digambar pada nilai lastVal asli; teks label ujung kanan
+  digeser vertikal lewat computeNudgedLabelPositions dengan minGap = 7,5% dari
+  rentang Y (minimal 0,5) dan maxDrift = 2,5 * minGap. Bila label bergeser
+  > 1% rentang Y, garis penunjuk tipis (showarrow: true) ditarik ke marker asli.
+- Mode scatter ("idr", "idr_index", "usd", "return"):
+  - Pada multi-komoditas, klik/panggilan mode "idr" otomatis diarahkan ke
+    "idr_index" agar komoditas bernominal kecil tidak terhimpit.
+  - Pada mode "return", pasangan titik dengan x_ret === null atau y_ret === null
+    disaring beserta dates_fmt yang sejajar indeksnya. Jika habis, empty state
+    ditampilkan dengan pesan minimal 2 hari perdagangan.
+  - Garis regresi linear memakai st.x_line/st.y_line dari data penuh hanya bila
+    st.is_representative === true (n >= 5 dan tidak konstan).
+- Boxplot & Histogram:
+  - Boxplot menampilkan boxmean: true, label sumbu X "<Nama> (n=<jumlah>)",
+    garis y=0 putus-putus, dan badge "Paling Fluktuatif" hanya saat >= 2 seri
+    dan has_enough_samples === true.
+  - Histogram memakai distMeta.nbins (fallback 15), opacity 0.42 untuk multi
+    komoditas dan 0.78 untuk 1 komoditas, serta garis vertikal x=0 ("0% (Tetap)").
+- Empty State & Fullscreen Modal:
+  - Keempat grafik memakai renderChartEmptyState yang aman terhadap XSS.
+  - openChartModal menolak membuka modal bila sourceEl sedang empty state dan
+    menjaga seluruh shapes/annotations/margin khusus per chartId.
+
+
+5. TEMUAN & CATATAN UNTUK TAHAP 6C
+--------------------------------------------------------------------------------
+1. Elemen DOM opsional baru (norm-summary-text, yoy-comparison-note,
+   yoy-mode-badge, scatter-summary-text, btn-scatter-idr/usd/return,
+   dist-summary-text) belum ada di explorer.html dan perlu ditambahkan pada
+   Tahap 6C agar seluruh informasi & tombol mode muncul di UI.
+2. Pada saat switchAnalysisTab di ui-controls.js membuka tab yang sebelumnya
+   tersembunyi (display: none), pastikan Plotly.Plots.resize dipanggil ulang
+   agar lebar grafik dan posisi anotasi kanan pada chart-normalized tepat.
+3. Pertimbangkan persistensi tab aktif/mode scatter via hash atau sessionStorage
+   bila diperlukan agar tidak reset saat pengguna mengganti filter rentang.
+4. File charts-compare.js saat ini 794 baris (melebihi target kerapian 250 baris);
+   bisa dipecah per grafik (chart-norm.js, chart-yoy.js, chart-scatter.js,
+   chart-dist.js) pada pemeliharaan lanjutan bila diinginkan.
+5. Perlu pengecekan visual manual di browser pada layar kecil (mobile) untuk
+   margin kanan chart-normalized (118px) dan posisi badge "Paling Fluktuatif"
+   di chart-boxplot.
+
+
+6. HASIL VERIFIKASI
+--------------------------------------------------------------------------------
+[1] node --check static/js/index/charts-compare.js
+OK
+
+[2] node --check static/js/index/chart-modal.js
+OK
+
+[3] python manage.py check (dengan DJANGO_DEBUG=True)
+System check identified no issues (0 silenced).
+
+[4] python manage.py test dashboard (dengan DJANGO_DEBUG=True)
+Ran 13 tests in 2.081s
+OK
+System check identified no issues (0 silenced).

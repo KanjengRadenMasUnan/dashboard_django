@@ -2,7 +2,7 @@ function openChartModal(chartId, title, subtitle) {
   const sourceEl = document.getElementById(chartId);
   const modalEl = document.getElementById("chart-fullscreen-modal");
   const canvasEl = document.getElementById("fullscreen-chart-canvas");
-  if (!sourceEl || !sourceEl.data || !modalEl || !canvasEl) return;
+  if (!sourceEl || !Array.isArray(sourceEl.data) || sourceEl.data.length === 0 || !modalEl || !canvasEl) return;
 
   document.getElementById("fullscreen-chart-title").textContent = title || "Detail Grafik";
   if (subtitle) {
@@ -18,7 +18,7 @@ function openChartModal(chartId, title, subtitle) {
   delete clonedLayout.width;
   delete clonedLayout.height;
   clonedLayout.autosize = true;
-  clonedLayout.showlegend = true;
+  clonedLayout.showlegend = chartId !== "chart-boxplot";
   clonedLayout.dragmode = false;
   clonedLayout.paper_bgcolor = "#FFFFFF";
   clonedLayout.plot_bgcolor = "#FFFFFF";
@@ -76,8 +76,15 @@ function openChartModal(chartId, title, subtitle) {
       bordercolor: "#CBD5E1",
       font: { family: "Plus Jakarta Sans, sans-serif", size: 12, color: "#0F172A" }
     };
-  } else {
-    clonedLayout.annotations = [];
+  } else if (Array.isArray(clonedLayout.annotations)) {
+    clonedLayout.annotations = clonedLayout.annotations.map((ann) => {
+      const next = Object.assign({}, ann);
+      next.font = Object.assign({}, ann.font || {}, {
+        family: (ann.font && ann.font.family) || "Plus Jakarta Sans, sans-serif",
+        size: 12
+      });
+      return next;
+    });
   }
 
   if (clonedLayout.xaxis) {
@@ -99,16 +106,26 @@ function openChartModal(chartId, title, subtitle) {
     clonedLayout.yaxis2.tickfont = { size: 12, color: "#0369A1" };
   }
 
+  const marginMap = {
+    "chart-overview-main": { t: 36, r: 88, b: 72, l: 76 },
+    "chart-normalized": { t: 36, r: 132, b: 84, l: 72 },
+    "chart-bar-yoy": { t: 44, r: 48, b: 84, l: 72 },
+    "chart-scatter": { t: 36, r: 48, b: 88, l: 84 },
+    "chart-boxplot": { t: 44, r: 48, b: 76, l: 72 },
+    "chart-histogram": { t: 36, r: 48, b: 84, l: 72 }
+  };
+  const legendY = (chartId === "chart-scatter" || chartId === "chart-histogram") ? -0.2 : -0.15;
+
   clonedLayout.font = { family: "Plus Jakarta Sans, Inter, sans-serif", size: 13, color: "#0F172A" };
-  clonedLayout.margin = {
+  clonedLayout.margin = marginMap[chartId] || {
     t: 36,
-    r: clonedLayout.yaxis2 ? 84 : 64,
-    b: 72,
+    r: clonedLayout.yaxis2 ? 88 : 64,
+    b: 76,
     l: 76
   };
   clonedLayout.legend = {
     orientation: "h",
-    y: -0.15,
+    y: legendY,
     font: { size: 12, color: "#0F172A" },
     itemclick: "toggle",
     itemdoubleclick: "toggleothers"

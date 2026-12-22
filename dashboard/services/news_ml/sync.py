@@ -39,14 +39,14 @@ def _fetch_balanced_news(
 def _extract_history_close(ticker: str, period: str = "10d") -> pd.Series:
     hist = yf.Ticker(ticker).history(period=period, auto_adjust=False)
     if hist is None or hist.empty or "Close" not in hist.columns:
-        return pd.Series(dtype=float)
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([]))
     close_col = hist["Close"]
     if isinstance(close_col, pd.DataFrame):
         close_col = close_col.iloc[:, 0]
     s = pd.to_numeric(close_col, errors="coerce")
     s = s.replace([np.inf, -np.inf], np.nan).dropna()
     if s.empty:
-        return pd.Series(dtype=float)
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([]))
     idx = pd.to_datetime(s.index)
     if idx.tz is not None:
         idx = idx.tz_localize(None)
@@ -58,7 +58,8 @@ def _extract_history_close(ticker: str, period: str = "10d") -> pd.Series:
 def sync_latest_market_and_news() -> dict:
     today_ts = pd.Timestamp(dj_timezone.localdate()).normalize()
     kurs_series = _extract_history_close("IDR=X", period="10d")
-    kurs_series = kurs_series[(kurs_series > 0) & (kurs_series.index <= today_ts)]
+    if not kurs_series.empty:
+        kurs_series = kurs_series[(kurs_series > 0) & (kurs_series.index <= today_ts)]
 
     if not kurs_series.empty:
         fb = fetch_latest_kurs_fallback(timeout=8, log_errors=False)
@@ -74,6 +75,8 @@ def sync_latest_market_and_news() -> dict:
     if not kurs_series.empty:
         for item in COMMODITIES:
             com_series = _extract_history_close(item["ticker"], period="10d")
+            if com_series.empty:
+                continue
             com_series = com_series[(com_series > 0) & (com_series.index <= today_ts)]
             if com_series.empty:
                 continue

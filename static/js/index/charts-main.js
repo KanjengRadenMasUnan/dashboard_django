@@ -161,4 +161,4 @@ if (payload.dual_axis) {
       showticklabels: false
     }
   }, cfg);
-}[]
+}

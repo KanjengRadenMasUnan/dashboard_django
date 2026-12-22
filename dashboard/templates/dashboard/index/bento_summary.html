@@ -1,14 +1,16 @@
-      <div class="lg:col-span-4 flex flex-col gap-3">
+<div class="lg:col-span-4 flex flex-col gap-3">
 
         <div class="bento-card p-4 flex-1 flex flex-col justify-between">
           <div>
             <div class="flex items-center justify-between gap-2 mb-3">
               <h2 class="text-sm sm:text-base font-extrabold text-[#0F172A]">Ringkasan & Alokasi Sektor</h2>
+              {% if request.user.is_staff %}
               <button type="button" onclick="openUploadModal()"
                       class="px-3 py-1 rounded-full text-white text-[11px] font-bold transition cursor-pointer"
                       style="background-color: #121418;">
                 + Impor CSV
               </button>
+              {% endif %}
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-start">
@@ -17,8 +19,8 @@
                   Rp {{ kpis.avg_kurs_fmt }}
                 </p>
                 <div class="flex items-center gap-1.5 mt-1 text-xs">
-                  <span class="px-2 py-0.5 rounded-md font-extrabold {% if kpis.kurs_change_pct >= 0 %}bg-[#FFEDD5] text-[#9A3412]{% else %}bg-[#E0F2FE] text-[#0369A1]{% endif %}">
-                    {% if kpis.kurs_change_pct >= 0 %}▲{% else %}▼{% endif %} {{ kpis.kurs_change_pct_fmt }}%
+                  <span class="px-2 py-0.5 rounded-md font-extrabold {% if kpis.kurs_change_pct > 0 %}bg-[#FFEDD5] text-[#9A3412]{% elif kpis.kurs_change_pct < 0 %}bg-[#E0F2FE] text-[#0369A1]{% else %}bg-slate-100 text-slate-600{% endif %}">
+                    {% if kpis.kurs_change_pct > 0 %}▲ {% elif kpis.kurs_change_pct < 0 %}▼ {% endif %}{{ kpis.kurs_change_pct_fmt }}%
                   </span>
                   <span class="text-slate-500 font-medium text-[11px]">kurs periode</span>
                 </div>
@@ -28,11 +30,6 @@
                     <span class="w-1 h-4 rounded-full inline-block" data-bg="{{ tick_color }}"></span>
                   {% endfor %}
                 </div>
-                <script>
-                  document.querySelectorAll('[data-bg]').forEach(function (el) {
-                    el.style.backgroundColor = el.dataset.bg;
-                  });
-                </script>
                 <div class="flex items-center justify-between text-[11px] font-semibold text-slate-500 mt-1.5">
                   <span>Alokasi Sektor</span>
                   <span>Total {{ bento.window_total_rows_fmt }}</span>
@@ -54,7 +51,7 @@
                 </div>
 
                 <div class="pt-2">
-                  <a href="{% url 'eda' %}"
+                  <a href="{% url 'eda' %}{% if filters.start_date %}?start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
                      class="block w-full py-2 rounded-full text-white text-center text-xs font-bold transition"
                      style="background-color: #121418;">
                     Kelola Analisis EDA
@@ -67,13 +64,18 @@
 
         <div class="grid grid-cols-2 gap-3 tabular-nums">
           <div class="bento-card p-3.5">
-            <p class="text-[11px] font-bold text-slate-500 truncate">Harga Terakhir ({{ filters.komoditas }})</p>
-            <p class="text-sm sm:text-base font-extrabold text-[#0F172A] mt-1">Rp {{ kpis.latest_harga_idr_fmt }}</p>
+            {% if kpis.is_multi_commodity %}
+              <p class="text-[11px] font-bold text-slate-500 truncate">Indeks Terakhir ({{ filters.komoditas }})</p>
+              <p class="text-sm sm:text-base font-extrabold text-[#0F172A] mt-1">{{ kpis.latest_norm_index_fmt }}</p>
+            {% else %}
+              <p class="text-[11px] font-bold text-slate-500 truncate">Harga Terakhir ({{ filters.komoditas }})</p>
+              <p class="text-sm sm:text-base font-extrabold text-[#0F172A] mt-1">Rp {{ kpis.latest_harga_idr_fmt }}</p>
+            {% endif %}
           </div>
 
           <div class="bento-card p-3.5">
             <p class="text-[11px] font-bold text-slate-500">Perubahan Komoditas</p>
-            <p class="text-sm sm:text-base font-extrabold mt-1 {% if kpis.harga_change_pct >= 0 %}text-[#15803d]{% else %}text-[#dc2626]{% endif %}">
+            <p class="text-sm sm:text-base font-extrabold mt-1 {% if kpis.harga_change_pct > 0 %}text-[#15803d]{% elif kpis.harga_change_pct < 0 %}text-[#dc2626]{% else %}text-slate-600{% endif %}">
               {{ kpis.harga_change_pct_fmt }}%
             </p>
           </div>
@@ -87,9 +89,10 @@
           </div>
 
           <div class="bento-card p-3.5">
-            <p class="text-[11px] font-bold text-slate-500">Korelasi Kurs (r)</p>
+            <p class="text-[11px] font-bold text-slate-500">Korelasi Kurs (Level / Return)</p>
             <p class="text-sm sm:text-base font-extrabold text-[#0072B2] mt-1">
               {{ kpis.corr_pearson_fmt }}
+              <span class="text-xs font-bold text-slate-500">/ {{ kpis.corr_return_pearson_fmt }}</span>
             </p>
           </div>
         </div>

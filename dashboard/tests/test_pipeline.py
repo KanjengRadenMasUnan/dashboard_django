@@ -1,5 +1,15 @@
 import pandas as pd
-from dashboard.services.data_pipeline import build_charts_payload, clean_raw_dataframe, compute_insights, compute_kpis, enrich_dataframe, fmt_id, fmt_id_signed, reanchor_norm_index
+from dashboard.services.data_pipeline import (
+    _compute_adaptive_nbins,
+    build_charts_payload,
+    clean_raw_dataframe,
+    compute_insights,
+    compute_kpis,
+    enrich_dataframe,
+    fmt_id,
+    fmt_id_signed,
+    reanchor_norm_index,
+)
 from django.test import SimpleTestCase
 
 
@@ -90,3 +100,253 @@ class DataPipelineTests(SimpleTestCase):
         self.assertEqual(dual["x_ticktext"][0], "01 Jan 2021")
         self.assertEqual(dual["x_ticktext"][-1], "22 Des 2026")
         self.assertFalse(any("2027" in label for label in dual["x_ticktext"]))
+
+
+class ChartPayloadContractTests(SimpleTestCase):
+    def _make_enriched(self, start_date, end_date, commodities):
+        dates = pd.date_range(start_date, end_date, freq="B")
+        rows = []
+        for i, dt in enumerate(dates):
+            kurs = 14500.0 + (i * 2.5) + ((i % 7) * 8.0)
+            for kom, kat, base, step in commodities:
+                rows.append(
+                    {
+                        "tanggal": dt,
+                        "kategori": kat,
+                        "komoditas": kom,
+                        "kurs_usd_idr": kurs,
+                        "harga_usd": base + (i * step) + ((i % 5) * 0.4),
+                    }
+                )
+        return enrich_dataframe(pd.DataFrame(rows))
+
+    def test_yoy_1y_matches_custom_365_days_and_uses_indonesian_months(self):
+        df_ref = self._make_enriched(
+            "2023-01-02",
+            "2026-10-20",
+            [("Emas", "Logam Mulia", 1800.0, 0.7), ("Tembaga", "Logam Industri", 4.0, 0.002)],
+        )
+        s_dt = pd.Timestamp("2025-10-20")
+        e_dt = pd.Timestamp("2026-10-20")
+        df_win = df_ref[(df_ref["tanggal"] >= s_dt) & (df_ref["tanggal"] <= e_dt)].copy()
+        p_1y = build_charts_payload(
+            df_win,
+            "Semua",
+            df_ref=df_ref,
+            range_key="1Y",
+            axis_start_dt=s_dt,
+            axis_end_dt=e_dt,
+            as_of_dt=e_dt,
+        )
+        p_custom = build_charts_payload(
+            df_win,
+            "Semua",
+            df_ref=df_ref,
+            range_key="CUSTOM",
+            axis_start_dt=s_dt,
+            axis_end_dt=e_dt,
+            as_of_dt=e_dt,
+        )
+        self.assertEqual(p_1y["bar_series"], p_custom["bar_series"])
+        self.assertEqual(p_1y["yoy_meta"], p_custom["yoy_meta"])
+        meta = p_1y["yoy_meta"]
+        self.assertEqual(meta["mode"], "same_period")
+        self.assertFalse(meta["has_ytd"])
+        label = p_1y["bar_series"][0]["years"][0]
+        self.assertIn("Okt", label)
+        for en_mon in ("Oct", "Aug", "Dec", "May"):
+            self.assertNotIn(en_mon, label)
+        self.assertIn("20 Okt 2025 – 20 Okt 2026", meta["comparison_note"])
+        self.assertIn("20 Okt 2024 – 20 Okt 2025", meta["comparison_note"])
+
+    def test_yoy_all_marks_ytd_and_skips_baseline_year(self):
+        df_ref = self._make_enriched(
+            "2021-01-04",
+            "2026-06-30",
+            [("Emas", "Logam Mulia", 1800.0, 0.6)],
+        )
+        payload = build_charts_payload(
+            df_ref,
+            "Semua",
+            df_ref=df_ref,
+            range_key="ALL",
+            as_of_dt=pd.Timestamp("2026-06-30"),
+        )
+        meta = payload["yoy_meta"]
+        self.assertEqual(meta["mode"], "calendar")
+        self.assertTrue(meta["has_ytd"])
+        self.assertEqual(meta["skipped_baseline_year"], 2021)
+        self.assertIn("2026 (YTD)", meta["years_included"])
+        self.assertNotIn("2021", meta["years_included"])
+
+    def test_yoy_single_year_2021_returns_empty_reason(self):
+        df_ref = self._make_enriched(
+            "2021-01-04",
+            "2022-12-30",
+            [("Emas", "Logam Mulia", 1800.0, 0.5)],
+        )
+        df_2021 = df_ref[df_ref["tahun"] == 2021].copy()
+        payload = build_charts_payload(
+            df_2021,
+            "Semua",
+            df_ref=df_ref,
+            range_key="YEAR",
+            tahun="2021",
+            axis_start_dt=pd.Timestamp("2021-01-01"),
+            axis_end_dt=pd.Timestamp("2021-12-31"),
+        )
+        self.assertEqual(payload["bar_series"], [])
+        self.assertIn("2020", payload["yoy_meta"]["empty_reason"])
+        self.assertIn("2021", payload["yoy_meta"]["empty_reason"])
+
+    def test_yoy_3y_excludes_partial_first_year_under_20_days(self):
+        df_ref = self._make_enriched(
+            "2022-01-03",
+            "2026-12-22",
+            [("Emas", "Logam Mulia", 1800.0, 0.5)],
+        )
+        s_dt = pd.Timestamp("2023-12-22")
+        e_dt = pd.Timestamp("2026-12-22")
+        df_work = df_ref[df_ref["tanggal"] >= s_dt].copy()
+        payload = build_charts_payload(
+            df_work,
+            "Semua",
+            df_ref=df_ref,
+            range_key="3Y",
+            axis_start_dt=s_dt,
+            axis_end_dt=e_dt,
+            as_of_dt=e_dt,
+        )
+        meta = payload["yoy_meta"]
+        self.assertNotIn("2023", meta["years_included"])
+        self.assertIn("2024", meta["years_included"])
+        self.assertTrue(bool(meta["comparison_note"]))
+
+    def test_norm_series_and_norm_summary_contain_delta_peak_low(self):
+        df = self._make_enriched(
+            "2025-01-02",
+            "2025-06-30",
+            [("Emas", "Logam Mulia", 100.0, 0.8), ("Tembaga", "Logam Industri", 100.0, 0.1)],
+        )
+        payload = build_charts_payload(df, "Semua", df_ref=df, range_key="6M")
+        required = (
+            "delta_pct",
+            "delta_pct_fmt",
+            "peak_val",
+            "peak_date",
+            "peak_date_fmt",
+            "low_val",
+            "low_date",
+            "low_date_fmt",
+            "trading_days",
+        )
+        for item in payload["norm_series"]:
+            for key in required:
+                self.assertIn(key, item)
+        self.assertEqual(payload["norm_summary"]["leader_name"], "Emas (IDR)")
+        self.assertTrue(bool(payload["norm_summary"]["summary_text"]))
+
+    def test_scatter_regression_uses_full_data_and_handles_small_or_constant_samples(self):
+        dates_600 = pd.date_range("2023-01-02", periods=600, freq="B")
+        rows_600 = []
+        for i, dt in enumerate(dates_600):
+            kurs = 15000.0 + (i * 3.0)
+            rows_600.append(
+                {
+                    "tanggal": dt,
+                    "kategori": "Logam Mulia",
+                    "komoditas": "Emas",
+                    "kurs_usd_idr": kurs,
+                    "harga_usd": 1800.0 + (i * 0.5) + ((i % 9) * 2.0),
+                }
+            )
+            rows_600.append(
+                {
+                    "tanggal": dt,
+                    "kategori": "Energi",
+                    "komoditas": "WTI",
+                    "kurs_usd_idr": kurs,
+                    "harga_usd": 70.0 + (i * 0.04) + ((i % 5) * 0.6),
+                }
+            )
+        df_600 = enrich_dataframe(pd.DataFrame(rows_600))
+        p_multi = build_charts_payload(df_600, "Semua", df_ref=df_600, range_key="ALL")
+        self.assertEqual(p_multi["scatter_meta"]["default_idr_mode"], "idr_index")
+        s0 = p_multi["scatter_series"][0]
+        self.assertTrue(s0["is_downsampled"])
+        self.assertLessEqual(len(s0["x"]), 450)
+        n_pts = len(s0["x"])
+        for arr_key in ("y", "y_index", "y_usd", "x_ret", "y_ret", "dates", "dates_fmt"):
+            self.assertEqual(len(s0[arr_key]), n_pts)
+        self.assertIsNone(s0["x_ret"][0])
+        self.assertIsNone(s0["y_ret"][0])
+        self.assertEqual(s0["stats"]["idr"]["n"], 600)
+
+        df_single = df_600[df_600["komoditas"] == "Emas"].copy()
+        p_single = build_charts_payload(df_single, "Emas", df_ref=df_single, range_key="ALL")
+        self.assertEqual(p_single["scatter_meta"]["default_idr_mode"], "idr")
+
+        df_small = df_single.iloc[:3].copy()
+        p_small = build_charts_payload(df_small, "Emas", df_ref=df_small, range_key="1M")
+        self.assertFalse(p_small["scatter_series"][0]["stats"]["idr"]["is_representative"])
+        self.assertEqual(p_small["scatter_series"][0]["stats"]["idr"]["x_line"], [])
+
+        const_rows = [
+            {
+                "tanggal": pd.Timestamp("2026-01-02") + pd.Timedelta(days=i),
+                "kategori": "Logam Mulia",
+                "komoditas": "Emas",
+                "kurs_usd_idr": 16000.0,
+                "harga_usd": 2000.0 + i,
+            }
+            for i in range(6)
+        ]
+        df_const = enrich_dataframe(pd.DataFrame(const_rows))
+        p_const = build_charts_payload(df_const, "Emas", df_ref=df_const, range_key="1M")
+        st_const = p_const["scatter_series"][0]["stats"]["idr"]
+        self.assertFalse(st_const["is_representative"])
+        self.assertEqual(st_const["r"], 0.0)
+
+    def test_dist_adaptive_nbins_and_small_sample_flag(self):
+        small_bins = _compute_adaptive_nbins([float(i) for i in range(10)])
+        large_bins = _compute_adaptive_nbins([float(i) for i in range(2000)])
+        self.assertIsInstance(small_bins, int)
+        self.assertGreaterEqual(small_bins, 8)
+        self.assertLessEqual(small_bins, 40)
+        self.assertLessEqual(large_bins, 40)
+
+        df_3 = self._make_enriched("2026-01-05", "2026-01-07", [("Emas", "Logam Mulia", 2000.0, 10.0)])
+        p_3 = build_charts_payload(df_3, "Emas", df_ref=df_3, range_key="1M")
+        self.assertFalse(p_3["dist_meta"]["has_enough_samples"])
+        self.assertEqual(p_3["dist_series"][0]["stats"]["n"], 2)
+
+        df_1 = df_3.iloc[:1].copy()
+        p_1 = build_charts_payload(df_1, "Emas", df_ref=df_1, range_key="1M")
+        self.assertEqual(p_1["dist_series"][0]["returns"], [])
+        self.assertEqual(p_1["dist_meta"]["total_obs"], 0)
+        self.assertTrue(bool(p_1["dist_meta"]["empty_reason"]))
+
+    def test_single_day_custom_axis_info(self):
+        day = pd.Timestamp("2026-05-15")
+        df = enrich_dataframe(
+            pd.DataFrame(
+                {
+                    "tanggal": [day],
+                    "kategori": ["Logam Mulia"],
+                    "komoditas": ["Emas"],
+                    "kurs_usd_idr": [16200.0],
+                    "harga_usd": [2300.0],
+                }
+            )
+        )
+        payload = build_charts_payload(
+            df,
+            "Emas",
+            df_ref=df,
+            range_key="CUSTOM",
+            axis_start_dt=day,
+            axis_end_dt=day,
+        )
+        self.assertTrue(payload["dual_axis"]["axis_start"].endswith("00:00:00"))
+        self.assertTrue(payload["dual_axis"]["axis_end"].endswith("23:59:59"))
+        self.assertEqual(payload["chart_meta"]["trading_days"], 1)

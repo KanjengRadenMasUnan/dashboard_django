@@ -1,6 +1,17 @@
 import pandas as pd
 from ..models import BeritaKomoditas, KomoditasKurs
-from ..services.data_pipeline import build_charts_payload, clean_raw_dataframe, compute_bento_summary, compute_kpis, fmt_id, fmt_id_signed, get_commodity_meta
+from ..services.data_pipeline import (
+    _format_date_id,
+    _format_period_range_id,
+    _range_key_label,
+    build_charts_payload,
+    clean_raw_dataframe,
+    compute_bento_summary,
+    compute_kpis,
+    fmt_id,
+    fmt_id_signed,
+    get_commodity_meta,
+)
 from ..services.news_ml import analyze_commodity_on_click, sync_latest_market_and_news
 from ..services.repository import upsert_komoditas_dataframe
 from django.contrib import messages
@@ -21,6 +32,7 @@ def index_view(request):
     kpis = compute_kpis(df)
     axis_start_dt = pd.to_datetime(filter_ctx["start_date"]) if filter_ctx["start_date"] else None
     axis_end_dt = pd.to_datetime(filter_ctx["end_date"]) if filter_ctx["end_date"] else None
+    as_of_dt = pd.Timestamp(dj_timezone.localdate()).normalize()
     charts_payload = build_charts_payload(
         df,
         filter_ctx["komoditas"],
@@ -28,7 +40,34 @@ def index_view(request):
         range_key=filter_ctx["range_key"],
         axis_start_dt=axis_start_dt,
         axis_end_dt=axis_end_dt,
+        kategori=filter_ctx["kategori"],
+        tahun=filter_ctx["tahun"],
+        as_of_dt=as_of_dt,
     )
+    if not charts_payload and filter_ctx["start_date"] and filter_ctx["end_date"]:
+        range_label = _range_key_label(filter_ctx["range_key"], filter_ctx["tahun"])
+        charts_payload = {
+            "chart_meta": {
+                "range_key": filter_ctx["range_key"],
+                "range_label": range_label,
+                "start_date": filter_ctx["start_date"],
+                "end_date": filter_ctx["end_date"],
+                "start_date_fmt": _format_date_id(axis_start_dt),
+                "end_date_fmt": _format_date_id(axis_end_dt),
+                "period_label": f"{range_label} • {_format_period_range_id(axis_start_dt, axis_end_dt)}",
+                "kategori": filter_ctx["kategori"],
+                "komoditas": filter_ctx["komoditas"],
+                "is_single_commodity": filter_ctx["komoditas"] != "Semua",
+                "trading_days": 0,
+                "norm_granularity": "",
+                "has_data": False,
+                "empty_reason": "Tidak ada hari perdagangan pada rentang tanggal yang dipilih.",
+            },
+            "bar_series": [],
+            "norm_series": [],
+            "dist_series": [],
+            "scatter_series": [],
+        }
     bento = compute_bento_summary(df_window, df)
     active_meta = get_commodity_meta(filter_ctx["komoditas"])
 
