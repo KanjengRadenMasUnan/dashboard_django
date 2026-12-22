@@ -1019,7 +1019,7 @@
   };
   const cfg = { responsive: true, displayModeBar: false };
 
-  if (payload.dual_axis) {
+if (payload.dual_axis) {
     const totalPoints = payload.dual_axis.dates.length || 1;
     const secPeakPos = payload.dual_axis.peak_sec_idx > totalPoints * 0.82 ? "top left" : "top center";
     const kursPeakPos = payload.dual_axis.peak_kurs_idx > totalPoints * 0.82 ? "bottom left" : "top center";
@@ -1064,6 +1064,7 @@
         showlegend: false,
         type: "scatter",
         mode: "markers+text",
+        cliponaxis: false,
         text: ["▲ Puncak: " + payload.dual_axis.peak_sec_fmt],
         textposition: secPeakPos,
         textfont: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#F8FAFC" },
@@ -1078,6 +1079,7 @@
         showlegend: false,
         type: "scatter",
         mode: "markers+text",
+        cliponaxis: false,
         text: ["▲ Puncak Kurs: " + payload.dual_axis.peak_kurs_fmt],
         textposition: kursPeakPos,
         textfont: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#38BDF8" },
@@ -1085,7 +1087,7 @@
         hoverinfo: "skip"
       }
     ], {
-      margin: { t: 18, r: 78, b: 26, l: 64 },
+      margin: { t: 18, r: 78, b: 36, l: 64 },
       paper_bgcolor: "rgba(0,0,0,0)",
       plot_bgcolor: "rgba(0,0,0,0)",
       font: { family: "Plus Jakarta Sans, Inter, sans-serif", size: 11, color: "#94A3B8" },
@@ -1127,10 +1129,16 @@
         }
       ],
       xaxis: {
+        type: "date",
+        range: [payload.dual_axis.axis_start, payload.dual_axis.axis_end],
+        autorange: false,
         showgrid: false,
         zeroline: false,
-        nticks: 9,
-        tickfont: { size: 11, color: "#64748B" }
+        tickmode: "array",
+        tickvals: payload.dual_axis.x_tickvals,
+        ticktext: payload.dual_axis.x_ticktext,
+        hoverformat: "%d/%m/%Y",
+        tickfont: { size: 11, color: "#CBD5E1" }
       },
       yaxis: {
         range: payload.dual_axis.secondary_range,
@@ -1159,7 +1167,7 @@
         showticklabels: false
       }
     }, cfg);
-  }
+  }[]
 
   if (payload.norm_series) {
     const cleanDashPatterns = ["solid", "8px,4px", "14px,4px,3px,4px", "4px,4px"];

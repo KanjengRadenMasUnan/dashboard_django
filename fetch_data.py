@@ -1,25 +1,19 @@
 from datetime import datetime, timedelta
-from pathlib import Path
 import pandas as pd
-import requests
 import yfinance as yf
+from dashboard.services.market_common import (
+    COMMODITIES,
+    DEFAULT_CSV_PATH,
+    fetch_latest_kurs_fallback,
+)
 
-BASE_DIR = Path(__file__).resolve().parent
-OUTPUT_CSV = BASE_DIR / "data" / "komoditas_kurs_2021_2026.csv"
+OUTPUT_CSV = DEFAULT_CSV_PATH
 
 START_DATE = "2021-01-01"
 END_DATE = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
 
-COMMODITIES = [
-    {"ticker": "CL=F", "kategori": "Energi", "komoditas": "Minyak Mentah WTI"},
-    {"ticker": "GC=F", "kategori": "Logam Mulia", "komoditas": "Emas"},
-    {"ticker": "HG=F", "kategori": "Logam Industri", "komoditas": "Tembaga"},
-    {"ticker": "ZL=F", "kategori": "Pertanian", "komoditas": "Minyak Nabati (Soybean Oil)"},
-]
-
 
 def _extract_close_series(df: pd.DataFrame, ticker: str) -> pd.Series:
-    """Mengambil kolom Close secara aman baik single-index maupun MultiIndex."""
     if df is None or df.empty:
         return pd.Series(dtype=float)
 
@@ -35,27 +29,20 @@ def _extract_close_series(df: pd.DataFrame, ticker: str) -> pd.Series:
             return pd.Series(dtype=float)
         s = df["Close"]
 
-    s = pd.to_numeric(s, errors="coerce").dropna()
-    s.index = pd.to_datetime(s.index).tz_localize(None).normalize()
+    if isinstance(s, pd.DataFrame):
+        s = s.iloc[:, 0]
+
+    s = pd.to_numeric(s, errors="coerce")
+    s = s.replace([float("inf"), float("-inf")], float("nan")).dropna()
+    if s.empty:
+        return pd.Series(dtype=float)
+
+    idx = pd.to_datetime(s.index)
+    if idx.tz is not None:
+        idx = idx.tz_localize(None)
+    s.index = idx.normalize()
+    s = s.sort_index()
     return s[~s.index.duplicated(keep="last")]
-
-
-def fetch_latest_kurs_fallback() -> tuple[pd.Timestamp, float] | None:
-    """Mengambil kurs spot USD/IDR terkini dari Frankfurter API sebagai cadangan."""
-    try:
-        resp = requests.get(
-            "https://api.frankfurter.dev/v2/rate/USD/IDR",
-            timeout=10,
-        )
-        resp.raise_for_status()
-        payload = resp.json()
-        rate = float(payload["rate"])
-        dt = pd.to_datetime(payload["date"]).normalize()
-        if rate > 0:
-            return dt, rate
-    except Exception as exc:
-        print(f"[PERINGATAN] Fallback Frankfurter API gagal: {exc}")
-    return None
 
 
 def main() -> None:
@@ -67,10 +54,10 @@ def main() -> None:
     if kurs_series.empty:
         raise RuntimeError("Gagal mengambil data historis kurs USD/IDR dari Yahoo Finance.")
 
-    fallback = fetch_latest_kurs_fallback()
+    fallback = fetch_latest_kurs_fallback(timeout=10, log_errors=True)
     if fallback is not None:
         fb_date, fb_rate = fallback
-        if fb_date not in kurs_series.index:
+        if fb_date > kurs_series.index.max():
             kurs_series.loc[fb_date] = fb_rate
             kurs_series = kurs_series.sort_index()
             print(f"[INFO] Menambahkan kurs terkini dari Frankfurter ({fb_date.date()}): Rp {fb_rate:,.2f}")
@@ -123,9 +110,6 @@ def main() -> None:
         f"Selesai! {len(final_df):,} baris tersimpan ke {OUTPUT_CSV} "
         f"(tanggal terakhir: {final_df['Tanggal'].max()})."
     )
-
-
-
-
+    
 if __name__ == "__main__":
     main()

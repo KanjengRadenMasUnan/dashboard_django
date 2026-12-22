@@ -3,6 +3,7 @@ FILE: fetch_data.py
 ================================================================================
 
 from datetime import datetime, timedelta
+import math
 from pathlib import Path
 import pandas as pd
 import requests
@@ -21,9 +22,7 @@ COMMODITIES = [
     {"ticker": "ZL=F", "kategori": "Pertanian", "komoditas": "Minyak Nabati (Soybean Oil)"},
 ]
 
-
 def _extract_close_series(df: pd.DataFrame, ticker: str) -> pd.Series:
-    """Mengambil kolom Close secara aman baik single-index maupun MultiIndex."""
     if df is None or df.empty:
         return pd.Series(dtype=float)
 
@@ -39,13 +38,23 @@ def _extract_close_series(df: pd.DataFrame, ticker: str) -> pd.Series:
             return pd.Series(dtype=float)
         s = df["Close"]
 
-    s = pd.to_numeric(s, errors="coerce").dropna()
-    s.index = pd.to_datetime(s.index).tz_localize(None).normalize()
+    if isinstance(s, pd.DataFrame):
+        s = s.iloc[:, 0]
+
+    s = pd.to_numeric(s, errors="coerce")
+    s = s.replace([float("inf"), float("-inf")], float("nan")).dropna()
+    if s.empty:
+        return pd.Series(dtype=float)
+
+    idx = pd.to_datetime(s.index)
+    if idx.tz is not None:
+        idx = idx.tz_localize(None)
+    s.index = idx.normalize()
+    s = s.sort_index()
     return s[~s.index.duplicated(keep="last")]
 
 
 def fetch_latest_kurs_fallback() -> tuple[pd.Timestamp, float] | None:
-    """Mengambil kurs spot USD/IDR terkini dari Frankfurter API sebagai cadangan."""
     try:
         resp = requests.get(
             "https://api.frankfurter.dev/v2/rate/USD/IDR",
@@ -53,10 +62,15 @@ def fetch_latest_kurs_fallback() -> tuple[pd.Timestamp, float] | None:
         )
         resp.raise_for_status()
         payload = resp.json()
+        if not isinstance(payload, dict):
+            return None
         rate = float(payload["rate"])
-        dt = pd.to_datetime(payload["date"]).normalize()
-        if rate > 0:
-            return dt, rate
+        dt = pd.to_datetime(payload["date"], errors="coerce")
+        if pd.isna(dt) or not math.isfinite(rate) or rate <= 0:
+            return None
+        if dt.tzinfo is not None:
+            dt = dt.tz_localize(None)
+        return dt.normalize(), rate
     except Exception as exc:
         print(f"[PERINGATAN] Fallback Frankfurter API gagal: {exc}")
     return None
@@ -74,7 +88,7 @@ def main() -> None:
     fallback = fetch_latest_kurs_fallback()
     if fallback is not None:
         fb_date, fb_rate = fallback
-        if fb_date not in kurs_series.index:
+        if fb_date > kurs_series.index.max():
             kurs_series.loc[fb_date] = fb_rate
             kurs_series = kurs_series.sort_index()
             print(f"[INFO] Menambahkan kurs terkini dari Frankfurter ({fb_date.date()}): Rp {fb_rate:,.2f}")
@@ -234,28 +248,57 @@ FILE: config/settings.py
 
 import os
 from pathlib import Path
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.environ.get(
-    "DJANGO_SECRET_KEY",
-    "django-insecure-ubah-kunci-ini-saat-deployment-produksi",
-)
-DEBUG = os.environ.get("DJANGO_DEBUG", "True").lower() in ("1", "true", "yes")
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.strip().lower() in ("1", "true", "yes")
+
+
+DEBUG = _env_bool("DJANGO_DEBUG", False)
+
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "").strip()
+if not DEBUG:
+    if not SECRET_KEY or SECRET_KEY.startswith("django-insecure-") or len(SECRET_KEY) < 50:
+        raise ImproperlyConfigured(
+            "DJANGO_SECRET_KEY wajib diisi dengan kunci acak minimal 50 karakter saat DJANGO_DEBUG=False."
+        )
+elif not SECRET_KEY:
+    SECRET_KEY = "django-insecure-local-development-key"
 
 raw_allowed_hosts = os.environ.get("DJANGO_ALLOWED_HOSTS", "")
 if raw_allowed_hosts.strip():
     ALLOWED_HOSTS = [h.strip() for h in raw_allowed_hosts.split(",") if h.strip()]
 else:
-    ALLOWED_HOSTS = ["*"] if DEBUG else ["127.0.0.1", "localhost"]
+    ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
 
 raw_csrf_origins = os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "")
 if raw_csrf_origins.strip():
     CSRF_TRUSTED_ORIGINS = [o.strip() for o in raw_csrf_origins.split(",") if o.strip()]
 
-secure_cookies = os.environ.get("DJANGO_SECURE_COOKIES", "False").lower() in ("1", "true", "yes")
+secure_cookies = _env_bool("DJANGO_SECURE_COOKIES", not DEBUG)
 SESSION_COOKIE_SECURE = secure_cookies
 CSRF_COOKIE_SECURE = secure_cookies
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+X_FRAME_OPTIONS = "DENY"
+
+if not DEBUG:
+    SECURE_SSL_REDIRECT = _env_bool("DJANGO_SECURE_SSL_REDIRECT", True)
+    SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_SECURE_HSTS_SECONDS", "31536000"))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = _env_bool("DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", True)
+    SECURE_HSTS_PRELOAD = _env_bool("DJANGO_SECURE_HSTS_PRELOAD", False)
+    if _env_bool("DJANGO_USE_PROXY_SSL_HEADER", False):
+        SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -307,7 +350,13 @@ DATABASES = {
 }
 
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 10},
+    },
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
 LANGUAGE_CODE = "id"
@@ -315,9 +364,24 @@ TIME_ZONE = "Asia/Jakarta"
 USE_I18N = True
 USE_TZ = True
 
-STATIC_URL = "static/"
+STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": (
+            "django.contrib.staticfiles.storage.StaticFilesStorage"
+            if DEBUG
+            else "whitenoise.storage.CompressedManifestStaticFilesStorage"
+        ),
+    },
+}
+
+DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "index"
@@ -391,22 +455,35 @@ class DashboardConfig(AppConfig):
 FILE: dashboard/context_processors.py
 ================================================================================
 
+from django.utils import timezone as dj_timezone
 from .models import KomoditasKurs
 from .services.data_pipeline import fmt_id
 
 
 def global_shell_stats(request):
-    total_rows = KomoditasKurs.objects.count()
-    latest = KomoditasKurs.objects.order_by("-tanggal").first()
-    latest_kurs = fmt_id(latest.kurs_usd_idr, 2) if latest else "0,00"
-    latest_date = latest.tanggal.strftime("%d %b %Y") if latest else "-"
+    user = getattr(request, "user", None)
+    if user is None or not user.is_authenticated or request.path.startswith("/admin/"):
+        return {}
+
+    today = dj_timezone.localdate()
+    qs = KomoditasKurs.objects.filter(tanggal__lte=today)
+    total_rows = qs.count()
+    if total_rows == 0:
+        return {
+            "global_total_rows": "0",
+            "global_latest_kurs": "0,00",
+            "global_latest_date": "-",
+        }
+
+    latest = qs.order_by("-tanggal").values("tanggal", "kurs_usd_idr").first()
+    latest_kurs = fmt_id(latest["kurs_usd_idr"], 2) if latest else "0,00"
+    latest_date = latest["tanggal"].strftime("%d %b %Y") if latest else "-"
 
     return {
         "global_total_rows": fmt_id(total_rows, 0),
         "global_latest_kurs": latest_kurs,
         "global_latest_date": latest_date,
     }
-
 
 ================================================================================
 FILE: dashboard/models.py
@@ -427,7 +504,18 @@ class KomoditasKurs(models.Model):
 
     class Meta:
         ordering = ["tanggal", "komoditas"]
-        unique_together = ("tanggal", "komoditas")
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tanggal", "komoditas"],
+                name="unique_komoditas_kurs_tanggal_komoditas",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=["komoditas", "tanggal"],
+                name="idx_komkurs_kom_tgl",
+            )
+        ]
 
     def __str__(self):
         return f"{self.tanggal} - {self.komoditas} (Rp {self.harga_idr:,.2f})"
@@ -451,10 +539,15 @@ class BeritaKomoditas(models.Model):
                 name="unique_berita_url_komoditas",
             )
         ]
+        indexes = [
+            models.Index(
+                fields=["komoditas", "-tanggal", "-id"],
+                name="idx_berita_kom_tgl_id",
+            )
+        ]
 
     def __str__(self):
         return f"[{self.tanggal}] {self.komoditas}: {self.judul[:60]}"
-
 
 ================================================================================
 FILE: dashboard/tests.py
@@ -491,7 +584,9 @@ FILE: dashboard/views.py
 ================================================================================
 
 import csv
-from io import BytesIO
+from io import BytesIO, StringIO
+import logging
+from pathlib import Path
 from xml.sax.saxutils import escape
 import pandas as pd
 from django.contrib import messages
@@ -500,6 +595,7 @@ from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
+from django.utils import timezone as dj_timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 from reportlab.lib import colors
@@ -519,8 +615,19 @@ from .services.data_pipeline import (
     fmt_id,
     fmt_id_signed,
     get_commodity_meta,
+    reanchor_norm_index,
 )
 from .services.news_ml import analyze_commodity_on_click, sync_latest_market_and_news
+
+logger = logging.getLogger(__name__)
+MAX_CSV_UPLOAD_BYTES = 5 * 1024 * 1024
+
+
+def _csv_safe_cell(value) -> str:
+    text = str(value)
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return text
 
 
 def login_view(request):
@@ -530,6 +637,10 @@ def login_view(request):
     if request.method == "POST":
         username = request.POST.get("username", "").strip()
         password = request.POST.get("password", "")
+        if not username or not password:
+            messages.error(request, "Username dan password wajib diisi.")
+            return render(request, "dashboard/login.html")
+
         user = authenticate(request, username=username, password=password)
         if user is not None:
             login(request, user)
@@ -541,7 +652,7 @@ def login_view(request):
             ):
                 return redirect(next_url)
             return redirect("index")
-        messages.error(request, "Username atau password salah. Gunakan admin / admin123.")
+        messages.error(request, "Username atau password salah.")
 
     return render(request, "dashboard/login.html")
 
@@ -552,9 +663,20 @@ def logout_view(request):
     return redirect("login")
 
 
-def _get_filtered_dataframe(request, default_komoditas: str = "Semua", return_ref: bool = False):
-    qs = KomoditasKurs.objects.all().values(
-        "tanggal", "tahun", "bulan", "kategori", "komoditas", "kurs_usd_idr", "harga_usd", "harga_idr"
+def _get_filtered_dataframe(
+    request,
+    default_komoditas: str = "Semua",
+    return_ref: bool = False,
+    include_window: bool = True,
+):
+    today = dj_timezone.localdate()
+    today_dt = pd.Timestamp(today).normalize()
+    today_str = today_dt.strftime("%Y-%m-%d")
+
+    qs = (
+        KomoditasKurs.objects.filter(tanggal__lte=today)
+        .order_by("tanggal", "komoditas")
+        .values("tanggal", "kategori", "komoditas", "kurs_usd_idr", "harga_usd")
     )
     df_all = pd.DataFrame(list(qs))
     if df_all.empty:
@@ -562,7 +684,7 @@ def _get_filtered_dataframe(request, default_komoditas: str = "Semua", return_re
             "start_date": "",
             "end_date": "",
             "min_date": "",
-            "max_date": "",
+            "max_date": today_str,
             "range_key": "ALL",
             "tahun": "Semua",
             "tahun_list": [],
@@ -575,13 +697,12 @@ def _get_filtered_dataframe(request, default_komoditas: str = "Semua", return_re
             return df_all, df_all, empty_ctx, df_all
         return df_all, df_all, empty_ctx
 
-    df_all["tanggal"] = pd.to_datetime(df_all["tanggal"]).dt.normalize()
-    df_all["tahun"] = df_all["tanggal"].dt.year.astype(int)
-    min_dt = df_all["tanggal"].min()
-    max_dt = df_all["tanggal"].max()
-    min_date = min_dt.strftime("%Y-%m-%d")
-    max_date = max_dt.strftime("%Y-%m-%d")
-    tahun_list = [str(int(y)) for y in sorted(df_all["tahun"].unique().tolist(), reverse=True)]
+    df_all_enriched = enrich_dataframe(df_all)
+    data_min_dt = df_all_enriched["tanggal"].min()
+    min_allowed_dt = pd.Timestamp(year=data_min_dt.year, month=1, day=1)
+    min_date = min_allowed_dt.strftime("%Y-%m-%d")
+    max_date = today_str
+    tahun_list = [str(int(y)) for y in sorted(df_all_enriched["tahun"].unique().tolist(), reverse=True)]
     valid_years_str = set(tahun_list)
 
     range_key = (request.GET.get("range") or "").strip().upper()
@@ -595,40 +716,43 @@ def _get_filtered_dataframe(request, default_komoditas: str = "Semua", return_re
     }
 
     if tahun_param in valid_years_str:
-        df_year = df_all[df_all["tahun"] == int(tahun_param)]
-        start_dt = df_year["tanggal"].min()
-        end_dt = df_year["tanggal"].max()
+        year_int = int(tahun_param)
+        start_dt = max(min_allowed_dt, pd.Timestamp(year=year_int, month=1, day=1))
+        end_dt = min(pd.Timestamp(year=year_int, month=12, day=31), today_dt)
         range_key = "YEAR"
         tahun = tahun_param
     elif range_key in range_days_map:
-        start_dt = max(min_dt, max_dt - pd.Timedelta(days=range_days_map[range_key]))
-        end_dt = max_dt
+        start_dt = max(min_allowed_dt, today_dt - pd.Timedelta(days=range_days_map[range_key]))
+        end_dt = today_dt
         tahun = "Semua"
     elif range_key == "ALL":
-        start_dt = min_dt
-        end_dt = max_dt
+        start_dt = data_min_dt
+        end_dt = today_dt
         tahun = "Semua"
     else:
         parsed_start = pd.to_datetime(request.GET.get("start_date"), errors="coerce")
         parsed_end = pd.to_datetime(request.GET.get("end_date"), errors="coerce")
-        start_dt = (
-            min_dt
-            if pd.isna(parsed_start)
-            else (parsed_start.tz_localize(None) if parsed_start.tzinfo is not None else parsed_start).normalize()
-        )
-        end_dt = (
-            max_dt
-            if pd.isna(parsed_end)
-            else (parsed_end.tz_localize(None) if parsed_end.tzinfo is not None else parsed_end).normalize()
-        )
+        if pd.isna(parsed_start):
+            start_dt = data_min_dt
+        elif parsed_start.tzinfo is not None:
+            start_dt = parsed_start.tz_convert("Asia/Jakarta").tz_localize(None).normalize()
+        else:
+            start_dt = parsed_start.normalize()
+
+        if pd.isna(parsed_end):
+            end_dt = today_dt
+        elif parsed_end.tzinfo is not None:
+            end_dt = parsed_end.tz_convert("Asia/Jakarta").tz_localize(None).normalize()
+        else:
+            end_dt = parsed_end.normalize()
 
         if start_dt > end_dt:
             start_dt, end_dt = end_dt, start_dt
 
-        start_dt = max(min_dt, min(start_dt, max_dt))
-        end_dt = max(min_dt, min(end_dt, max_dt))
+        start_dt = max(min_allowed_dt, min(start_dt, today_dt))
+        end_dt = max(min_allowed_dt, min(end_dt, today_dt))
 
-        range_key = "ALL" if (start_dt == min_dt and end_dt == max_dt) else "CUSTOM"
+        range_key = "ALL" if (start_dt == data_min_dt and end_dt == today_dt) else "CUSTOM"
         tahun = "Semua"
 
     start_date = start_dt.strftime("%Y-%m-%d")
@@ -637,14 +761,20 @@ def _get_filtered_dataframe(request, default_komoditas: str = "Semua", return_re
     kategori = (request.GET.get("kategori") or "").strip() or "Semua"
     komoditas = (request.GET.get("komoditas") or "").strip() or default_komoditas
 
-    kategori_list = sorted(df_all["kategori"].unique().tolist())
+    kategori_list = sorted(df_all_enriched["kategori"].unique().tolist())
 
-    df_date_window = df_all[
-        (df_all["tanggal"] >= start_dt)
-        & (df_all["tanggal"] <= end_dt)
+    df_date_window = df_all_enriched[
+        (df_all_enriched["tanggal"] >= start_dt)
+        & (df_all_enriched["tanggal"] <= end_dt)
     ].copy()
 
-    df_filtered = df_date_window.copy()
+    if include_window:
+        df_window_enriched = reanchor_norm_index(df_date_window) if not df_date_window.empty else df_date_window
+        df_filtered = df_window_enriched
+    else:
+        df_window_enriched = pd.DataFrame()
+        df_filtered = df_date_window
+
     if kategori != "Semua" and kategori in kategori_list:
         df_filtered = df_filtered[df_filtered["kategori"] == kategori]
     else:
@@ -655,9 +785,6 @@ def _get_filtered_dataframe(request, default_komoditas: str = "Semua", return_re
         df_filtered = df_filtered[df_filtered["komoditas"] == komoditas]
     else:
         komoditas = "Semua"
-
-    df_window_enriched = enrich_dataframe(df_date_window) if not df_date_window.empty else df_date_window
-    df_enriched = enrich_dataframe(df_filtered) if not df_filtered.empty else df_filtered
 
     filter_ctx = {
         "start_date": start_date,
@@ -673,14 +800,13 @@ def _get_filtered_dataframe(request, default_komoditas: str = "Semua", return_re
         "komoditas_list": komoditas_list,
     }
     if return_ref:
-        df_ref = df_all.copy()
+        df_ref = df_all_enriched
         if kategori != "Semua":
             df_ref = df_ref[df_ref["kategori"] == kategori]
         if komoditas != "Semua":
             df_ref = df_ref[df_ref["komoditas"] == komoditas]
-        df_ref_enriched = enrich_dataframe(df_ref) if not df_ref.empty else df_ref
-        return df_enriched, df_window_enriched, filter_ctx, df_ref_enriched
-    return df_enriched, df_window_enriched, filter_ctx
+        return df_filtered, df_window_enriched, filter_ctx, df_ref
+    return df_filtered, df_window_enriched, filter_ctx
 
 
 @login_required
@@ -689,7 +815,16 @@ def index_view(request):
         request, default_komoditas="Emas", return_ref=True
     )
     kpis = compute_kpis(df)
-    charts_payload = build_charts_payload(df, filter_ctx["komoditas"], df_ref=df_ref)
+    axis_start_dt = pd.to_datetime(filter_ctx["start_date"]) if filter_ctx["start_date"] else None
+    axis_end_dt = pd.to_datetime(filter_ctx["end_date"]) if filter_ctx["end_date"] else None
+    charts_payload = build_charts_payload(
+        df,
+        filter_ctx["komoditas"],
+        df_ref=df_ref,
+        range_key=filter_ctx["range_key"],
+        axis_start_dt=axis_start_dt,
+        axis_end_dt=axis_end_dt,
+    )
     bento = compute_bento_summary(df_window, df)
 
     source_cards = df_window if not df_window.empty else df
@@ -709,11 +844,12 @@ def index_view(request):
 
     recent_rows = []
     extreme_rows = []
-    source_recent = df_window if not df_window.empty else df
+    source_recent = df
     if not source_recent.empty:
         tail_df = source_recent.sort_values(["tanggal", "komoditas"], ascending=[False, True]).head(5)
         for _, r in tail_df.iterrows():
-            ret_val = float(r["daily_return_komoditas_pct"])
+            raw_ret = r["daily_return_komoditas_pct"]
+            ret_val = 0.0 if pd.isna(raw_ret) else float(raw_ret)
             meta = get_commodity_meta(r["komoditas"])
             recent_rows.append(
                 {
@@ -731,7 +867,7 @@ def index_view(request):
                 }
             )
 
-        vol_df = source_recent.copy()
+        vol_df = source_recent.dropna(subset=["daily_return_komoditas_pct"]).copy()
         vol_df["abs_ret"] = vol_df["daily_return_komoditas_pct"].abs()
         top_vol_df = vol_df.sort_values("abs_ret", ascending=False).head(5)
         for _, r in top_vol_df.iterrows():
@@ -774,37 +910,62 @@ def sync_latest_view(request):
     try:
         res = sync_latest_market_and_news()
         latest_df = res.get("latest_price_df")
-        db_upserted = 0
+        today_dt = pd.Timestamp(dj_timezone.localdate()).normalize()
+        db_processed = 0
+        db_new_rows = 0
+        latest_date_display = res.get("latest_date") or "-"
 
         if latest_df is not None and not latest_df.empty:
-            with transaction.atomic():
-                for _, row in latest_df.iterrows():
-                    dt = pd.to_datetime(row["Tanggal"]).date()
-                    harga_usd = float(row["Harga_USD"])
-                    kurs_usd_idr = float(row["Kurs_USD_IDR"])
-                    KomoditasKurs.objects.update_or_create(
-                        tanggal=dt,
-                        komoditas=str(row["Komoditas"]).strip(),
-                        defaults={
-                            "tahun": int(dt.year),
-                            "bulan": int(dt.month),
-                            "kategori": str(row["Kategori"]).strip(),
-                            "kurs_usd_idr": kurs_usd_idr,
-                            "harga_usd": harga_usd,
-                            "harga_idr": harga_usd * kurs_usd_idr,
-                        },
+            df_clean = clean_raw_dataframe(latest_df)
+            df_clean = df_clean[df_clean["tanggal"] <= today_dt]
+            if not df_clean.empty:
+                if (df_clean["kategori"].str.len() > 50).any() or (df_clean["komoditas"].str.len() > 100).any():
+                    raise ValueError("Panjang nilai kategori atau komoditas melebihi batas kolom database.")
+
+                objs = []
+                for tanggal, kategori, komoditas, kurs_usd_idr, harga_usd in df_clean[
+                    ["tanggal", "kategori", "komoditas", "kurs_usd_idr", "harga_usd"]
+                ].itertuples(index=False, name=None):
+                    dt = tanggal.date()
+                    harga_val = float(harga_usd)
+                    kurs_val = float(kurs_usd_idr)
+                    objs.append(
+                        KomoditasKurs(
+                            tanggal=dt,
+                            tahun=int(dt.year),
+                            bulan=int(dt.month),
+                            kategori=kategori,
+                            komoditas=komoditas,
+                            kurs_usd_idr=kurs_val,
+                            harga_usd=harga_val,
+                            harga_idr=harga_val * kurs_val,
+                        )
                     )
-                    db_upserted += 1
+
+                with transaction.atomic():
+                    before_count = KomoditasKurs.objects.count()
+                    KomoditasKurs.objects.bulk_create(
+                        objs,
+                        batch_size=1000,
+                        update_conflicts=True,
+                        unique_fields=["tanggal", "komoditas"],
+                        update_fields=["tahun", "bulan", "kategori", "kurs_usd_idr", "harga_usd", "harga_idr"],
+                    )
+                    db_new_rows = max(0, KomoditasKurs.objects.count() - before_count)
+
+                db_processed = len(objs)
+                latest_date_display = df_clean["tanggal"].max().strftime("%Y-%m-%d")
 
         messages.success(
             request,
-            f"Sinkronisasi selesai: {db_upserted} baris harga diproses ke database "
-            f"({res.get('price_rows_added', 0)} baru di CSV), "
+            f"Sinkronisasi selesai: {db_processed} baris harga diproses ke database "
+            f"({db_new_rows} baris baru; {res.get('price_rows_added', 0)} baru di CSV), "
             f"{res.get('news_saved', 0)} berita baru disimpan. "
-            f"Tanggal terbaru: {res.get('latest_date') or '-'}.",
+            f"Tanggal terbaru: {latest_date_display}.",
         )
-    except Exception as exc:
-        messages.error(request, f"Gagal menyinkronkan data & berita terbaru: {exc}")
+    except Exception:
+        logger.exception("Gagal menyinkronkan data harga dan berita terbaru.")
+        messages.error(request, "Gagal menyinkronkan data dan berita terbaru. Periksa koneksi atau log server.")
 
     referer = request.META.get("HTTP_REFERER", "")
     if referer and url_has_allowed_host_and_scheme(
@@ -827,42 +988,46 @@ def analyze_news_view(request):
             status=400,
         )
 
-    qs = KomoditasKurs.objects.filter(komoditas=komoditas).order_by("tanggal")
-    if not qs.exists():
+    today = dj_timezone.localdate()
+    qs = KomoditasKurs.objects.filter(
+        komoditas=komoditas,
+        tanggal__lte=today,
+    ).values("tanggal", "harga_idr", "harga_usd", "kurs_usd_idr")
+
+    parsed_target = pd.to_datetime(tanggal_str, errors="coerce") if tanggal_str else pd.NaT
+    if pd.notna(parsed_target):
+        if parsed_target.tzinfo is not None:
+            parsed_target = parsed_target.tz_convert("Asia/Jakarta").tz_localize(None)
+        target_dt = min(parsed_target.date(), today)
+        rows = list(qs.filter(tanggal__lte=target_dt).order_by("-tanggal")[:2])
+        if not rows:
+            rows = list(qs.order_by("-tanggal")[:2])
+    else:
+        rows = list(qs.order_by("-tanggal")[:2])
+
+    if not rows:
         return JsonResponse(
             {"error": f"Data harga untuk {komoditas} tidak ditemukan di database."},
             status=404,
         )
 
-    target_row = None
-    if tanggal_str:
-        try:
-            target_dt = pd.to_datetime(tanggal_str).date()
-            target_row = qs.filter(tanggal=target_dt).first()
-            if target_row is None:
-                target_row = qs.filter(tanggal__lte=target_dt).order_by("-tanggal").first()
-        except Exception:
-            target_row = None
-
-    if target_row is None:
-        target_row = qs.last()
-
-    prev_row = qs.filter(tanggal__lt=target_row.tanggal).order_by("-tanggal").first()
+    target_row = rows[0]
+    prev_row = rows[1] if len(rows) > 1 else None
 
     if prev_row is not None:
         ret_idr = (
-            ((target_row.harga_idr - prev_row.harga_idr) / prev_row.harga_idr) * 100.0
-            if prev_row.harga_idr > 0
+            ((target_row["harga_idr"] - prev_row["harga_idr"]) / prev_row["harga_idr"]) * 100.0
+            if prev_row["harga_idr"] > 0
             else 0.0
         )
         ret_usd = (
-            ((target_row.harga_usd - prev_row.harga_usd) / prev_row.harga_usd) * 100.0
-            if prev_row.harga_usd > 0
+            ((target_row["harga_usd"] - prev_row["harga_usd"]) / prev_row["harga_usd"]) * 100.0
+            if prev_row["harga_usd"] > 0
             else 0.0
         )
         ret_kurs = (
-            ((target_row.kurs_usd_idr - prev_row.kurs_usd_idr) / prev_row.kurs_usd_idr) * 100.0
-            if prev_row.kurs_usd_idr > 0
+            ((target_row["kurs_usd_idr"] - prev_row["kurs_usd_idr"]) / prev_row["kurs_usd_idr"]) * 100.0
+            if prev_row["kurs_usd_idr"] > 0
             else 0.0
         )
     else:
@@ -872,31 +1037,62 @@ def analyze_news_view(request):
 
     result = analyze_commodity_on_click(
         komoditas=komoditas,
-        tanggal_iso=target_row.tanggal.strftime("%Y-%m-%d"),
+        tanggal_iso=target_row["tanggal"].strftime("%Y-%m-%d"),
         ret_idr=float(ret_idr),
         ret_usd=float(ret_usd),
         ret_kurs=float(ret_kurs),
     )
-    result["harga_idr"] = fmt_id(target_row.harga_idr, 0)
-    result["harga_usd"] = fmt_id(target_row.harga_usd, 2)
-    result["kurs_usd_idr"] = fmt_id(target_row.kurs_usd_idr, 2)
+    result["harga_idr"] = fmt_id(target_row["harga_idr"], 0)
+    result["harga_usd"] = fmt_id(target_row["harga_usd"], 2)
+    result["kurs_usd_idr"] = fmt_id(target_row["kurs_usd_idr"], 2)
     result["total_berita_db"] = BeritaKomoditas.objects.count()
     return JsonResponse(result)
-
 
 @login_required
 @require_POST
 def upload_csv_view(request):
+    if not request.user.is_staff:
+        messages.error(request, "Hanya akun staf atau admin yang dapat mengunggah dataset CSV.")
+        return redirect("index")
+
     csv_file = request.FILES.get("csv_file")
     if not csv_file:
         messages.error(request, "File CSV belum dipilih.")
         return redirect("index")
 
+    if Path(csv_file.name).suffix.lower() != ".csv":
+        messages.error(request, "Format file harus berekstensi .csv.")
+        return redirect("index")
+
+    if csv_file.size is not None and csv_file.size > MAX_CSV_UPLOAD_BYTES:
+        messages.error(request, "Ukuran file CSV melebihi batas maksimal 5 MB.")
+        return redirect("index")
+
     try:
-        df_raw = pd.read_csv(csv_file)
+        raw_bytes = csv_file.read(MAX_CSV_UPLOAD_BYTES + 1)
+        if not raw_bytes:
+            raise ValueError("File CSV kosong.")
+        if len(raw_bytes) > MAX_CSV_UPLOAD_BYTES:
+            raise ValueError("Ukuran file CSV melebihi batas maksimal 5 MB.")
+
+        text_data = raw_bytes.decode("utf-8-sig")
+        if not text_data.strip():
+            raise ValueError("File CSV kosong.")
+
+        sample = text_data[:4096]
+        first_line = next((line for line in sample.splitlines() if line.strip()), "")
+        try:
+            sep = csv.Sniffer().sniff(sample, delimiters=",;\t").delimiter
+        except csv.Error:
+            sep = ";" if first_line.count(";") > first_line.count(",") else ","
+
+        df_raw = pd.read_csv(StringIO(text_data), sep=sep)
         df_clean = clean_raw_dataframe(df_raw)
         if df_clean.empty:
             raise ValueError("Tidak ada baris valid yang dapat diimpor dari file CSV.")
+
+        if (df_clean["kategori"].str.len() > 50).any() or (df_clean["komoditas"].str.len() > 100).any():
+            raise ValueError("Panjang nilai kategori maksimal 50 karakter dan komoditas maksimal 100 karakter.")
 
         objs = []
         for _, row in df_clean.iterrows():
@@ -917,23 +1113,37 @@ def upload_csv_view(request):
             )
 
         with transaction.atomic():
-            KomoditasKurs.objects.all().delete()
-            KomoditasKurs.objects.bulk_create(objs, batch_size=1000)
+            before_count = KomoditasKurs.objects.count()
+            KomoditasKurs.objects.bulk_create(
+                objs,
+                batch_size=1000,
+                update_conflicts=True,
+                unique_fields=["tanggal", "komoditas"],
+                update_fields=["tahun", "bulan", "kategori", "kurs_usd_idr", "harga_usd", "harga_idr"],
+            )
+            added_count = max(0, KomoditasKurs.objects.count() - before_count)
 
         messages.success(
             request,
-            f"Pipeline Pandas berhasil memproses dan menyimpan {len(objs)} baris bersih ke database.",
+            f"Pipeline Pandas berhasil memproses {len(objs)} baris bersih ({added_count} baris baru ditambahkan).",
         )
-    except Exception as exc:
+    except UnicodeDecodeError:
+        messages.error(request, "Encoding file CSV harus UTF-8.")
+    except pd.errors.EmptyDataError:
+        messages.error(request, "File CSV kosong atau tidak memiliki header yang valid.")
+    except (ValueError, pd.errors.ParserError) as exc:
         messages.error(request, f"Gagal memproses CSV: {exc}")
+    except Exception:
+        logger.exception("Gagal menyimpan hasil unggah CSV ke database.")
+        messages.error(request, "Terjadi kesalahan internal saat memproses file CSV.")
 
     return redirect("index")
 
 
 @login_required
 def export_csv_view(request):
-    df, _, _ = _get_filtered_dataframe(request)
-    response = HttpResponse(content_type="text/csv")
+    df, _, _ = _get_filtered_dataframe(request, include_window=False)
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = 'attachment; filename="laporan_kurs_komoditas.csv"'
 
     writer = csv.writer(response)
@@ -952,19 +1162,42 @@ def export_csv_view(request):
         ]
     )
     if not df.empty:
-        for _, r in df.iterrows():
+        export_cols = [
+            "tanggal",
+            "tahun",
+            "bulan",
+            "kategori",
+            "komoditas",
+            "kurs_usd_idr",
+            "harga_usd",
+            "harga_idr",
+            "daily_return_kurs_pct",
+            "daily_return_komoditas_pct",
+        ]
+        for (
+            tanggal,
+            tahun,
+            bulan,
+            kategori,
+            komoditas,
+            kurs_usd_idr,
+            harga_usd,
+            harga_idr,
+            ret_kurs,
+            ret_kom,
+        ) in df[export_cols].itertuples(index=False, name=None):
             writer.writerow(
                 [
-                    r["tanggal"].strftime("%Y-%m-%d"),
-                    r["tahun"],
-                    r["bulan"],
-                    r["kategori"],
-                    r["komoditas"],
-                    round(r["kurs_usd_idr"], 2),
-                    round(r["harga_usd"], 4),
-                    round(r["harga_idr"], 2),
-                    round(r["daily_return_kurs_pct"], 4),
-                    round(r["daily_return_komoditas_pct"], 4),
+                    tanggal.strftime("%Y-%m-%d"),
+                    int(tahun),
+                    int(bulan),
+                    _csv_safe_cell(kategori),
+                    _csv_safe_cell(komoditas),
+                    round(float(kurs_usd_idr), 2),
+                    round(float(harga_usd), 4),
+                    round(float(harga_idr), 2),
+                    "" if pd.isna(ret_kurs) else round(float(ret_kurs), 4),
+                    "" if pd.isna(ret_kom) else round(float(ret_kom), 4),
                 ]
             )
     return response
@@ -972,7 +1205,7 @@ def export_csv_view(request):
 
 @login_required
 def export_pdf_view(request):
-    df, _, filter_ctx = _get_filtered_dataframe(request)
+    df, _, filter_ctx = _get_filtered_dataframe(request, include_window=False)
     kpis = compute_kpis(df)
     insights = compute_insights(df)
 
@@ -984,19 +1217,27 @@ def export_pdf_view(request):
     elements.append(Paragraph("Laporan Analitik Nilai Tukar USD/IDR & Harga Komoditas Global", styles["Title"]))
     elements.append(
         Paragraph(
-            f"Periode: {escape(filter_ctx['start_date'])} s.d. {escape(filter_ctx['end_date'])} | "
+            f"Periode: {escape(filter_ctx['start_date'] or '-')} s.d. {escape(filter_ctx['end_date'] or '-')} | "
             f"Kategori: {escape(filter_ctx['kategori'])} | Komoditas: {escape(filter_ctx['komoditas'])}",
             styles["Normal"],
         )
     )
     elements.append(Spacer(1, 14))
 
+    if kpis["is_multi_commodity"]:
+        harga_label = "Rata-rata Indeks Harga (Base=100)"
+        harga_value = kpis["avg_norm_index_fmt"]
+    else:
+        harga_label = "Rata-rata Harga Konversi (IDR)"
+        harga_value = f"Rp {kpis['avg_harga_idr_fmt']}"
+
     kpi_data = [
         ["Indikator Utama (KPI)", "Nilai"],
         ["Rata-rata Kurs USD/IDR", f"Rp {kpis['avg_kurs_fmt']}"],
-        ["Perubahan Kurs Periode Terpilih", f"{fmt_id_signed(kpis['kurs_change_pct'], 2)}%"],
-        ["Rata-rata Harga Konversi (IDR)", f"Rp {kpis['avg_harga_idr_fmt']}"],
-        ["Volatilitas Harian Tertinggi", f"{fmt_id(kpis['max_volatility_pct'], 2)}% ({kpis['max_volatility_label']})"],
+        ["Perubahan Kurs Periode Terpilih", f"{kpis['kurs_change_pct_fmt']}%"],
+        [harga_label, harga_value],
+        ["Korelasi Kurs vs IDR (Level / Return)", f"r = {kpis['corr_pearson_fmt']} / {kpis['corr_return_pearson_fmt']}"],
+        ["Volatilitas Harian Tertinggi", f"{kpis['max_volatility_pct_fmt']}% ({kpis['max_volatility_label']})"],
     ]
 
     kpi_table = Table(kpi_data, colWidths=[240, 260])
@@ -1015,10 +1256,13 @@ def export_pdf_view(request):
     elements.append(Spacer(1, 16))
 
     elements.append(Paragraph("Ringkasan Insight Analitik", styles["Heading2"]))
-    for item in insights:
-        elements.append(Paragraph(f"<b>{escape(item['judul'])}</b> ({escape(item['angka'])})", styles["Normal"]))
-        elements.append(Paragraph(escape(item["temuan"]), styles["Normal"]))
-        elements.append(Spacer(1, 8))
+    if insights:
+        for item in insights:
+            elements.append(Paragraph(f"<b>{escape(item['judul'])}</b> ({escape(item['angka'])})", styles["Normal"]))
+            elements.append(Paragraph(escape(item["temuan"]), styles["Normal"]))
+            elements.append(Spacer(1, 8))
+    else:
+        elements.append(Paragraph("Belum ada data pada filter aktif untuk menghasilkan insight.", styles["Normal"]))
 
     doc.build(elements)
     buffer.seek(0)
@@ -1030,7 +1274,7 @@ def export_pdf_view(request):
 
 @login_required
 def eda_view(request):
-    df, _, filter_ctx = _get_filtered_dataframe(request)
+    df, _, filter_ctx = _get_filtered_dataframe(request, include_window=False)
     eda_data = compute_eda(df)
     context = {
         "active_page": "eda",
@@ -1042,7 +1286,7 @@ def eda_view(request):
 
 @login_required
 def insight_view(request):
-    df, _, filter_ctx = _get_filtered_dataframe(request)
+    df, _, filter_ctx = _get_filtered_dataframe(request, include_window=False)
     insights = compute_insights(df)
     context = {
         "active_page": "insight",
@@ -1054,34 +1298,60 @@ def insight_view(request):
 
 @login_required
 def about_view(request):
-    total_records = KomoditasKurs.objects.count()
+    total_records = KomoditasKurs.objects.filter(tanggal__lte=dj_timezone.localdate()).count()
     context = {
         "active_page": "about",
         "total_records": fmt_id(total_records, 0),
     }
     return render(request, "dashboard/about.html", context)
 
-
 ================================================================================
 FILE: dashboard/management/commands/init_data.py
 ================================================================================
 
+import os
 from pathlib import Path
 import pandas as pd
 from django.conf import settings
-from django.contrib.auth.models import User
-from django.core.management.base import BaseCommand
+from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
 from dashboard.models import KomoditasKurs
 from dashboard.services.data_pipeline import clean_raw_dataframe
 
 
 class Command(BaseCommand):
-    help = "Membuat akun admin default dan mengimpor CSV komoditas ke database."
+    help = "Membuat akun superuser dari environment variable dan mengimpor CSV komoditas ke database."
 
     def handle(self, *args, **options):
-        if not User.objects.filter(username="admin").exists():
-            User.objects.create_superuser("admin", "admin@example.com", "admin123")
-            self.stdout.write(self.style.SUCCESS("Akun default dibuat: admin / admin123"))
+        admin_username = os.environ.get("DJANGO_SUPERUSER_USERNAME", "").strip()
+        admin_email = os.environ.get("DJANGO_SUPERUSER_EMAIL", "").strip()
+        admin_password = os.environ.get("DJANGO_SUPERUSER_PASSWORD", "")
+
+        if admin_username and admin_password:
+            user_model = get_user_model()
+            if not user_model.objects.filter(username=admin_username).exists():
+                candidate = user_model(username=admin_username, email=admin_email)
+                try:
+                    validate_password(admin_password, user=candidate)
+                except ValidationError as exc:
+                    raise CommandError(" ".join(exc.messages))
+                user_model.objects.create_superuser(admin_username, admin_email, admin_password)
+                self.stdout.write(
+                    self.style.SUCCESS(f"Akun superuser '{admin_username}' berhasil dibuat.")
+                )
+        elif admin_username or admin_password:
+            raise CommandError(
+                "Set kedua variabel DJANGO_SUPERUSER_USERNAME dan DJANGO_SUPERUSER_PASSWORD."
+            )
+        else:
+            self.stdout.write(
+                self.style.WARNING(
+                    "Akun admin default tidak dibuat otomatis. Set DJANGO_SUPERUSER_USERNAME dan DJANGO_SUPERUSER_PASSWORD atau jalankan 'python manage.py createsuperuser'."
+                )
+            )
 
         primary_csv = Path(settings.BASE_DIR) / "data" / "komoditas_kurs_2021_2026.csv"
         fallback_csv = Path(settings.BASE_DIR) / "dataset_kurs_komoditas.csv"
@@ -1099,8 +1369,10 @@ class Command(BaseCommand):
             self.stdout.write("Database sudah berisi data. Melewati impor awal.")
             return
 
-        df_raw = pd.read_csv(csv_path)
+        df_raw = pd.read_csv(csv_path, encoding="utf-8-sig")
         df_clean = clean_raw_dataframe(df_raw)
+        if df_clean.empty:
+            raise CommandError(f"Tidak ada baris valid yang dapat diimpor dari {csv_path.name}.")
 
         objs = []
         for _, row in df_clean.iterrows():
@@ -1120,11 +1392,12 @@ class Command(BaseCommand):
                 )
             )
 
-        KomoditasKurs.objects.bulk_create(objs, batch_size=1000)
-        self.stdout.write(
-            self.style.SUCCESS(f"Berhasil mengimpor {len(objs)} baris dari {csv_path.name} ke SQLite.")
-        )
+        with transaction.atomic():
+            KomoditasKurs.objects.bulk_create(objs, batch_size=1000)
 
+        self.stdout.write(
+            self.style.SUCCESS(f"Berhasil mengimpor {len(objs)} baris dari {csv_path.name} ke database.")
+        )
 
 ================================================================================
 FILE: dashboard/migrations/0001_initial.py
@@ -1202,6 +1475,41 @@ class Migration(migrations.Migration):
 
 
 ================================================================================
+FILE: dashboard/migrations/0003_alter_komoditaskurs_unique_together_and_more.py
+================================================================================
+
+# Generated by Django 5.2.20 on 2026-12-22 06:26
+
+from django.db import migrations, models
+
+
+class Migration(migrations.Migration):
+
+    dependencies = [
+        ('dashboard', '0002_beritakomoditas'),
+    ]
+
+    operations = [
+        migrations.AlterUniqueTogether(
+            name='komoditaskurs',
+            unique_together=set(),
+        ),
+        migrations.AddIndex(
+            model_name='beritakomoditas',
+            index=models.Index(fields=['komoditas', '-tanggal', '-id'], name='idx_berita_kom_tgl_id'),
+        ),
+        migrations.AddIndex(
+            model_name='komoditaskurs',
+            index=models.Index(fields=['komoditas', 'tanggal'], name='idx_komkurs_kom_tgl'),
+        ),
+        migrations.AddConstraint(
+            model_name='komoditaskurs',
+            constraint=models.UniqueConstraint(fields=('tanggal', 'komoditas'), name='unique_komoditas_kurs_tanggal_komoditas'),
+        ),
+    ]
+
+
+================================================================================
 FILE: dashboard/migrations/__init__.py
 ================================================================================
 
@@ -1267,13 +1575,18 @@ def get_commodity_meta(nama: str) -> dict:
 
 
 def fmt_id(value: float, decimals: int = 2) -> str:
-    formatted = f"{float(value):,.{decimals}f}"
+    val = float(value)
+    if not np.isfinite(val) or round(val, decimals) == 0:
+        val = 0.0
+    formatted = f"{val:,.{decimals}f}"
     return formatted.replace(",", "X").replace(".", ",").replace("X", ".")
 
 
 def fmt_id_signed(value: float, decimals: int = 2) -> str:
     val = float(value)
-    sign = "+" if val >= 0 else "-"
+    if not np.isfinite(val) or round(val, decimals) == 0:
+        return fmt_id(0.0, decimals)
+    sign = "+" if val > 0 else "-"
     return f"{sign}{fmt_id(abs(val), decimals)}"
 
 
@@ -1282,24 +1595,46 @@ def clean_raw_dataframe(df_raw: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame(columns=REQUIRED_COLUMNS)
 
     df = df_raw.copy()
-    df.columns = [str(c).strip().lower().replace(" ", "_") for c in df.columns]
+    df.columns = [
+        str(c).replace("\ufeff", "").strip().lower().replace(" ", "_")
+        for c in df.columns
+    ]
 
     missing_cols = [c for c in REQUIRED_COLUMNS if c not in df.columns]
     if missing_cols:
         raise ValueError(f"Kolom wajib tidak ditemukan pada CSV: {', '.join(missing_cols)}")
 
     df = df[REQUIRED_COLUMNS].copy()
-    df["tanggal"] = pd.to_datetime(df["tanggal"], errors="coerce")
-    if getattr(df["tanggal"].dt, "tz", None) is not None:
-        df["tanggal"] = df["tanggal"].dt.tz_localize(None)
+    parsed_tanggal = pd.to_datetime(df["tanggal"], errors="coerce")
+    if isinstance(parsed_tanggal.dtype, pd.DatetimeTZDtype):
+        df["tanggal"] = (
+            parsed_tanggal.dt.tz_convert("Asia/Jakarta")
+            .dt.tz_localize(None)
+            .dt.normalize()
+        )
+    elif pd.api.types.is_datetime64_any_dtype(parsed_tanggal):
+        df["tanggal"] = parsed_tanggal.dt.normalize()
+    else:
+        parsed_utc = pd.to_datetime(df["tanggal"], errors="coerce", utc=True)
+        df["tanggal"] = (
+            parsed_utc.dt.tz_convert("Asia/Jakarta")
+            .dt.tz_localize(None)
+            .dt.normalize()
+        )
 
-    df["kategori"] = df["kategori"].astype(str).str.strip()
-    df["komoditas"] = df["komoditas"].astype(str).str.strip()
     df["kurs_usd_idr"] = pd.to_numeric(df["kurs_usd_idr"], errors="coerce")
     df["harga_usd"] = pd.to_numeric(df["harga_usd"], errors="coerce")
 
-    df = df.dropna(subset=REQUIRED_COLUMNS)
-    df = df[(df["kurs_usd_idr"] > 0) & (df["harga_usd"] > 0)]
+    df = df.dropna(subset=REQUIRED_COLUMNS).copy()
+    df["kategori"] = df["kategori"].astype(str).str.strip()
+    df["komoditas"] = df["komoditas"].astype(str).str.strip()
+
+    df = df[
+        np.isfinite(df["kurs_usd_idr"])
+        & np.isfinite(df["harga_usd"])
+        & (df["kurs_usd_idr"] > 0)
+        & (df["harga_usd"] > 0)
+    ]
     df = df[(df["kategori"] != "") & (df["komoditas"] != "")]
 
     df = df.sort_values(["komoditas", "tanggal"]).drop_duplicates(
@@ -1308,58 +1643,183 @@ def clean_raw_dataframe(df_raw: pd.DataFrame) -> pd.DataFrame:
     return df.reset_index(drop=True)
 
 
+def reanchor_norm_index(df: pd.DataFrame) -> pd.DataFrame:
+    if df is None or df.empty:
+        return pd.DataFrame() if df is None else df.copy()
+
+    out = df.sort_values(["komoditas", "tanggal"]).reset_index(drop=True).copy()
+    first_harga = out.groupby("komoditas")["harga_idr"].transform("first")
+    first_usd = out.groupby("komoditas")["harga_usd"].transform("first")
+    out["norm_index"] = np.where(
+        first_harga > 0, (out["harga_idr"] / first_harga) * 100.0, 100.0
+    )
+    out["norm_index_usd"] = np.where(
+        first_usd > 0, (out["harga_usd"] / first_usd) * 100.0, 100.0
+    )
+    return out
+
+
 def enrich_dataframe(df: pd.DataFrame) -> pd.DataFrame:
     if df is None or df.empty:
         return pd.DataFrame()
 
-    out = df.copy()
-    out["tanggal"] = pd.to_datetime(out["tanggal"])
+    out = df.drop(columns=["daily_return_kurs_pct"], errors="ignore").copy()
+    out["tanggal"] = pd.to_datetime(out["tanggal"]).dt.normalize()
     out["kurs_usd_idr"] = pd.to_numeric(out["kurs_usd_idr"], errors="coerce")
     out["harga_usd"] = pd.to_numeric(out["harga_usd"], errors="coerce")
     out = out.sort_values(["komoditas", "tanggal"]).reset_index(drop=True)
 
     out["harga_idr"] = out["harga_usd"] * out["kurs_usd_idr"]
-    out["tahun"] = out["tanggal"].dt.year
-    out["bulan"] = out["tanggal"].dt.month
+    out["tahun"] = out["tanggal"].dt.year.astype(int)
+    out["bulan"] = out["tanggal"].dt.month.astype(int)
 
-    out["daily_return_kurs_pct"] = (
-        out.groupby("komoditas")["kurs_usd_idr"].pct_change().fillna(0.0) * 100.0
+    kurs_daily = (
+        out[["tanggal", "kurs_usd_idr"]]
+        .dropna(subset=["kurs_usd_idr"])
+        .groupby("tanggal", as_index=False)["kurs_usd_idr"]
+        .mean()
+        .sort_values("tanggal")
+    )
+    kurs_daily["daily_return_kurs_pct"] = kurs_daily["kurs_usd_idr"].pct_change() * 100.0
+    out = out.merge(
+        kurs_daily[["tanggal", "daily_return_kurs_pct"]],
+        on="tanggal",
+        how="left",
+    )
+    out = out.sort_values(["komoditas", "tanggal"]).reset_index(drop=True)
+
+    out["daily_return_usd_pct"] = (
+        out.groupby("komoditas")["harga_usd"].pct_change() * 100.0
     )
     out["daily_return_komoditas_pct"] = (
-        out.groupby("komoditas")["harga_idr"].pct_change().fillna(0.0) * 100.0
+        out.groupby("komoditas")["harga_idr"].pct_change() * 100.0
     )
 
-    first_harga = out.groupby("komoditas")["harga_idr"].transform("first")
-    out["norm_index"] = np.where(
-        first_harga > 0, (out["harga_idr"] / first_harga) * 100.0, 100.0
+    return reanchor_norm_index(out)
+
+
+def _allocate_int_percentages(values: list[float], target_sum: int = 100) -> list[int]:
+    total = float(sum(values))
+    if not values or total <= 0:
+        return [0 for _ in values]
+    exact = [(float(v) / total) * target_sum for v in values]
+    floors = [int(np.floor(x)) for x in exact]
+    remainder = target_sum - sum(floors)
+    order = sorted(
+        range(len(values)),
+        key=lambda i: (exact[i] - floors[i], exact[i]),
+        reverse=True,
     )
-    return out
+    for idx in order[:remainder]:
+        floors[idx] += 1
+    return floors
+
+
+def _safe_pearson(s1: pd.Series, s2: pd.Series) -> float:
+    aligned = (
+        pd.concat([s1.rename("a"), s2.rename("b")], axis=1)
+        .replace([np.inf, -np.inf], np.nan)
+        .dropna()
+    )
+    if len(aligned) < 2:
+        return 0.0
+    if aligned["a"].nunique() < 2 or aligned["b"].nunique() < 2:
+        return 0.0
+    val = float(aligned["a"].corr(aligned["b"]))
+    return 0.0 if pd.isna(val) or not np.isfinite(val) else val
+
+
+def _compute_correlation_summary(df: pd.DataFrame) -> dict:
+    if df is None or df.empty:
+        return {
+            "is_multi": False,
+            "r_level_usd": 0.0,
+            "r_level_idr": 0.0,
+            "r_return_usd": 0.0,
+            "r_return_idr": 0.0,
+        }
+
+    work = df.sort_values(["komoditas", "tanggal"]).reset_index(drop=True)
+    if "daily_return_usd_pct" not in work.columns or "daily_return_kurs_pct" not in work.columns:
+        work = enrich_dataframe(work)
+    else:
+        work = reanchor_norm_index(work)
+
+    if work["komoditas"].nunique() > 1:
+        composite_ts = (
+            work.groupby("tanggal", as_index=False)
+            .agg(
+                kurs_usd_idr=("kurs_usd_idr", "mean"),
+                norm_usd=("norm_index_usd", "mean"),
+                norm_idr=("norm_index", "mean"),
+                daily_return_kurs_pct=("daily_return_kurs_pct", "mean"),
+                daily_return_usd_pct=("daily_return_usd_pct", "mean"),
+                daily_return_komoditas_pct=("daily_return_komoditas_pct", "mean"),
+            )
+            .sort_values("tanggal")
+        )
+        return {
+            "is_multi": True,
+            "r_level_usd": _safe_pearson(composite_ts["kurs_usd_idr"], composite_ts["norm_usd"]),
+            "r_level_idr": _safe_pearson(composite_ts["kurs_usd_idr"], composite_ts["norm_idr"]),
+            "r_return_usd": _safe_pearson(
+                composite_ts["daily_return_kurs_pct"],
+                composite_ts["daily_return_usd_pct"],
+            ),
+            "r_return_idr": _safe_pearson(
+                composite_ts["daily_return_kurs_pct"],
+                composite_ts["daily_return_komoditas_pct"],
+            ),
+        }
+
+    return {
+        "is_multi": False,
+        "r_level_usd": _safe_pearson(work["kurs_usd_idr"], work["harga_usd"]),
+        "r_level_idr": _safe_pearson(work["kurs_usd_idr"], work["harga_idr"]),
+        "r_return_usd": _safe_pearson(
+            work["daily_return_kurs_pct"],
+            work["daily_return_usd_pct"],
+        ),
+        "r_return_idr": _safe_pearson(
+            work["daily_return_kurs_pct"],
+            work["daily_return_komoditas_pct"],
+        ),
+    }
 
 
 def compute_kpis(df: pd.DataFrame) -> dict:
     if df is None or df.empty:
         return {
+            "is_multi_commodity": False,
             "avg_kurs": 0.0,
             "avg_kurs_fmt": "0,00",
             "latest_kurs_fmt": "0,00",
             "kurs_change_pct": 0.0,
-            "kurs_change_pct_fmt": "+0,00",
+            "kurs_change_pct_fmt": "0,00",
             "avg_harga_idr": 0.0,
             "avg_harga_idr_fmt": "0",
             "latest_harga_idr_fmt": "0",
             "latest_harga_usd_fmt": "0,00",
+            "avg_norm_index": 100.0,
+            "avg_norm_index_fmt": "100,0",
+            "latest_norm_index_fmt": "100,0",
             "harga_change_pct": 0.0,
-            "harga_change_pct_fmt": "+0,00",
+            "harga_change_pct_fmt": "0,00",
             "max_volatility_pct": 0.0,
             "max_volatility_pct_fmt": "0,00",
             "max_volatility_label": "-",
             "corr_pearson": 0.0,
-            "corr_pearson_fmt": "+0,00",
+            "corr_pearson_fmt": "0,00",
+            "corr_return_pearson": 0.0,
+            "corr_return_pearson_fmt": "0,00",
+            "corr_level_usd": 0.0,
+            "corr_level_usd_fmt": "0,00",
             "total_rows": 0,
             "total_rows_fmt": "0",
         }
 
-    df_sorted = df.sort_values(["tanggal", "komoditas"]).reset_index(drop=True)
+    df_sorted = reanchor_norm_index(df)
+    df_sorted = df_sorted.sort_values(["tanggal", "komoditas"]).reset_index(drop=True)
 
     kurs_ts = (
         df_sorted.groupby("tanggal", as_index=False)["kurs_usd_idr"]
@@ -1371,7 +1831,16 @@ def compute_kpis(df: pd.DataFrame) -> dict:
     last_kurs = float(kurs_ts["kurs_usd_idr"].iloc[-1])
     kurs_change_pct = ((last_kurs - first_kurs) / first_kurs) * 100.0 if first_kurs > 0 else 0.0
 
-    if df_sorted["komoditas"].nunique() > 1:
+    is_multi = df_sorted["komoditas"].nunique() > 1
+    composite_norm = (
+        df_sorted.groupby("tanggal")["norm_index"]
+        .mean()
+        .sort_index()
+    )
+    avg_norm_index = float(composite_norm.mean())
+    latest_norm_index = float(composite_norm.iloc[-1])
+
+    if is_multi:
         grouped_kom = df_sorted.groupby("komoditas")
         avg_harga_idr = float(grouped_kom["harga_idr"].mean().mean())
 
@@ -1391,26 +1860,6 @@ def compute_kpis(df: pd.DataFrame) -> dict:
             harga_change_pct = float(kom_returns.mean())
         else:
             harga_change_pct = 0.0
-
-        first_harga_aligned = grouped_kom["harga_idr"].transform("first")
-        norm_values = np.where(
-            first_harga_aligned > 0,
-            (df_sorted["harga_idr"] / first_harga_aligned) * 100.0,
-            100.0,
-        )
-        composite_ts = (
-            pd.DataFrame(
-                {
-                    "tanggal": df_sorted["tanggal"],
-                    "kurs_usd_idr": df_sorted["kurs_usd_idr"],
-                    "norm_index": norm_values,
-                }
-            )
-            .groupby("tanggal", as_index=False)
-            .mean()
-            .sort_values("tanggal")
-        )
-        corr_val = float(composite_ts["kurs_usd_idr"].corr(composite_ts["norm_index"]))
     else:
         avg_harga_idr = float(df_sorted["harga_idr"].mean())
         first_row = df_sorted.iloc[0]
@@ -1421,17 +1870,23 @@ def compute_kpis(df: pd.DataFrame) -> dict:
         last_usd = float(last_row["harga_usd"])
         harga_change_pct = ((last_idr - first_idr) / first_idr) * 100.0 if first_idr > 0 else 0.0
 
-        corr_val = float(df_sorted["kurs_usd_idr"].corr(df_sorted["harga_idr"]))
+    corr_summary = _compute_correlation_summary(df_sorted)
+    corr_val = corr_summary["r_level_idr"]
+    corr_ret_val = corr_summary["r_return_idr"]
+    corr_usd_val = corr_summary["r_level_usd"]
 
-    abs_ret = df_sorted["daily_return_komoditas_pct"].abs().fillna(0.0)
-    max_idx = abs_ret.idxmax()
-    max_row = df_sorted.loc[max_idx]
-    max_vol = float(abs_ret.max())
-
-    if pd.isna(corr_val):
-        corr_val = 0.0
+    abs_ret = df_sorted["daily_return_komoditas_pct"].abs()
+    if abs_ret.notna().any():
+        max_idx = abs_ret.idxmax()
+        max_row = df_sorted.loc[max_idx]
+        max_vol = float(abs_ret.loc[max_idx])
+        max_vol_label = f"{max_row['komoditas']} ({max_row['tanggal'].strftime('%d %b %Y')})"
+    else:
+        max_vol = 0.0
+        max_vol_label = "-"
 
     return {
+        "is_multi_commodity": is_multi,
         "avg_kurs": round(avg_kurs, 2),
         "avg_kurs_fmt": fmt_id(avg_kurs, 2),
         "latest_kurs_fmt": fmt_id(last_kurs, 2),
@@ -1441,13 +1896,20 @@ def compute_kpis(df: pd.DataFrame) -> dict:
         "avg_harga_idr_fmt": fmt_id(avg_harga_idr, 0),
         "latest_harga_idr_fmt": fmt_id(last_idr, 0),
         "latest_harga_usd_fmt": fmt_id(last_usd, 2),
+        "avg_norm_index": round(avg_norm_index, 1),
+        "avg_norm_index_fmt": fmt_id(avg_norm_index, 1),
+        "latest_norm_index_fmt": fmt_id(latest_norm_index, 1),
         "harga_change_pct": round(harga_change_pct, 2),
         "harga_change_pct_fmt": fmt_id_signed(harga_change_pct, 2),
         "max_volatility_pct": round(max_vol, 2),
         "max_volatility_pct_fmt": fmt_id(max_vol, 2),
-        "max_volatility_label": f"{max_row['komoditas']} ({max_row['tanggal'].strftime('%d %b %Y')})",
-        "corr_pearson": round(corr_val, 2),
-        "corr_pearson_fmt": fmt_id_signed(corr_val, 2),
+        "max_volatility_label": max_vol_label,
+        "corr_pearson": round(corr_val, 3),
+        "corr_pearson_fmt": fmt_id_signed(corr_val, 3),
+        "corr_return_pearson": round(corr_ret_val, 3),
+        "corr_return_pearson_fmt": fmt_id_signed(corr_ret_val, 3),
+        "corr_level_usd": round(corr_usd_val, 3),
+        "corr_level_usd_fmt": fmt_id_signed(corr_usd_val, 3),
         "total_rows": int(len(df_sorted)),
         "total_rows_fmt": fmt_id(len(df_sorted), 0),
     }
@@ -1502,41 +1964,39 @@ def compute_bento_summary(df_all: pd.DataFrame, df_active: pd.DataFrame) -> dict
             }
         )
 
-    sector_source = source_cards_df
     sector_palette = [
         {"dot_class": "bg-[#0072B2]", "bar_color": "#0072B2"},
         {"dot_class": "bg-[#D55E00]", "bar_color": "#D55E00"},
         {"dot_class": "bg-[#009E73]", "bar_color": "#009E73"},
         {"dot_class": "bg-[#CC79A7]", "bar_color": "#CC79A7"},
     ]
-    sector_counts = sector_source.groupby("kategori")["harga_idr"].agg(["count", "mean"])
-    total_obs = int(sector_counts["count"].sum()) or 1
+    sector_counts = source_cards_df.groupby("kategori")["harga_idr"].agg(["count", "mean"])
+    counts_list = [int(v) for v in sector_counts["count"].tolist()]
+    total_obs = sum(counts_list) or 1
+    total_ticks = 30
+
+    pct_ints = _allocate_int_percentages(counts_list, target_sum=100)
+    tick_counts = _allocate_int_percentages(counts_list, target_sum=total_ticks)
 
     sector_breakdown = []
     allocation_ticks = []
-    total_ticks = 30
 
     for idx, (kat, row) in enumerate(sector_counts.iterrows()):
         style = sector_palette[idx % len(sector_palette)]
         cnt = int(row["count"])
         pct_num = round((cnt / total_obs) * 100, 1)
-        tick_count = max(1, round((cnt / total_obs) * total_ticks))
-        allocation_ticks.extend([style["bar_color"]] * tick_count)
+        allocation_ticks.extend([style["bar_color"]] * tick_counts[idx])
         sector_breakdown.append(
             {
                 "kategori": kat,
                 "count": fmt_id(cnt, 0),
                 "avg_idr": fmt_id(float(row["mean"]), 0),
-                "pct": fmt_id(pct_num, 0),
+                "pct": fmt_id(pct_ints[idx], 0),
                 "pct_num": pct_num,
                 "dot_class": style["dot_class"],
                 "bar_color": style["bar_color"],
             }
         )
-
-    allocation_ticks = allocation_ticks[:total_ticks]
-    while len(allocation_ticks) < total_ticks and allocation_ticks:
-        allocation_ticks.append(allocation_ticks[-1])
 
     return {
         "commodity_cards": commodity_cards,
@@ -1566,55 +2026,210 @@ def _clip_resampled_dates(resampled: pd.DataFrame, max_dt: pd.Timestamp) -> pd.D
     return out[~out.index.duplicated(keep="last")]
 
 
-def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua", df_ref: pd.DataFrame | None = None) -> dict:
+def _build_normalized_series_points(
+    frame: pd.DataFrame,
+    value_col: str,
+    resample_rule: str | None,
+) -> tuple[list[str], list[float]] | None:
+    g = frame[["tanggal", value_col]].dropna(subset=[value_col]).sort_values("tanggal")
+    g = g.drop_duplicates(subset=["tanggal"], keep="last")
+    if g.empty:
+        return None
+    base_val = float(g[value_col].iloc[0])
+    if base_val <= 0:
+        return None
+
+    first_date = g["tanggal"].iloc[0]
+    series_max_dt = g["tanggal"].max()
+    g = g.copy()
+    g["norm_val"] = (g[value_col] / base_val) * 100.0
+
+    if resample_rule:
+        resampled = _clip_resampled_dates(
+            g.set_index("tanggal")[["norm_val"]].resample(resample_rule).last().dropna(),
+            series_max_dt,
+        ).reset_index()
+        if resampled.empty:
+            return None
+        if resampled["tanggal"].iloc[0] > first_date:
+            anchor = pd.DataFrame({"tanggal": [first_date], "norm_val": [100.0]})
+            out = pd.concat([anchor, resampled], ignore_index=True)
+        else:
+            resampled.loc[0, "norm_val"] = 100.0
+            out = resampled
+    else:
+        out = g[["tanggal", "norm_val"]]
+
+    return (
+        out["tanggal"].dt.strftime("%Y-%m-%d").tolist(),
+        out["norm_val"].round(2).tolist(),
+    )
+
+
+_MONTH_NAMES_ID = {
+    1: "Jan",
+    2: "Feb",
+    3: "Mar",
+    4: "Apr",
+    5: "Mei",
+    6: "Jun",
+    7: "Jul",
+    8: "Agu",
+    9: "Sep",
+    10: "Okt",
+    11: "Nov",
+    12: "Des",
+}
+
+
+def _format_date_id(dt: pd.Timestamp) -> str:
+    return f"{dt.day:02d} {_MONTH_NAMES_ID[dt.month]} {dt.year}"
+
+
+def _build_date_axis_ticks(
+    start_dt: pd.Timestamp,
+    end_dt: pd.Timestamp,
+    max_ticks: int = 8,
+) -> tuple[list[str], list[str]]:
+    start_norm = pd.to_datetime(start_dt).normalize()
+    end_norm = pd.to_datetime(end_dt).normalize()
+    if start_norm > end_norm:
+        start_norm, end_norm = end_norm, start_norm
+
+    span_days = int((end_norm - start_norm).days)
+    if span_days <= 0:
+        return [start_norm.strftime("%Y-%m-%d")], [_format_date_id(start_norm)]
+
+    if span_days > 1400:
+        min_gap_days = max(1, int(span_days * 0.08))
+        inner_dates = []
+        for year in range(start_norm.year + 1, end_norm.year + 1):
+            boundary = pd.Timestamp(year=year, month=1, day=1)
+            if (boundary - start_norm).days >= min_gap_days and (end_norm - boundary).days >= min_gap_days:
+                inner_dates.append(boundary)
+        candidates = [start_norm] + inner_dates + [end_norm]
+        if len(candidates) > max_ticks:
+            sample_idx = np.unique(
+                np.round(np.linspace(0, len(candidates) - 1, num=max_ticks)).astype(int)
+            )
+            candidates = [candidates[int(i)] for i in sample_idx]
+    else:
+        target_periods = min(7, span_days + 1)
+        raw_dates = pd.date_range(start=start_norm, end=end_norm, periods=target_periods).normalize()
+        candidates = []
+        for dt in raw_dates:
+            if not candidates or dt > candidates[-1]:
+                candidates.append(dt)
+        if candidates[-1] != end_norm:
+            candidates[-1] = end_norm
+
+    tickvals = [dt.strftime("%Y-%m-%d") for dt in candidates]
+    ticktext = [_format_date_id(dt) for dt in candidates]
+    return tickvals, ticktext
+
+
+def build_charts_payload(
+    df: pd.DataFrame,
+    filters_komoditas: str = "Semua",
+    df_ref: pd.DataFrame | None = None,
+    range_key: str = "ALL",
+    axis_start_dt: pd.Timestamp | None = None,
+    axis_end_dt: pd.Timestamp | None = None,
+) -> dict:
     if df is None or df.empty:
         return {}
 
-    max_dt = df["tanggal"].max()
-    span_days = int((max_dt - df["tanggal"].min()).days)
-    is_single_commodity = filters_komoditas != "Semua" and len(df["komoditas"].unique()) == 1
+    work = reanchor_norm_index(df)
+    min_dt = work["tanggal"].min()
+    max_dt = work["tanggal"].max()
+    span_days = int((max_dt - min_dt).days)
+    is_single_commodity = filters_komoditas != "Semua" and work["komoditas"].nunique() == 1
+
+    eff_axis_start = (
+        min_dt
+        if axis_start_dt is None
+        else pd.to_datetime(axis_start_dt).normalize()
+    )
+    eff_axis_end = (
+        max_dt
+        if axis_end_dt is None
+        else pd.to_datetime(axis_end_dt).normalize()
+    )
+    if eff_axis_start > eff_axis_end:
+        eff_axis_start, eff_axis_end = eff_axis_end, eff_axis_start
+
+    x_tickvals, x_ticktext = _build_date_axis_ticks(eff_axis_start, eff_axis_end)
+    if eff_axis_start == eff_axis_end:
+        axis_start_str = eff_axis_start.strftime("%Y-%m-%d 00:00:00")
+        axis_end_str = eff_axis_end.strftime("%Y-%m-%d 23:59:59")
+    else:
+        axis_start_str = eff_axis_start.strftime("%Y-%m-%d")
+        axis_end_str = eff_axis_end.strftime("%Y-%m-%d")
 
     if is_single_commodity:
         ts = (
-            df[["tanggal", "kurs_usd_idr", "harga_idr", "daily_return_komoditas_pct"]]
+            work[["tanggal", "kurs_usd_idr", "harga_idr", "daily_return_komoditas_pct"]]
             .sort_values("tanggal")
             .set_index("tanggal")
         )
         if span_days > 365:
+            first_row_df = ts.iloc[[0]].copy()
+            first_row_df["daily_return_komoditas_pct"] = (
+                first_row_df["daily_return_komoditas_pct"].abs().fillna(0.0)
+            )
             ts = ts.resample("W-FRI").agg(
                 kurs_usd_idr=("kurs_usd_idr", "last"),
                 harga_idr=("harga_idr", "last"),
-                daily_return_komoditas_pct=("daily_return_komoditas_pct", lambda s: float(s.abs().max())),
-            ).dropna()
+                daily_return_komoditas_pct=(
+                    "daily_return_komoditas_pct",
+                    lambda s: float(s.abs().max()) if s.notna().any() else 0.0,
+                ),
+            ).dropna(subset=["kurs_usd_idr", "harga_idr"])
             ts = _clip_resampled_dates(ts, max_dt)
+            if ts.empty:
+                ts = first_row_df
+            elif ts.index[0] > first_row_df.index[0]:
+                ts = pd.concat([first_row_df, ts]).sort_index()
         else:
-            ts["daily_return_komoditas_pct"] = ts["daily_return_komoditas_pct"].abs()
+            ts["daily_return_komoditas_pct"] = ts["daily_return_komoditas_pct"].abs().fillna(0.0)
         ts = ts.reset_index()
         sec_values = ts["harga_idr"].round(2).tolist()
         sec_title = f"Harga {filters_komoditas} (IDR)"
     else:
         ts = (
-            df.groupby("tanggal", as_index=False)
+            work.groupby("tanggal", as_index=False)
             .agg(
                 kurs_usd_idr=("kurs_usd_idr", "mean"),
                 norm_index=("norm_index", "mean"),
-                daily_return_komoditas_pct=("daily_return_komoditas_pct", lambda s: float(s.abs().mean())),
+                daily_return_komoditas_pct=(
+                    "daily_return_komoditas_pct",
+                    lambda s: float(s.abs().mean()) if s.notna().any() else 0.0,
+                ),
             )
             .sort_values("tanggal")
             .set_index("tanggal")
         )
         if span_days > 365:
+            first_row_df = ts.iloc[[0]].copy()
+            first_row_df["daily_return_komoditas_pct"] = (
+                first_row_df["daily_return_komoditas_pct"].fillna(0.0)
+            )
             ts = ts.resample("W-FRI").agg(
                 kurs_usd_idr=("kurs_usd_idr", "mean"),
                 norm_index=("norm_index", "mean"),
                 daily_return_komoditas_pct=("daily_return_komoditas_pct", "max"),
-            ).dropna()
+            ).dropna(subset=["kurs_usd_idr", "norm_index"])
             ts = _clip_resampled_dates(ts, max_dt)
+            if ts.empty:
+                ts = first_row_df
+            elif ts.index[0] > first_row_df.index[0]:
+                ts = pd.concat([first_row_df, ts]).sort_index()
+        ts["daily_return_komoditas_pct"] = ts["daily_return_komoditas_pct"].fillna(0.0)
         ts = ts.reset_index()
         sec_values = ts["norm_index"].round(2).tolist()
         sec_title = "Indeks Gabungan (Base=100)"
 
-    vol_bars = ts["daily_return_komoditas_pct"].round(2).tolist()
+    vol_bars = ts["daily_return_komoditas_pct"].fillna(0.0).round(2).tolist()
     vol_max = max(vol_bars) if vol_bars else 1.0
 
     sec_series = pd.Series(sec_values)
@@ -1637,6 +2252,10 @@ def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua", df_
 
     dual_axis = {
         "dates": ts["tanggal"].dt.strftime("%Y-%m-%d").tolist(),
+        "axis_start": axis_start_str,
+        "axis_end": axis_end_str,
+        "x_tickvals": x_tickvals,
+        "x_ticktext": x_ticktext,
         "kurs": ts["kurs_usd_idr"].round(2).tolist(),
         "secondary": sec_values,
         "secondary_title": sec_title,
@@ -1660,43 +2279,99 @@ def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua", df_
         "peak_kurs_fmt": peak_kurs_fmt,
     }
 
-    selected_years = sorted(df["tahun"].astype(int).unique().tolist())
-    yoy_source = df_ref if (df_ref is not None and not df_ref.empty) else df
-    active_komoditas = set(df["komoditas"].unique().tolist())
+    yoy_source = df_ref if (df_ref is not None and not df_ref.empty) else work
+    active_komoditas = set(work["komoditas"].unique().tolist())
+    rk = (range_key or "ALL").upper()
+    use_calendar_yoy = rk in ("ALL", "YEAR", "3Y") or (rk == "CUSTOM" and span_days >= 360)
 
     bar_series = []
-    kurs_yearly = (
-        yoy_source[["tanggal", "tahun", "kurs_usd_idr"]]
-        .drop_duplicates(subset=["tanggal"])
-        .groupby("tahun")["kurs_usd_idr"]
-        .mean()
-        .sort_index()
-    )
-    kurs_yoy = kurs_yearly.pct_change() * 100.0
-    kurs_yoy = kurs_yoy[kurs_yoy.index.isin(selected_years)].dropna()
-    if not kurs_yoy.empty:
-        bar_series.append(
-            {
-                "name": "Kurs USD/IDR",
-                "years": [str(int(y)) for y in kurs_yoy.index.tolist()],
-                "values": kurs_yoy.round(2).tolist(),
-            }
-        )
+    if use_calendar_yoy:
+        if rk == "3Y" or (rk == "CUSTOM" and span_days >= 360):
+            day_counts = work.groupby("tahun")["tanggal"].nunique()
+            selected_years = sorted(
+                int(y) for y, cnt in day_counts.items() if cnt >= 20 or int(y) == int(max_dt.year)
+            )
+        else:
+            selected_years = sorted(work["tahun"].astype(int).unique().tolist())
 
-    for kom, grp in yoy_source.groupby("komoditas"):
-        if kom not in active_komoditas:
-            continue
-        yr_mean = grp.groupby("tahun")["harga_idr"].mean().sort_index()
-        yr_yoy = yr_mean.pct_change() * 100.0
-        yr_yoy = yr_yoy[yr_yoy.index.isin(selected_years)].dropna()
-        if not yr_yoy.empty:
+        kurs_yearly = (
+            yoy_source[["tanggal", "tahun", "kurs_usd_idr"]]
+            .drop_duplicates(subset=["tanggal"])
+            .groupby("tahun")["kurs_usd_idr"]
+            .mean()
+            .sort_index()
+        )
+        kurs_yoy = kurs_yearly.pct_change() * 100.0
+        kurs_yoy = kurs_yoy[kurs_yoy.index.isin(selected_years)].dropna()
+        if not kurs_yoy.empty:
             bar_series.append(
                 {
-                    "name": kom,
-                    "years": [str(int(y)) for y in yr_yoy.index.tolist()],
-                    "values": yr_yoy.round(2).tolist(),
+                    "name": "Kurs USD/IDR",
+                    "years": [str(int(y)) for y in kurs_yoy.index.tolist()],
+                    "values": kurs_yoy.round(2).tolist(),
                 }
             )
+
+        for kom, grp in yoy_source.groupby("komoditas"):
+            if kom not in active_komoditas:
+                continue
+            yr_mean = grp.groupby("tahun")["harga_idr"].mean().sort_index()
+            yr_yoy = yr_mean.pct_change() * 100.0
+            yr_yoy = yr_yoy[yr_yoy.index.isin(selected_years)].dropna()
+            if not yr_yoy.empty:
+                bar_series.append(
+                    {
+                        "name": kom,
+                        "years": [str(int(y)) for y in yr_yoy.index.tolist()],
+                        "values": yr_yoy.round(2).tolist(),
+                    }
+                )
+    else:
+        prev_start = min_dt - pd.DateOffset(years=1)
+        prev_end = max_dt - pd.DateOffset(years=1)
+        if min_dt.year == max_dt.year:
+            if min_dt.month == max_dt.month:
+                period_label = f"{min_dt.strftime('%b %Y')} YoY"
+            else:
+                period_label = f"{min_dt.strftime('%b')}–{max_dt.strftime('%b %Y')} YoY"
+        else:
+            period_label = f"{min_dt.strftime('%b %y')}–{max_dt.strftime('%b %y')} YoY"
+
+        prev_kurs_df = (
+            yoy_source[(yoy_source["tanggal"] >= prev_start) & (yoy_source["tanggal"] <= prev_end)][
+                ["tanggal", "kurs_usd_idr"]
+            ]
+            .drop_duplicates(subset=["tanggal"])
+        )
+        cur_kurs_df = work[["tanggal", "kurs_usd_idr"]].drop_duplicates(subset=["tanggal"])
+        if not prev_kurs_df.empty and not cur_kurs_df.empty:
+            prev_kurs_mean = float(prev_kurs_df["kurs_usd_idr"].mean())
+            cur_kurs_mean = float(cur_kurs_df["kurs_usd_idr"].mean())
+            if prev_kurs_mean > 0:
+                bar_series.append(
+                    {
+                        "name": "Kurs USD/IDR",
+                        "years": [period_label],
+                        "values": [round(((cur_kurs_mean - prev_kurs_mean) / prev_kurs_mean) * 100.0, 2)],
+                    }
+                )
+
+        for kom, grp in yoy_source.groupby("komoditas"):
+            if kom not in active_komoditas:
+                continue
+            prev_slice = grp[(grp["tanggal"] >= prev_start) & (grp["tanggal"] <= prev_end)]
+            cur_slice = work[work["komoditas"] == kom]
+            if not prev_slice.empty and not cur_slice.empty:
+                prev_mean = float(prev_slice["harga_idr"].mean())
+                cur_mean = float(cur_slice["harga_idr"].mean())
+                if prev_mean > 0:
+                    bar_series.append(
+                        {
+                            "name": kom,
+                            "years": [period_label],
+                            "values": [round(((cur_mean - prev_mean) / prev_mean) * 100.0, 2)],
+                        }
+                    )
 
     if span_days > 365:
         resample_rule = "ME"
@@ -1709,64 +2384,50 @@ def build_charts_payload(df: pd.DataFrame, filters_komoditas: str = "Semua", df_
         granularity_label = "Harian"
 
     norm_series = []
-    kurs_df = (
-        df[["tanggal", "kurs_usd_idr"]]
-        .drop_duplicates(subset=["tanggal"])
-        .sort_values("tanggal")
-        .set_index("tanggal")
-    )
-    if resample_rule:
-        kurs_df = _clip_resampled_dates(kurs_df.resample(resample_rule).last().dropna(), max_dt)
-    kurs_df = kurs_df.reset_index()
-
-    if not kurs_df.empty and kurs_df["kurs_usd_idr"].iloc[0] > 0:
-        base_k = float(kurs_df["kurs_usd_idr"].iloc[0])
-        kurs_vals = (kurs_df["kurs_usd_idr"] / base_k * 100.0).round(2).tolist()
+    kurs_points = _build_normalized_series_points(work, "kurs_usd_idr", resample_rule)
+    if kurs_points is not None:
+        k_dates, k_vals = kurs_points
         norm_series.append(
             {
                 "name": "Kurs USD/IDR",
-                "dates": kurs_df["tanggal"].dt.strftime("%Y-%m-%d").tolist(),
-                "values": kurs_vals,
-                "last_date": kurs_df["tanggal"].dt.strftime("%Y-%m-%d").iloc[-1],
-                "last_val": kurs_vals[-1],
+                "dates": k_dates,
+                "values": k_vals,
+                "last_date": k_dates[-1],
+                "last_val": k_vals[-1],
                 "is_kurs": True,
             }
         )
 
-    for kom, grp in df.groupby("komoditas"):
-        g = grp[["tanggal", "harga_idr"]].sort_values("tanggal").set_index("tanggal")
-        if resample_rule:
-            g = _clip_resampled_dates(g.resample(resample_rule).last().dropna(), max_dt)
-        g = g.reset_index()
-        if not g.empty and g["harga_idr"].iloc[0] > 0:
-            base_c = float(g["harga_idr"].iloc[0])
-            kom_vals = (g["harga_idr"] / base_c * 100.0).round(2).tolist()
+    for kom, grp in work.groupby("komoditas"):
+        kom_points = _build_normalized_series_points(grp, "harga_idr", resample_rule)
+        if kom_points is not None:
+            c_dates, c_vals = kom_points
             norm_series.append(
                 {
                     "name": f"{kom} (IDR)",
-                    "dates": g["tanggal"].dt.strftime("%Y-%m-%d").tolist(),
-                    "values": kom_vals,
-                    "last_date": g["tanggal"].dt.strftime("%Y-%m-%d").iloc[-1],
-                    "last_val": kom_vals[-1],
+                    "dates": c_dates,
+                    "values": c_vals,
+                    "last_date": c_dates[-1],
+                    "last_val": c_vals[-1],
                     "is_kurs": False,
                 }
             )
 
     dist_series = []
-    for kom, grp in df.groupby("komoditas"):
+    for kom, grp in work.groupby("komoditas"):
         dist_series.append(
             {
                 "name": kom,
-                "returns": grp["daily_return_komoditas_pct"].round(3).tolist(),
+                "returns": grp["daily_return_komoditas_pct"].dropna().round(3).tolist(),
             }
         )
 
     scatter_series = []
-    for kom, grp in df.groupby("komoditas"):
+    for kom, grp in work.groupby("komoditas"):
         g = grp.sort_values("tanggal")
         if len(g) > 450:
-            step = max(1, len(g) // 450)
-            g = g.iloc[::step]
+            sample_idx = np.unique(np.round(np.linspace(0, len(g) - 1, num=450)).astype(int))
+            g = g.iloc[sample_idx]
         scatter_series.append(
             {
                 "name": kom,
@@ -1817,21 +2478,24 @@ def compute_eda(df: pd.DataFrame) -> dict:
     outlier_summary = []
     outlier_frames = []
     for kom, grp in df.groupby("komoditas"):
-        s = grp["daily_return_komoditas_pct"]
+        valid_grp = grp.dropna(subset=["daily_return_komoditas_pct"])
+        if valid_grp.empty:
+            continue
+        s = valid_grp["daily_return_komoditas_pct"]
         q1 = float(s.quantile(0.25))
         q3 = float(s.quantile(0.75))
         iqr = q3 - q1
         lower = q1 - 1.5 * iqr
         upper = q3 + 1.5 * iqr
         mask = (s < lower) | (s > upper)
-        outlier_frames.append(grp[mask])
+        outlier_frames.append(valid_grp[mask])
         outlier_summary.append(
             {
                 "komoditas": kom,
-                "q1": fmt_id(q1, 2),
-                "q3": fmt_id(q3, 2),
+                "q1": fmt_id_signed(q1, 2),
+                "q3": fmt_id_signed(q3, 2),
                 "iqr": fmt_id(iqr, 2),
-                "lower_bound": fmt_id(lower, 2),
+                "lower_bound": fmt_id_signed(lower, 2),
                 "upper_bound": fmt_id_signed(upper, 2),
                 "outlier_count": fmt_id(mask.sum(), 0),
             }
@@ -1882,26 +2546,38 @@ def compute_insights(df: pd.DataFrame) -> list:
 
     findings = []
 
-    corr_usd = float(df["kurs_usd_idr"].corr(df["harga_usd"]))
-    corr_idr = float(df["kurs_usd_idr"].corr(df["harga_idr"]))
-    if pd.isna(corr_usd):
-        corr_usd = 0.0
-    if pd.isna(corr_idr):
-        corr_idr = 0.0
-    arah_usd = "negatif" if corr_usd < 0 else "positif"
+    corr = _compute_correlation_summary(df)
+    corr_usd = corr["r_level_usd"]
+    corr_idr = corr["r_level_idr"]
+    corr_ret_usd = corr["r_return_usd"]
+    corr_ret_idr = corr["r_return_idr"]
+
+    if abs(corr_usd) < 0.05:
+        arah_usd = "sangat lemah atau cenderung netral"
+    elif corr_usd < 0:
+        arah_usd = "negatif"
+    else:
+        arah_usd = "positif"
+
+    if corr["is_multi"]:
+        cakupan_desc = "indeks gabungan (Base=100) lintas komoditas"
+    else:
+        cakupan_desc = f"harga {df['komoditas'].iloc[0]}"
+
     findings.append(
         {
             "judul": "1. Hubungan Nilai Tukar USD/IDR dengan Harga Global (USD) dan Konversi Rupiah (IDR)",
-            "angka": f"r (USD) = {fmt_id_signed(corr_usd, 3)} | r (IDR) = {fmt_id_signed(corr_idr, 3)}",
+            "angka": f"r Level IDR: {fmt_id_signed(corr_idr, 3)} | r Return IDR: {fmt_id_signed(corr_ret_idr, 3)}",
             "temuan": (
-                f"Pergerakan kurs USD/IDR berhubungan {arah_usd} dengan harga komoditas global dalam Dolar AS "
-                f"(koefisien korelasi Pearson r = {fmt_id_signed(corr_usd, 3)}), sementara pada harga konversi domestik (IDR) "
-                f"variabel kurs berhubungan dengan nilai r = {fmt_id_signed(corr_idr, 3)}."
+                f"Pada {cakupan_desc}, level kurs USD/IDR berhubungan {arah_usd} dengan sisi Dolar AS "
+                f"(r level USD = {fmt_id_signed(corr_usd, 3)}; r return harian USD = {fmt_id_signed(corr_ret_usd, 3)}). "
+                f"Pada sisi Rupiah, korelasi level tercatat r = {fmt_id_signed(corr_idr, 3)} "
+                f"dan korelasi return harian sebesar r = {fmt_id_signed(corr_ret_idr, 3)}. "
+                "Korelasi level IDR biasanya lebih kuat secara mekanis karena nilai kurs menjadi faktor pengali langsung pada konversi Harga_IDR."
             ),
             "rekomendasi": (
-                "Pelaku usaha impor bahan baku perlu melakukan lindung nilai (hedging) valas ketika kurs USD/IDR "
-                "mendekati batas atas kuartil, karena pelemahan Rupiah tetap menahan harga domestik di level tinggi "
-                "meskipun harga komoditas global terkoreksi."
+                "Pelaku usaha impor bahan baku perlu mempertimbangkan lindung nilai (hedging) valas ketika kurs USD/IDR "
+                "mendekati batas atas kuartil, serta memantau korelasi return harian agar tidak hanya mengandalkan korelasi level harga."
             ),
         }
     )
@@ -1909,29 +2585,47 @@ def compute_insights(df: pd.DataFrame) -> list:
     perf_list = []
     for kom, grp in df.groupby("komoditas"):
         grp_s = grp.sort_values("tanggal")
-        pct_usd = ((grp_s["harga_usd"].iloc[-1] - grp_s["harga_usd"].iloc[0]) / grp_s["harga_usd"].iloc[0]) * 100.0
-        pct_idr = ((grp_s["harga_idr"].iloc[-1] - grp_s["harga_idr"].iloc[0]) / grp_s["harga_idr"].iloc[0]) * 100.0
-        perf_list.append((kom, pct_usd, pct_idr))
+        first_usd = float(grp_s["harga_usd"].iloc[0])
+        first_idr = float(grp_s["harga_idr"].iloc[0])
+        if first_usd <= 0 or first_idr <= 0:
+            continue
+        pct_usd = ((float(grp_s["harga_usd"].iloc[-1]) - first_usd) / first_usd) * 100.0
+        pct_idr = ((float(grp_s["harga_idr"].iloc[-1]) - first_idr) / first_idr) * 100.0
+        gap_pct = pct_idr - pct_usd
+        perf_list.append((kom, pct_usd, pct_idr, gap_pct))
 
-    perf_list.sort(key=lambda x: x[2], reverse=True)
-    top_kom, top_usd, top_idr = perf_list[0]
-    selisih_konversi = top_idr - top_usd
+    if perf_list:
+        perf_list.sort(key=lambda x: abs(x[3]), reverse=True)
+        top_kom, top_usd, top_idr, selisih_konversi = perf_list[0]
+        selisih_rounded = round(selisih_konversi, 2)
+        arah_harga = "kenaikan" if top_idr > 0 else ("penurunan" if top_idr < 0 else "stabilitas")
+        if selisih_rounded > 0:
+            arah_kurs = "pelemahan kurs USD/IDR (termasuk efek interaksi perkalian dengan return global USD)"
+        elif selisih_rounded < 0:
+            arah_kurs = "penguatan kurs USD/IDR (termasuk efek interaksi perkalian dengan return global USD)"
+        else:
+            arah_kurs = "pergerakan kurs USD/IDR yang relatif stabil"
 
-    findings.append(
-        {
-            "judul": f"2. Efek Konversi Rupiah Paling Tinggi Terlihat pada Komoditas {top_kom}",
-            "angka": f"IDR: {fmt_id_signed(top_idr, 2)}% | USD: {fmt_id_signed(top_usd, 2)}%",
-            "temuan": (
-                f"Sepanjang periode analisis, kenaikan harga {top_kom} dalam satuan Rupiah ({fmt_id_signed(top_idr, 2)}%) "
-                f"berhubungan erat dengan akumulasi pelemahan kurs USD/IDR, menciptakan selisih nilai "
-                f"konversi sebesar {fmt_id_signed(selisih_konversi, 2)} poin persentase dibandingkan harga globalnya ({fmt_id_signed(top_usd, 2)}%)."
-            ),
-            "rekomendasi": (
-                f"Gunakan indikator harga {top_kom} dalam satuan Rupiah (bukan hanya harga acuan bursa internasional) "
-                "saat menyusun anggaran pengadaan tahunan maupun proyeksi margin ekspor."
-            ),
-        }
-    )
+        if len(perf_list) > 1:
+            judul_efek = f"2. Selisih Konversi Rupiah Terbesar Terlihat pada Komoditas {top_kom}"
+        else:
+            judul_efek = f"2. Dampak Konversi Rupiah pada Komoditas {top_kom}"
+
+        findings.append(
+            {
+                "judul": judul_efek,
+                "angka": f"Selisih: {fmt_id_signed(selisih_konversi, 2)} pp (IDR {fmt_id_signed(top_idr, 2)}% | USD {fmt_id_signed(top_usd, 2)}%)",
+                "temuan": (
+                    f"Sepanjang periode analisis, {arah_harga} harga {top_kom} dalam satuan Rupiah ({fmt_id_signed(top_idr, 2)}%) "
+                    f"berkaitan dengan {arah_kurs}, menghasilkan selisih sebesar {fmt_id_signed(selisih_konversi, 2)} "
+                    f"poin persentase dibandingkan perubahan harga globalnya dalam USD ({fmt_id_signed(top_usd, 2)}%)."
+                ),
+                "rekomendasi": (
+                    f"Gunakan indikator harga {top_kom} dalam satuan Rupiah (bukan hanya harga acuan bursa internasional) "
+                    "saat menyusun anggaran pengadaan tahunan maupun proyeksi margin ekspor."
+                ),
+            }
+        )
 
     vol_df = (
         df.groupby("komoditas")["daily_return_komoditas_pct"]
@@ -1947,9 +2641,9 @@ def compute_insights(df: pd.DataFrame) -> list:
         least_vol_std = float(vol_df.iloc[-1])
         vol_judul = f"3. Volatilitas Harian Tertinggi Berhubungan dengan Sektor {most_vol_kom}"
         vol_temuan = (
-            f"Fluktuasi return harian paling ekstrem berhubungan dengan karakteristik pasar {most_vol_kom} "
-            f"(standar deviasi harian {fmt_id(most_vol_std, 2)}%), lebih tinggi dibandingkan {least_vol_kom} "
-            f"yang tercatat lebih stabil ({fmt_id(least_vol_std, 2)}% per hari)."
+            f"Fluktuasi return harian paling tinggi tercatat pada {most_vol_kom} "
+            f"(standar deviasi harian {fmt_id(most_vol_std, 2)}%), lebih besar dibandingkan {least_vol_kom} "
+            f"yang relatif lebih stabil ({fmt_id(least_vol_std, 2)}% per hari)."
         )
     else:
         vol_judul = f"3. Tingkat Volatilitas Harian Komoditas {most_vol_kom}"
@@ -1985,7 +2679,7 @@ def compute_insights(df: pd.DataFrame) -> list:
 
     if len(yearly_kurs) > 1:
         kurs_judul = "4. Pergeseran Rata-rata Tahunan Kurs USD/IDR Berhubungan dengan Biaya Lintas Sektor"
-        if peak_year != low_year:
+        if round(peak_kurs_val, 2) != round(low_kurs_val, 2):
             kurs_angka = f"Puncak {peak_year}: Rp {fmt_id(peak_kurs_val, 0)} | Terendah {low_year}: Rp {fmt_id(low_kurs_val, 0)}"
             kurs_temuan = (
                 f"Rata-rata tahunan kurs USD/IDR berada pada rentang terendah Rp {fmt_id(low_kurs_val, 2)} "
@@ -1997,7 +2691,7 @@ def compute_insights(df: pd.DataFrame) -> list:
             last_year = int(yearly_kurs.index[-1])
             kurs_angka = f"Rata-rata {first_year}–{last_year}: Rp {fmt_id(peak_kurs_val, 0)}"
             kurs_temuan = (
-                f"Rata-rata tahunan kurs USD/IDR tercatat stabil di angka Rp {fmt_id(peak_kurs_val, 2)} "
+                f"Rata-rata tahunan kurs USD/IDR tercatat relatif stabil di angka Rp {fmt_id(peak_kurs_val, 2)} "
                 f"sepanjang tahun {first_year} hingga {last_year}."
             )
     else:
@@ -2030,8 +2724,11 @@ FILE: dashboard/services/news_ml.py
 ================================================================================
 
 from datetime import datetime, timedelta, timezone
+import math
 from pathlib import Path
 import re
+from django.db import transaction
+from django.utils import timezone as dj_timezone
 import numpy as np
 import pandas as pd
 import requests
@@ -2060,12 +2757,14 @@ FACTOR_THEMES = {
     "geopolitik_pasokan": {
         "label": "Geopolitik, Konflik & Gangguan Pasokan",
         "prototype": (
-            "opec output cut production supply shortage disruption strike war "
-            "conflict sanction embargo shipping blockade mine outage inventory drawdown "
-            "geopolitical tension middle east export ban restriction"
+            "opec crude_oil wti brent petroleum barrel refinery output cut production "
+            "supply shortage disruption strike war conflict sanction embargo shipping blockade "
+            "mine smelter outage inventory drawdown stockpile geopolitical tension middle east "
+            "ceasefire truce oversupply glut surplus export ban restriction"
         ),
         "up_note": "Potensi pengetatan pasokan atau ketegangan geopolitik cenderung mendorong harga naik.",
         "down_note": "Meredanya konflik, gencatan senjata, atau tambahan pasokan cenderung menekan harga turun.",
+        "flat_note": "Keseimbangan sentimen pasokan dan geopolitik berkaitan dengan pergerakan harga yang cenderung stagnan.",
     },
     "suku_bunga_dolar": {
         "label": "Kebijakan Suku Bunga The Fed & Penguatan/Pelemahan Dolar AS",
@@ -2075,80 +2774,274 @@ FACTOR_THEMES = {
         ),
         "up_note": "Ekspektasi pemangkasan suku bunga, inflasi, atau pelemahan Dolar AS sering menopang kenaikan harga komoditas global.",
         "down_note": "Sinyal suku bunga tinggi lebih lama atau penguatan Dolar AS sering menekan harga komoditas berdenominasi USD.",
+        "flat_note": "Sikap pasar yang menunggu kepastian kebijakan suku bunga dan arah Dolar AS berkaitan dengan pergerakan harga yang terbatas.",
     },
     "permintaan_industri": {
         "label": "Permintaan Global, Data Ekonomi & Industri",
         "prototype": (
             "demand china stimulus manufacturing pmi gdp growth recession slowdown "
-            "consumption import export recovery electric vehicle infrastructure factory"
+            "consumption import export recovery electric vehicle infrastructure factory industrial"
         ),
         "up_note": "Sinyal pemulihan ekonomi atau stimulus manufaktur meningkatkan ekspektasi permintaan global.",
         "down_note": "Kekhawatiran perlambatan ekonomi atau lemahnya data manufaktur menekan prospek permintaan.",
+        "flat_note": "Sinyal permintaan global yang campuran berkaitan dengan pergerakan harga yang cenderung mendatar.",
     },
     "cuaca_pangan": {
         "label": "Cuaca Ekstrem, Panen & Kebijakan Biodiesel/Pangan",
         "prototype": (
-            "weather drought flood harvest crop yield soybean palm oil biodiesel biofuel "
-            "el nino la nina agricultural usda acreage crush export tax food inflation"
+            "weather drought flood harvest crop yield soybean soyoil soybean_oil palm_oil "
+            "vegetable_oil cooking_oil edible_oil canola biodiesel biofuel el nino la nina "
+            "agricultural usda acreage crush grain meal food inflation"
         ),
         "up_note": "Risiko cuaca buruk, penurunan panen, atau dorongan mandat biodiesel berpotensi mengangkat harga.",
         "down_note": "Prospek panen melimpah, cuaca kondusif, atau stok pertanian tinggi cenderung melemahkan harga.",
+        "flat_note": "Prospek cuaca dan pasokan pangan yang relatif berimbang berkaitan dengan pergerakan harga yang stabil.",
     },
     "kurs_valas": {
         "label": "Pergerakan Nilai Tukar Rupiah (USD/IDR)",
         "prototype": (
-            "rupiah idr usd exchange rate forex currency depreciation appreciation "
-            "bank indonesia capital outflow emerging market dollar rupiah"
+            "rupiah idr usd_idr exchange rate forex currency depreciation appreciation "
+            "bank indonesia capital outflow inflow emerging market dollar"
         ),
         "up_note": "Pelemahan kurs Rupiah terhadap Dolar AS memperbesar nilai konversi harga komoditas dalam IDR.",
         "down_note": "Penguatan kurs Rupiah terhadap Dolar AS meredam atau menurunkan nilai konversi harga dalam IDR.",
+        "flat_note": "Kurs Rupiah terhadap Dolar AS yang relatif stabil menahan perubahan nilai konversi domestik.",
     },
 }
 
-BULLISH_TERMS = {
-    "surge", "soar", "rally", "jump", "gain", "rise", "rose", "climb", "higher", "high",
-    "cut", "cuts", "shortage", "conflict", "war", "sanction", "tight", "squeeze",
-    "stimulus", "strong demand", "rate cut", "dovish", "weak dollar", "drought",
-    "tariff", "outage", "rebound", "bullish", "record", "boost", "safe haven",
+_TOPIC_PHRASE_MAP = [
+    (re.compile(r"\bsoybean\s+oil\b", re.IGNORECASE), "soybean_oil"),
+    (re.compile(r"\bpalm\s+oil\b", re.IGNORECASE), "palm_oil"),
+    (re.compile(r"\bvegetable\s+oil\b", re.IGNORECASE), "vegetable_oil"),
+    (re.compile(r"\bcooking\s+oil\b", re.IGNORECASE), "cooking_oil"),
+    (re.compile(r"\bedible\s+oil\b", re.IGNORECASE), "edible_oil"),
+    (re.compile(r"\bcrude\s+oil\b", re.IGNORECASE), "crude_oil"),
+    (re.compile(r"\bheating\s+oil\b", re.IGNORECASE), "heating_oil"),
+    (re.compile(r"\bmineral\s+oil\b", re.IGNORECASE), "mineral_oil"),
+    (re.compile(r"\busd\s*/\s*idr\b", re.IGNORECASE), "usd_idr"),
+]
+
+_NEGATION_TOKENS = {
+    "no", "not", "never", "without", "unlikely",
+    "denies", "denied", "fails", "failed", "avoid", "avoids", "ruled", "averted",
 }
 
-BEARISH_TERMS = {
-    "fall", "fell", "drop", "plunge", "slump", "decline", "sink", "lower", "low",
-    "glut", "oversupply", "surplus", "recession", "slowdown", "weak demand",
-    "rate hike", "hawkish", "strong dollar", "ceasefire", "truce", "selloff",
-    "retreat", "ease", "easing", "bearish", "bumper crop", "build", "builds", "pressure",
+COMMODITY_BULLISH_GROUPS = {
+    "surge": ("surge", "surges", "surging", "surged"),
+    "soar": ("soar", "soars", "soaring", "soared"),
+    "rally": ("rally", "rallies", "rallying", "rallied"),
+    "jump": ("jump", "jumps", "jumping", "jumped"),
+    "gain": ("gain", "gains", "gaining", "gained"),
+    "rise": ("rise", "rises", "rising", "rose", "risen"),
+    "climb": ("climb", "climbs", "climbing", "climbed"),
+    "higher": ("higher", "record high", "all time high"),
+    "output_cut": (
+        "output cut", "production cut", "supply cut", "opec cut",
+        "cuts output", "cut output", "cuts production", "cut production",
+    ),
+    "shortage": ("shortage", "shortages", "deficit", "tight supply", "tightening", "squeeze"),
+    "conflict": (
+        "conflict", "war", "attack", "attacks", "sanction", "sanctions",
+        "embargo", "blockade", "strike", "strikes", "outage", "outages",
+        "disruption", "disruptions",
+    ),
+    "stimulus": (
+        "stimulus", "strong demand", "demand recovery",
+        "rebound", "rebounds", "rebounding", "boost", "boosts", "boosted",
+    ),
+    "dovish": ("rate cut", "rate cuts", "dovish", "weak dollar", "weaker dollar", "soft dollar"),
+    "drought": ("drought", "droughts", "flood", "floods", "freeze", "crop loss"),
+    "bullish": ("bullish", "safe haven", "drawdown", "inventory draw"),
 }
 
-_ALL_POLARITY_TERMS = sorted(
-    BULLISH_TERMS | BEARISH_TERMS,
-    key=len,
-    reverse=True,
-)
-_POLARITY_PATTERN = re.compile(
-    "|".join(
-        r"\b" + r"\s+".join(re.escape(part) for part in term.split()) + r"\b"
-        for term in _ALL_POLARITY_TERMS
+COMMODITY_BEARISH_GROUPS = {
+    "fall": ("fall", "falls", "falling", "fell", "fallen"),
+    "drop": ("drop", "drops", "dropping", "dropped"),
+    "plunge": ("plunge", "plunges", "plunging", "plunged"),
+    "slump": ("slump", "slumps", "slumping", "slumped"),
+    "decline": ("decline", "declines", "declining", "declined"),
+    "sink": ("sink", "sinks", "sinking", "sank"),
+    "lower": ("lower", "record low", "multi year low"),
+    "glut": (
+        "glut", "oversupply", "surplus", "excess supply",
+        "inventory build", "stockpile build", "crude build",
+    ),
+    "slowdown": (
+        "recession", "slowdown", "weak demand",
+        "demand cut", "forecast cut", "contraction", "sluggish",
+    ),
+    "hawkish": ("rate hike", "rate hikes", "hawkish", "strong dollar", "stronger dollar", "firm dollar"),
+    "peace": ("ceasefire", "truce", "peace deal", "peace talks", "de escalation"),
+    "selloff": (
+        "selloff", "sell off", "retreat", "retreats", "retreating",
+        "ease", "eases", "easing", "eased",
+        "under pressure", "downward pressure", "pressured",
+    ),
+    "bearish": (
+        "bearish", "bumper crop", "record harvest",
+        "output hike", "output increase", "production increase", "supply boost",
+    ),
+}
+
+FX_IDR_UP_GROUPS = {
+    "strong_dollar": (
+        "strong dollar", "stronger dollar", "firm dollar",
+        "dollar rises", "dollar gains", "dollar rallies", "dollar climbs",
+        "dollar surge", "dollar surges", "dxy rises", "dxy gains",
+    ),
+    "idr_weak": (
+        "rupiah weakens", "rupiah falls", "rupiah drops", "rupiah slips", "rupiah slides",
+        "idr weakens", "idr falls", "rupiah depreciation", "currency depreciation",
+    ),
+    "hawkish": (
+        "rate hike", "rate hikes", "hawkish", "higher yields",
+        "treasury yields rise", "capital outflow", "capital outflows", "risk off",
+    ),
+    "surge": ("surge", "surges", "surging", "surged", "rally", "rallies", "jump", "jumps", "higher"),
+}
+
+FX_IDR_DOWN_GROUPS = {
+    "weak_dollar": (
+        "weak dollar", "weaker dollar", "soft dollar",
+        "dollar falls", "dollar drops", "dollar weakens", "dollar slips",
+        "dollar slides", "dollar retreat", "dxy falls", "dxy drops",
+    ),
+    "idr_strong": (
+        "rupiah strengthens", "rupiah rises", "rupiah gains", "rupiah rallies",
+        "idr strengthens", "idr rises", "rupiah appreciation", "currency appreciation",
+    ),
+    "dovish": (
+        "rate cut", "rate cuts", "dovish", "lower yields",
+        "capital inflow", "capital inflows", "risk on",
+    ),
+    "fall": (
+        "fall", "falls", "falling", "fell", "drop", "drops",
+        "decline", "declines", "lower", "retreat", "retreats",
+        "ease", "eases", "easing",
+    ),
+}
+
+
+def _normalize_topic_text(text: str) -> str:
+    result = text
+    for pattern, replacement in _TOPIC_PHRASE_MAP:
+        result = pattern.sub(replacement, result)
+    return result
+
+
+def _build_polarity_matcher(
+    pos_groups: dict[str, tuple[str, ...]],
+    neg_groups: dict[str, tuple[str, ...]],
+) -> tuple[re.Pattern, dict[str, tuple[int, str]]]:
+    lookup: dict[str, tuple[int, str]] = {}
+    for canonical, phrases in pos_groups.items():
+        for phrase in phrases:
+            key = " ".join(re.split(r"[\s-]+", phrase.strip().lower()))
+            lookup[key] = (1, canonical)
+    for canonical, phrases in neg_groups.items():
+        for phrase in phrases:
+            key = " ".join(re.split(r"[\s-]+", phrase.strip().lower()))
+            lookup[key] = (-1, canonical)
+
+    ordered_terms = sorted(lookup.keys(), key=len, reverse=True)
+    pattern = re.compile(
+        "|".join(
+            r"\b" + r"[\s-]+".join(re.escape(part) for part in term.split()) + r"\b"
+            for term in ordered_terms
+        )
     )
+    return pattern, lookup
+
+
+_COMMODITY_POLARITY_PATTERN, _COMMODITY_POLARITY_LOOKUP = _build_polarity_matcher(
+    COMMODITY_BULLISH_GROUPS,
+    COMMODITY_BEARISH_GROUPS,
+)
+_FX_POLARITY_PATTERN, _FX_POLARITY_LOOKUP = _build_polarity_matcher(
+    FX_IDR_UP_GROUPS,
+    FX_IDR_DOWN_GROUPS,
 )
 
 
-def _polarity_score(text: str) -> float:
+def _is_negated(text: str, start_idx: int) -> bool:
+    prefix = text[max(0, start_idx - 36):start_idx]
+    clause_tail = re.split(r"[.,;:!?]|\b(?:but|however|while|although|yet)\b", prefix)[-1]
+    tokens = re.findall(r"[a-z]+", clause_tail)
+    return any(tok in _NEGATION_TOKENS for tok in tokens[-3:])
+
+
+def _polarity_score(text: str, is_fx: bool = False) -> float:
     lowered = text.lower()
-    matched_bullish = set()
-    matched_bearish = set()
+    pattern, lookup = (
+        (_FX_POLARITY_PATTERN, _FX_POLARITY_LOOKUP)
+        if is_fx
+        else (_COMMODITY_POLARITY_PATTERN, _COMMODITY_POLARITY_LOOKUP)
+    )
+    matched_pos = set()
+    matched_neg = set()
 
-    for match in _POLARITY_PATTERN.finditer(lowered):
-        normalized = " ".join(match.group(0).split())
-        if normalized in BULLISH_TERMS:
-            matched_bullish.add(normalized)
-        elif normalized in BEARISH_TERMS:
-            matched_bearish.add(normalized)
+    for match in pattern.finditer(lowered):
+        normalized = " ".join(re.split(r"[\s-]+", match.group(0)))
+        entry = lookup.get(normalized)
+        if entry is None:
+            continue
+        direction, canonical = entry
+        if _is_negated(lowered, match.start()):
+            direction = -direction
+        if direction > 0:
+            matched_pos.add(canonical)
+        else:
+            matched_neg.add(canonical)
 
-    pos = len(matched_bullish)
-    neg = len(matched_bearish)
+    pos = len(matched_pos)
+    neg = len(matched_neg)
     if pos == 0 and neg == 0:
         return 0.0
     return (pos - neg) / (pos + neg)
+
+
+def _allocate_percentages(items: list[tuple[str, float]]) -> list[int]:
+    total = sum(v for _, v in items)
+    if total <= 0:
+        return [0 for _ in items]
+    exact = [(v / total) * 100.0 for _, v in items]
+    floors = [int(math.floor(x)) for x in exact]
+    remainder = 100 - sum(floors)
+    order = sorted(
+        range(len(items)),
+        key=lambda i: (exact[i] - floors[i], exact[i]),
+        reverse=True,
+    )
+    for idx in order[:remainder]:
+        floors[idx] += 1
+    return floors
+
+
+def _fetch_balanced_news(
+    komoditas: str,
+    start_date=None,
+    end_date=None,
+    max_total: int = 25,
+    max_fx: int = 8,
+) -> list:
+    fx_qs = BeritaKomoditas.objects.filter(komoditas="Kurs USD/IDR")
+    if start_date is not None and end_date is not None:
+        fx_qs = fx_qs.filter(tanggal__range=(start_date, end_date))
+
+    if komoditas == "Kurs USD/IDR":
+        return list(fx_qs.order_by("-tanggal", "-id")[:max_total])
+
+    com_qs = BeritaKomoditas.objects.filter(komoditas=komoditas)
+    if start_date is not None and end_date is not None:
+        com_qs = com_qs.filter(tanggal__range=(start_date, end_date))
+
+    fx_articles = list(fx_qs.order_by("-tanggal", "-id")[:max_fx])
+    com_limit = max(0, max_total - len(fx_articles))
+    com_articles = list(com_qs.order_by("-tanggal", "-id")[:com_limit])
+
+    combined = com_articles + fx_articles
+    combined.sort(key=lambda a: (a.tanggal, a.id), reverse=True)
+    return combined[:max_total]
 
 
 def _fetch_latest_kurs_fallback() -> tuple[pd.Timestamp, float] | None:
@@ -2156,32 +3049,49 @@ def _fetch_latest_kurs_fallback() -> tuple[pd.Timestamp, float] | None:
         resp = requests.get("https://api.frankfurter.dev/v2/rate/USD/IDR", timeout=8)
         resp.raise_for_status()
         data = resp.json()
+        if not isinstance(data, dict):
+            return None
         rate = float(data["rate"])
-        dt = pd.to_datetime(data["date"]).normalize()
-        if rate > 0:
-            return dt, rate
+        dt = pd.to_datetime(data["date"], errors="coerce")
+        if pd.isna(dt) or not math.isfinite(rate) or rate <= 0:
+            return None
+        if dt.tzinfo is not None:
+            dt = dt.tz_localize(None)
+        return dt.normalize(), rate
     except Exception:
         return None
-    return None
 
 
 def _extract_history_close(ticker: str, period: str = "10d") -> pd.Series:
     hist = yf.Ticker(ticker).history(period=period, auto_adjust=False)
     if hist is None or hist.empty or "Close" not in hist.columns:
         return pd.Series(dtype=float)
-    s = pd.to_numeric(hist["Close"], errors="coerce").dropna()
-    s.index = pd.to_datetime(s.index).tz_localize(None).normalize()
+    close_col = hist["Close"]
+    if isinstance(close_col, pd.DataFrame):
+        close_col = close_col.iloc[:, 0]
+    s = pd.to_numeric(close_col, errors="coerce")
+    s = s.replace([np.inf, -np.inf], np.nan).dropna()
+    if s.empty:
+        return pd.Series(dtype=float)
+    idx = pd.to_datetime(s.index)
+    if idx.tz is not None:
+        idx = idx.tz_localize(None)
+    s.index = idx.normalize()
+    s = s.sort_index()
     return s[~s.index.duplicated(keep="last")]
 
 
 def sync_latest_market_and_news() -> dict:
     kurs_series = _extract_history_close("IDR=X", period="10d")
-    fb = _fetch_latest_kurs_fallback()
-    if fb is not None:
-        fb_date, fb_rate = fb
-        if fb_date not in kurs_series.index:
-            kurs_series.loc[fb_date] = fb_rate
-            kurs_series = kurs_series.sort_index()
+    kurs_series = kurs_series[kurs_series > 0]
+
+    if not kurs_series.empty:
+        fb = _fetch_latest_kurs_fallback()
+        if fb is not None:
+            fb_date, fb_rate = fb
+            if fb_date > kurs_series.index.max():
+                kurs_series.loc[fb_date] = fb_rate
+                kurs_series = kurs_series.sort_index()
 
     new_rows = []
     latest_date_str = None
@@ -2189,17 +3099,22 @@ def sync_latest_market_and_news() -> dict:
     if not kurs_series.empty:
         for item in COMMODITIES:
             com_series = _extract_history_close(item["ticker"], period="10d")
+            com_series = com_series[com_series > 0]
             if com_series.empty:
                 continue
 
-            merged = pd.DataFrame({"Harga_USD": com_series}).join(
-                pd.DataFrame({"Kurs_USD_IDR": kurs_series}),
-                how="left",
+            merged = (
+                pd.DataFrame({"Harga_USD": com_series})
+                .join(pd.DataFrame({"Kurs_USD_IDR": kurs_series}), how="outer")
+                .sort_index()
             )
-            merged["Kurs_USD_IDR"] = merged["Kurs_USD_IDR"].ffill().bfill()
-            merged = merged.dropna(subset=["Harga_USD", "Kurs_USD_IDR"]).reset_index()
-            date_col = merged.columns[0]
-            merged["Tanggal"] = pd.to_datetime(merged[date_col]).dt.strftime("%Y-%m-%d")
+            merged["Kurs_USD_IDR"] = merged["Kurs_USD_IDR"].ffill()
+            merged = merged.dropna(subset=["Harga_USD", "Kurs_USD_IDR"])
+            if merged.empty:
+                continue
+            merged.index.name = "Tanggal"
+            merged = merged.reset_index()
+            merged["Tanggal"] = pd.to_datetime(merged["Tanggal"]).dt.strftime("%Y-%m-%d")
             merged["Kategori"] = item["kategori"]
             merged["Komoditas"] = item["komoditas"]
             merged["Kurs_USD_IDR"] = merged["Kurs_USD_IDR"].round(2)
@@ -2210,6 +3125,7 @@ def sync_latest_market_and_news() -> dict:
             )
 
     rows_added = 0
+    df_new = pd.DataFrame()
     if new_rows:
         df_new = pd.concat(new_rows, ignore_index=True)
         latest_date_str = str(df_new["Tanggal"].max())
@@ -2223,13 +3139,16 @@ def sync_latest_market_and_news() -> dict:
             before_len = 0
             combined = df_new
 
-        combined = combined.sort_values(["Tanggal", "Komoditas"]).drop_duplicates(
-            subset=["Tanggal", "Komoditas"], keep="last"
-        ).reset_index(drop=True)
+        combined = (
+            combined.sort_values(["Tanggal", "Komoditas"])
+            .drop_duplicates(subset=["Tanggal", "Komoditas"], keep="last")
+            .reset_index(drop=True)
+        )
         combined.to_csv(CSV_PATH, index=False)
         rows_added = max(0, len(combined) - before_len)
 
-    news_saved = 0
+    news_map: dict[tuple[str, str], BeritaKomoditas] = {}
+    jakarta_tz = dj_timezone.get_default_timezone()
     for ticker, komoditas in NEWS_TICKERS.items():
         try:
             raw_news = yf.Ticker(ticker).news or []
@@ -2237,6 +3156,8 @@ def sync_latest_market_and_news() -> dict:
             continue
 
         for item in raw_news:
+            if not isinstance(item, dict):
+                continue
             content = item.get("content") if isinstance(item.get("content"), dict) else item
             title = str(content.get("title") or "").strip()
             if not title:
@@ -2249,41 +3170,66 @@ def sync_latest_market_and_news() -> dict:
             ) or "Yahoo Finance"
 
             canonical = content.get("canonicalUrl")
-            link = (
-                canonical.get("url") if isinstance(canonical, dict) else (content.get("link") or item.get("link"))
-            ) or ""
-            if not link:
+            link = str(
+                canonical.get("url")
+                if isinstance(canonical, dict)
+                else (content.get("link") or item.get("link") or "")
+            ).strip()
+            if not link or not link.startswith(("http://", "https://")) or len(link) > 700:
                 continue
 
             pub_date_raw = content.get("pubDate") or content.get("displayTime")
             pub_ts = item.get("providerPublishTime")
             if pub_date_raw:
                 dt = pd.to_datetime(pub_date_raw, errors="coerce")
-                pub_date = dt.date() if pd.notna(dt) else datetime.now().date()
+                if pd.notna(dt):
+                    pub_date = (
+                        dt.tz_convert(jakarta_tz).date()
+                        if dt.tzinfo is not None
+                        else dt.date()
+                    )
+                else:
+                    pub_date = dj_timezone.localdate()
             elif pub_ts:
-                pub_date = datetime.fromtimestamp(int(pub_ts), tz=timezone.utc).date()
+                try:
+                    pub_date = (
+                        datetime.fromtimestamp(int(pub_ts), tz=timezone.utc)
+                        .astimezone(jakarta_tz)
+                        .date()
+                    )
+                except (TypeError, ValueError, OSError):
+                    pub_date = dj_timezone.localdate()
             else:
-                pub_date = datetime.now().date()
+                pub_date = dj_timezone.localdate()
 
-            _, created = BeritaKomoditas.objects.update_or_create(
-                url=link[:700],
+            news_map[(link, komoditas)] = BeritaKomoditas(
+                tanggal=pub_date,
+                ticker=ticker,
                 komoditas=komoditas,
-                defaults={
-                    "tanggal": pub_date,
-                    "ticker": ticker,
-                    "judul": title[:500],
-                    "ringkasan": summary,
-                    "penerbit": str(publisher)[:150],
-                },
+                judul=title[:500],
+                ringkasan=summary,
+                penerbit=str(publisher)[:150],
+                url=link,
             )
-            if created:
-                news_saved += 1
+
+    news_saved = 0
+    if news_map:
+        with transaction.atomic():
+            before_news = BeritaKomoditas.objects.count()
+            BeritaKomoditas.objects.bulk_create(
+                list(news_map.values()),
+                batch_size=200,
+                update_conflicts=True,
+                unique_fields=["url", "komoditas"],
+                update_fields=["tanggal", "ticker", "judul", "ringkasan", "penerbit"],
+            )
+            news_saved = max(0, BeritaKomoditas.objects.count() - before_news)
 
     return {
         "latest_date": latest_date_str,
         "price_rows_added": rows_added,
         "news_saved": news_saved,
-        "latest_price_df": df_new if new_rows else pd.DataFrame(),
+        "latest_price_df": df_new,
     }
 
 
@@ -2294,27 +3240,27 @@ def analyze_commodity_on_click(
     ret_usd: float,
     ret_kurs: float,
 ) -> dict:
-    is_up = ret_idr >= 0
-    arah_label = "Naik" if is_up else "Turun"
+    is_flat = abs(ret_idr) < 1e-6
+    is_up = ret_idr > 0 and not is_flat
+    arah_label = "Stagnan" if is_flat else ("Naik" if is_up else "Turun")
+    note_key = "flat_note" if is_flat else ("up_note" if is_up else "down_note")
 
     try:
         target_date = datetime.strptime(tanggal_iso, "%Y-%m-%d").date()
     except ValueError:
-        target_date = datetime.now().date()
+        target_date = dj_timezone.localdate()
 
-    articles = list(
-        BeritaKomoditas.objects.filter(
-            komoditas__in=[komoditas, "Kurs USD/IDR"],
-            tanggal__range=(target_date - timedelta(days=7), target_date + timedelta(days=2)),
-        ).order_by("-tanggal")[:25]
+    window_articles = _fetch_balanced_news(
+        komoditas,
+        start_date=target_date - timedelta(days=7),
+        end_date=target_date + timedelta(days=2),
     )
+    in_window_ids = {a.id for a in window_articles}
+    articles = window_articles
     used_fallback_news = False
+
     if len(articles) < 3:
-        fallback_articles = list(
-            BeritaKomoditas.objects.filter(
-                komoditas__in=[komoditas, "Kurs USD/IDR"]
-            ).order_by("-tanggal")[:25]
-        )
+        fallback_articles = _fetch_balanced_news(komoditas)
         if len(fallback_articles) > len(articles):
             articles = fallback_articles
             used_fallback_news = True
@@ -2326,10 +3272,16 @@ def analyze_commodity_on_click(
 
     if articles:
         theme_docs = [FACTOR_THEMES[k]["prototype"] for k in theme_keys]
-        article_docs = [f"{a.judul}. {a.ringkasan}" for a in articles]
+        raw_article_docs = [f"{a.judul}. {a.ringkasan}" for a in articles]
+        normalized_docs = [_normalize_topic_text(doc) for doc in raw_article_docs]
 
-        vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2), min_df=1)
-        tfidf_matrix = vectorizer.fit_transform(theme_docs + article_docs)
+        vectorizer = TfidfVectorizer(
+            stop_words="english",
+            ngram_range=(1, 2),
+            sublinear_tf=True,
+            min_df=1,
+        )
+        tfidf_matrix = vectorizer.fit_transform(theme_docs + normalized_docs)
         theme_vecs = tfidf_matrix[: len(theme_keys)]
         article_vecs = tfidf_matrix[len(theme_keys) :]
         sim_matrix = cosine_similarity(article_vecs, theme_vecs)
@@ -2338,22 +3290,35 @@ def analyze_commodity_on_click(
             row_sims = sim_matrix[idx]
             best_t_idx = int(np.argmax(row_sims))
             best_sim = float(row_sims[best_t_idx])
-            if best_sim < 0.02:
+            if best_sim < 0.05:
                 continue
 
             best_key = theme_keys[best_t_idx]
-            text = article_docs[idx]
-            pol = _polarity_score(text)
+            is_fx_article = art.komoditas == "Kurs USD/IDR"
+            pol = _polarity_score(raw_article_docs[idx], is_fx=is_fx_article)
 
             is_bullish = pol > 0.1
             is_bearish = pol < -0.1
-            is_aligned = (is_up and is_bullish) or ((not is_up) and is_bearish)
-            is_counter = (is_up and is_bearish) or ((not is_up) and is_bullish)
-            sentimen_label = (
-                "Bullish / Naik"
-                if is_bullish
-                else ("Bearish / Turun" if is_bearish else "Netral")
-            )
+
+            if is_flat:
+                is_aligned = not (is_bullish or is_bearish)
+                is_counter = is_bullish or is_bearish
+            else:
+                is_aligned = (is_up and is_bullish) or ((not is_up) and is_bearish)
+                is_counter = (is_up and is_bearish) or ((not is_up) and is_bullish)
+
+            if is_fx_article:
+                sentimen_label = (
+                    "Kurs Naik / IDR Melemah"
+                    if is_bullish
+                    else ("Kurs Turun / IDR Menguat" if is_bearish else "Netral")
+                )
+            else:
+                sentimen_label = (
+                    "Bullish / Naik"
+                    if is_bullish
+                    else ("Bearish / Turun" if is_bearish else "Netral")
+                )
 
             art_payload = {
                 "judul": art.judul,
@@ -2369,25 +3334,30 @@ def analyze_commodity_on_click(
                 continue
 
             if is_aligned:
-                direction_weight = 1.0 + abs(pol)
+                direction_weight = 1.0 if is_flat else (1.0 + abs(pol))
                 priority = 2
             else:
                 direction_weight = 0.45
                 priority = 1
 
-            day_gap = abs((target_date - art.tanggal).days)
-            recency_weight = 1.0 / (1.0 + 0.25 * day_gap)
-            evidence = best_sim * recency_weight * direction_weight
+            if art.id in in_window_ids:
+                day_gap = abs((target_date - art.tanggal).days)
+                recency_weight = 1.0 / (1.0 + 0.25 * day_gap)
+            elif in_window_ids:
+                recency_weight = 0.15
+            else:
+                recency_weight = 0.5
 
+            evidence = best_sim * recency_weight * direction_weight
             theme_scores[best_key] += evidence
             theme_articles[best_key].append((priority, evidence, art_payload))
 
     total_move = abs(ret_usd) + abs(ret_kurs)
-    if total_move > 0:
+    if total_move > 0 and not is_flat:
         kurs_share = abs(ret_kurs) / total_move
         kurs_aligned = (is_up and ret_kurs > 0) or ((not is_up) and ret_kurs < 0)
         if kurs_aligned:
-            theme_scores["kurs_valas"] += max(0.05, kurs_share * 0.45)
+            theme_scores["kurs_valas"] += kurs_share * 0.45
 
     active_items = [(k, v) for k, v in theme_scores.items() if v > 0]
     active_items.sort(key=lambda x: x[1], reverse=True)
@@ -2397,11 +3367,16 @@ def analyze_commodity_on_click(
     ret_kurs_fmt = f"{fmt_id_signed(ret_kurs, 2)}%"
 
     if not active_items:
-        raw_usd = max(0.1, abs(ret_usd))
-        raw_kurs = max(0.05, abs(ret_kurs))
-        s = raw_usd + raw_kurs
-        pct_usd = round((raw_usd / s) * 100)
-        pct_kurs = 100 - pct_usd
+        if total_move == 0:
+            pct_usd = 50
+            pct_kurs = 50
+        else:
+            raw_usd = max(0.1, abs(ret_usd))
+            raw_kurs = max(0.05, abs(ret_kurs))
+            denom = raw_usd + raw_kurs
+            pct_usd = round((raw_usd / denom) * 100)
+            pct_kurs = 100 - pct_usd
+
         empty_reason = (
             "Belum ada berita tersimpan untuk diolah ML. Tekan tombol Sinkronkan Data Terbaru agar sistem dapat mengekstrak faktor dari berita yfinance."
             if not articles
@@ -2417,28 +3392,24 @@ def analyze_commodity_on_click(
             {
                 "tema": FACTOR_THEMES["kurs_valas"]["label"],
                 "probabilitas": pct_kurs,
-                "penjelasan": FACTOR_THEMES["kurs_valas"]["up_note" if is_up else "down_note"],
+                "penjelasan": FACTOR_THEMES["kurs_valas"][note_key],
                 "berita": [],
             },
         ]
         summary_text = (
-            "Belum ada artikel berita di database. Persentase di bawah sementara dihitung "
+            "Belum ada artikel berita di database. Bobot relatif sementara dihitung "
             "dari perbandingan perubahan harga global (USD) dan kurs USD/IDR."
             if not articles
             else "Artikel yang tersedia tidak memiliki kemiripan topik yang cukup tinggi dengan tema faktor. "
-            "Persentase sementara dihitung dari perbandingan perubahan harga global (USD) dan kurs USD/IDR."
+            "Bobot relatif sementara dihitung dari perbandingan perubahan harga global (USD) dan kurs USD/IDR."
         )
     else:
         top_items = active_items[:4]
-        total_score = sum(v for _, v in top_items) or 1.0
-        raw_pcts = [int(round((v / total_score) * 100)) for _, v in top_items]
-        diff = 100 - sum(raw_pcts)
-        raw_pcts[0] = max(1, raw_pcts[0] + diff)
+        raw_pcts = _allocate_percentages(top_items)
 
         possibilities = []
         for (k, _), pct in zip(top_items, raw_pcts):
             info = FACTOR_THEMES[k]
-            note = info["up_note"] if is_up else info["down_note"]
             ranked_articles = sorted(
                 theme_articles[k],
                 key=lambda item: (item[0], item[1]),
@@ -2448,17 +3419,24 @@ def analyze_commodity_on_click(
                 {
                     "tema": info["label"],
                     "probabilitas": pct,
-                    "penjelasan": note,
+                    "penjelasan": info[note_key],
                     "berita": [item[2] for item in ranked_articles[:2]],
                 }
             )
 
         lead = possibilities[0]
-        summary_text = (
-            f"Berdasarkan analisis {len(articles)} berita dan pergerakan kurs, "
-            f"{arah_label.lower()} sebesar {ret_idr_fmt} paling mungkin berkaitan dengan "
-            f"\"{lead['tema']}\" (~{lead['probabilitas']}%). Angka ini bersifat estimasi kemungkinan, bukan kepastian mutlak."
-        )
+        if is_flat:
+            summary_text = (
+                f"Berdasarkan analisis {len(articles)} berita dan pergerakan kurs, "
+                f"pergerakan yang cenderung stagnan ({ret_idr_fmt}) paling berkaitan dengan tema "
+                f"\"{lead['tema']}\" (bobot relatif ~{lead['probabilitas']}%). Angka ini merupakan estimasi heuristik kemiripan teks, bukan probabilitas statistik pasti."
+            )
+        else:
+            summary_text = (
+                f"Berdasarkan analisis {len(articles)} berita dan pergerakan kurs, "
+                f"{arah_label.lower()} sebesar {ret_idr_fmt} paling berkaitan dengan "
+                f"\"{lead['tema']}\" (bobot relatif ~{lead['probabilitas']}%). Angka ini merupakan estimasi heuristik kemiripan teks, bukan probabilitas statistik pasti."
+            )
 
     if used_fallback_news:
         summary_text += (
@@ -2470,6 +3448,7 @@ def analyze_commodity_on_click(
         "komoditas": komoditas,
         "tanggal": target_date.strftime("%d %b %Y"),
         "is_up": is_up,
+        "is_flat": is_flat,
         "arah_label": arah_label,
         "ret_idr": ret_idr_fmt,
         "ret_usd": ret_usd_fmt,
@@ -2516,9 +3495,8 @@ FILE: dashboard/templates/dashboard/about.html
         <div class="bento-card p-5">
           <h2 class="text-base font-extrabold text-[#0F172A] mb-2">Cakupan Ticker Pasar Global</h2>
           <p class="text-xs sm:text-sm font-medium text-slate-600 leading-relaxed">
-            Data historis harian ditarik menggunakan skrip <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-bold">fetch_data.py</code> dan disimpan ke <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-bold">dataset_kurs_komoditas.csv</code> serta database SQLite lokal.
+            Data historis harian ditarik menggunakan skrip <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-bold">fetch_data.py</code> dan disimpan ke <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-bold">data/komoditas_kurs_2021_2026.csv</code> serta database SQLite lokal.
           </p>
-
           <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-3">
               <div class="w-11 h-11 rounded-xl bg-[#121418] text-white flex items-center justify-center font-extrabold text-xs shrink-0">FX</div>
@@ -2607,11 +3585,11 @@ FILE: dashboard/templates/dashboard/about.html
           <div class="mt-5 pt-4 border-t border-[#262A33] space-y-2.5 text-xs">
             <div class="flex justify-between gap-2">
               <span class="text-slate-400 font-medium">Sumber CSV Lokal</span>
-              <span class="font-bold text-white">dataset_kurs_komoditas.csv</span>
+              <span class="font-bold text-white text-right">data/komoditas_kurs_2021_2026.csv</span>
             </div>
             <div class="flex justify-between gap-2">
               <span class="text-slate-400 font-medium">Mode Akses Web</span>
-              <span class="font-bold text-[#38BDF8]">100% Offline DB</span>
+              <span class="font-bold text-[#38BDF8] text-right">SQLite Lokal + Sinkronisasi Online</span>
             </div>
             <div class="flex justify-between gap-2">
               <span class="text-slate-400 font-medium">Framework</span>
@@ -2885,7 +3863,7 @@ FILE: dashboard/templates/dashboard/eda.html
               <div class="min-w-0">
                 <p class="text-sm font-extrabold text-[#0F172A] truncate">{{ o.komoditas }}</p>
                 <p class="text-xs font-medium text-slate-700 mt-0.5 tabular-nums">
-                  Batas normal: <span class="text-[#D55E00] font-bold">{{ o.lower_bound }}%</span> s.d. <span class="text-[#0072B2] font-bold">{{ o.upper_bound }}%</span>
+                  Batas normal: <span class="font-bold" style="color: #dc2626;">{{ o.lower_bound }}%</span> s.d. <span class="font-bold" style="color: #15803d;">{{ o.upper_bound }}%</span>
                 </p>
               </div>
               <div class="text-right shrink-0">
@@ -2976,7 +3954,7 @@ FILE: dashboard/templates/dashboard/eda.html
               </td>
               <td class="py-3 px-3 text-right text-slate-700">Rp {{ ev.kurs }}</td>
               <td class="py-3 px-3 text-right text-slate-700">${{ ev.harga_usd }}</td>
-              <td class="py-3 px-3 text-right font-extrabold {% if ev.daily_return >= 0 %}text-[#0072B2]{% else %}text-[#D55E00]{% endif %}">
+              <td class="py-3 px-3 text-right font-extrabold {% if ev.daily_return >= 0 %}text-[#15803d]{% else %}text-[#dc2626]{% endif %}">
                 {% if ev.daily_return >= 0 %}▲{% else %}▼{% endif %} {{ ev.daily_return_fmt }}%
               </td>
             </tr>
@@ -3165,8 +4143,8 @@ FILE: dashboard/templates/dashboard/index.html
           <input type="hidden" name="komoditas" value="{{ filters.komoditas }}" />
           <select name="tahun"
                   onchange="this.form.submit()"
-                  class="px-2.5 py-1.5 rounded-xl border text-xs font-bold text-white cursor-pointer"
-                  style="background-color: #191c22; border-color: {% if filters.range_key == 'YEAR' %}#38bdf8{% else %}#262a33{% endif %};">
+                  class="px-2.5 py-1.5 rounded-xl border text-xs font-bold text-white cursor-pointer {% if filters.range_key == 'YEAR' %}border-[#38bdf8]{% else %}border-[#262a33]{% endif %}"
+                  style="background-color: #191c22;">
             <option value="Semua" {% if filters.range_key != 'YEAR' %}selected{% endif %}>Semua Tahun</option>
             {% for th in filters.tahun_list %}
               <option value="{{ th }}" {% if filters.tahun == th %}selected{% endif %}>Tahun {{ th }}</option>
@@ -3276,7 +4254,7 @@ FILE: dashboard/templates/dashboard/index.html
           </div>
           <div class="flex items-center justify-between gap-2 pb-1.5 border-b" style="border-color: #242934;">
             <span class="text-slate-400 font-medium">Perubahan Kurs</span>
-            <span class="font-extrabold" style="color: {% if kpis.kurs_change_pct >= 0 %}#fb923c{% else %}#38bdf8{% endif %};">
+            <span class="font-extrabold {% if kpis.kurs_change_pct >= 0 %}text-[#fb923c]{% else %}text-[#38bdf8]{% endif %}">
               {{ kpis.kurs_change_pct_fmt }}%
             </span>
           </div>
@@ -3362,7 +4340,7 @@ FILE: dashboard/templates/dashboard/index.html
                     <span class="{% if filters.komoditas == item.nama %}text-slate-300{% else %}text-slate-500{% endif %} font-semibold">
                       ${{ item.harga_usd }}
                     </span>
-                    <span class="font-extrabold {% if item.return_pct >= 0 %}{% if filters.komoditas == item.nama %}text-[#38BDF8]{% else %}text-[#0072B2]{% endif %}{% else %}{% if filters.komoditas == item.nama %}text-[#FB923C]{% else %}text-[#D55E00]{% endif %}{% endif %}">
+                    <span class="font-extrabold {% if item.return_pct >= 0 %}{% if filters.komoditas == item.nama %}text-[#4ade80]{% else %}text-[#15803d]{% endif %}{% else %}{% if filters.komoditas == item.nama %}text-[#f87171]{% else %}text-[#dc2626]{% endif %}{% endif %}">
                       {{ item.return_pct_fmt }}%
                     </span>
                   </div>
@@ -3412,9 +4390,14 @@ FILE: dashboard/templates/dashboard/index.html
 
                 <div class="flex items-center gap-[3px] mt-4">
                   {% for tick_color in bento.allocation_ticks %}
-                    <span class="w-1 h-4 rounded-full inline-block" style="background-color: {{ tick_color }};"></span>
+                    <span class="w-1 h-4 rounded-full inline-block" data-bg="{{ tick_color }}"></span>
                   {% endfor %}
                 </div>
+                <script>
+                  document.querySelectorAll('[data-bg]').forEach(function (el) {
+                    el.style.backgroundColor = el.dataset.bg;
+                  });
+                </script>
                 <div class="flex items-center justify-between text-[11px] font-semibold text-slate-500 mt-1.5">
                   <span>Alokasi Sektor</span>
                   <span>Total {{ bento.window_total_rows_fmt }}</span>
@@ -3455,7 +4438,7 @@ FILE: dashboard/templates/dashboard/index.html
 
           <div class="bento-card p-3.5">
             <p class="text-[11px] font-bold text-slate-500">Perubahan Komoditas</p>
-            <p class="text-sm sm:text-base font-extrabold mt-1 {% if kpis.harga_change_pct >= 0 %}text-[#0072B2]{% else %}text-[#D55E00]{% endif %}">
+            <p class="text-sm sm:text-base font-extrabold mt-1 {% if kpis.harga_change_pct >= 0 %}text-[#15803d]{% else %}text-[#dc2626]{% endif %}">
               {{ kpis.harga_change_pct_fmt }}%
             </p>
           </div>
@@ -3517,7 +4500,7 @@ FILE: dashboard/templates/dashboard/index.html
 
               <div class="text-right shrink-0">
                 <p class="text-xs font-extrabold text-[#0F172A]">Rp {{ row.harga_idr }}</p>
-                <p class="text-[10px] font-bold {% if row.daily_return >= 0 %}text-[#0072B2]{% else %}text-[#D55E00]{% endif %}">
+                <p class="text-[10px] font-bold {% if row.daily_return >= 0 %}text-[#15803d]{% else %}text-[#dc2626]{% endif %}">
                   ${{ row.harga_usd }} ({{ row.daily_return_fmt }}%)
                 </p>
               </div>
@@ -3542,7 +4525,7 @@ FILE: dashboard/templates/dashboard/index.html
               </div>
 
               <div class="text-right shrink-0">
-                <p class="text-xs font-extrabold {% if row.daily_return >= 0 %}text-[#0072B2]{% else %}text-[#D55E00]{% endif %}">
+                <p class="text-xs font-extrabold {% if row.daily_return >= 0 %}text-[#15803d]{% else %}text-[#dc2626]{% endif %}">
                   {{ row.daily_return_fmt }}%
                 </p>
                 <p class="text-[10px] font-medium text-slate-500">Rp {{ row.harga_idr }}</p>
@@ -3803,8 +4786,8 @@ FILE: dashboard/templates/dashboard/index.html
           "Dianalisis dari " + data.jumlah_berita_dianalisis +
           " artikel (total " + data.total_berita_db + " berita di database).";
 
-        const badgeBg = data.is_up ? "#e0f2fe" : "#ffedd5";
-        const badgeColor = data.is_up ? "#0369a1" : "#9a3412";
+        const badgeBg = data.is_up ? "#dcfce7" : "#fee2e2";
+        const badgeColor = data.is_up ? "#166534" : "#991b1b";
 
         let html =
           '<div class="p-3.5 rounded-xl border" style="background-color: #f8fafc; border-color: #e2e8f0;">' +
@@ -3818,7 +4801,7 @@ FILE: dashboard/templates/dashboard/index.html
 
         html += '<div class="space-y-3">';
         (data.kemungkinan || []).forEach((item) => {
-          const barColor = data.is_up ? "#0072b2" : "#d55e00";
+          const barColor = data.is_up ? "#16a34a" : "#dc2626";
           html +=
             '<div class="p-3.5 rounded-xl border border-slate-200 bg-white">' +
             '<div class="flex items-center justify-between gap-2 mb-1.5">' +
@@ -4128,7 +5111,7 @@ FILE: dashboard/templates/dashboard/index.html
   };
   const cfg = { responsive: true, displayModeBar: false };
 
-  if (payload.dual_axis) {
+if (payload.dual_axis) {
     const totalPoints = payload.dual_axis.dates.length || 1;
     const secPeakPos = payload.dual_axis.peak_sec_idx > totalPoints * 0.82 ? "top left" : "top center";
     const kursPeakPos = payload.dual_axis.peak_kurs_idx > totalPoints * 0.82 ? "bottom left" : "top center";
@@ -4173,6 +5156,7 @@ FILE: dashboard/templates/dashboard/index.html
         showlegend: false,
         type: "scatter",
         mode: "markers+text",
+        cliponaxis: false,
         text: ["▲ Puncak: " + payload.dual_axis.peak_sec_fmt],
         textposition: secPeakPos,
         textfont: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#F8FAFC" },
@@ -4187,6 +5171,7 @@ FILE: dashboard/templates/dashboard/index.html
         showlegend: false,
         type: "scatter",
         mode: "markers+text",
+        cliponaxis: false,
         text: ["▲ Puncak Kurs: " + payload.dual_axis.peak_kurs_fmt],
         textposition: kursPeakPos,
         textfont: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#38BDF8" },
@@ -4194,7 +5179,7 @@ FILE: dashboard/templates/dashboard/index.html
         hoverinfo: "skip"
       }
     ], {
-      margin: { t: 18, r: 78, b: 26, l: 64 },
+      margin: { t: 18, r: 78, b: 36, l: 64 },
       paper_bgcolor: "rgba(0,0,0,0)",
       plot_bgcolor: "rgba(0,0,0,0)",
       font: { family: "Plus Jakarta Sans, Inter, sans-serif", size: 11, color: "#94A3B8" },
@@ -4236,10 +5221,16 @@ FILE: dashboard/templates/dashboard/index.html
         }
       ],
       xaxis: {
+        type: "date",
+        range: [payload.dual_axis.axis_start, payload.dual_axis.axis_end],
+        autorange: false,
         showgrid: false,
         zeroline: false,
-        nticks: 9,
-        tickfont: { size: 11, color: "#64748B" }
+        tickmode: "array",
+        tickvals: payload.dual_axis.x_tickvals,
+        ticktext: payload.dual_axis.x_ticktext,
+        hoverformat: "%d/%m/%Y",
+        tickfont: { size: 11, color: "#CBD5E1" }
       },
       yaxis: {
         range: payload.dual_axis.secondary_range,
@@ -4268,7 +5259,7 @@ FILE: dashboard/templates/dashboard/index.html
         showticklabels: false
       }
     }, cfg);
-  }
+  }[]
 
   if (payload.norm_series) {
     const cleanDashPatterns = ["solid", "8px,4px", "14px,4px,3px,4px", "4px,4px"];
@@ -4612,16 +5603,16 @@ FILE: dashboard/templates/dashboard/login.html
         {% endfor %}
       {% endif %}
 
-      <form method="post" class="space-y-4">
+<form method="post" class="space-y-4">
         {% csrf_token %}
         <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1.5">Username</label>
-          <input type="text" name="username" value="admin" required
+          <label for="login-username" class="block text-xs font-bold text-slate-700 mb-1.5">Username</label>
+          <input id="login-username" type="text" name="username" autocomplete="username" required
                  class="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0072B2]" />
         </div>
         <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1.5">Password</label>
-          <input type="password" name="password" value="admin123" required
+          <label for="login-password" class="block text-xs font-bold text-slate-700 mb-1.5">Password</label>
+          <input id="login-password" type="password" name="password" autocomplete="current-password" required
                  class="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0072B2]" />
         </div>
         <button type="submit"
@@ -4629,10 +5620,6 @@ FILE: dashboard/templates/dashboard/login.html
           Masuk ke Dashboard →
         </button>
       </form>
-
-      <p class="text-xs font-medium text-slate-500 mt-6 text-center">
-        Akun default pengujian: <strong class="text-slate-700">admin</strong> / <strong class="text-slate-700">admin123</strong>
-      </p>
     </div>
   </div>
 
@@ -4646,7 +5633,7 @@ FILE: static/src/input.css
 
 @import "tailwindcss";
 @source "../../dashboard/templates/**/*.html";
-
+@source "../../dashboard/services/**/*.py";
 
 @layer base {
   :root {

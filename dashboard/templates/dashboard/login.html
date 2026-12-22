@@ -57,16 +57,16 @@
         {% endfor %}
       {% endif %}
 
-      <form method="post" class="space-y-4">
+<form method="post" class="space-y-4">
         {% csrf_token %}
         <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1.5">Username</label>
-          <input type="text" name="username" value="admin" required
+          <label for="login-username" class="block text-xs font-bold text-slate-700 mb-1.5">Username</label>
+          <input id="login-username" type="text" name="username" autocomplete="username" required
                  class="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0072B2]" />
         </div>
         <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1.5">Password</label>
-          <input type="password" name="password" value="admin123" required
+          <label for="login-password" class="block text-xs font-bold text-slate-700 mb-1.5">Password</label>
+          <input id="login-password" type="password" name="password" autocomplete="current-password" required
                  class="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0072B2]" />
         </div>
         <button type="submit"
@@ -74,10 +74,6 @@
           Masuk ke Dashboard →
         </button>
       </form>
-
-      <p class="text-xs font-medium text-slate-500 mt-6 text-center">
-        Akun default pengujian: <strong class="text-slate-700">admin</strong> / <strong class="text-slate-700">admin123</strong>
-      </p>
     </div>
   </div>
 

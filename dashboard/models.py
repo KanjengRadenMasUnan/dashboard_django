@@ -13,7 +13,18 @@ class KomoditasKurs(models.Model):
 
     class Meta:
         ordering = ["tanggal", "komoditas"]
-        unique_together = ("tanggal", "komoditas")
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tanggal", "komoditas"],
+                name="unique_komoditas_kurs_tanggal_komoditas",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=["komoditas", "tanggal"],
+                name="idx_komkurs_kom_tgl",
+            )
+        ]
 
     def __str__(self):
         return f"{self.tanggal} - {self.komoditas} (Rp {self.harga_idr:,.2f})"
@@ -35,6 +46,12 @@ class BeritaKomoditas(models.Model):
             models.UniqueConstraint(
                 fields=["url", "komoditas"],
                 name="unique_berita_url_komoditas",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=["komoditas", "-tanggal", "-id"],
+                name="idx_berita_kom_tgl_id",
             )
         ]
 
