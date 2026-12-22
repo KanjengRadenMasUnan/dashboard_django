@@ -4,6 +4,7 @@ from ..services.data_pipeline import clean_raw_dataframe, compute_insights, comp
 from ..services.repository import upsert_komoditas_dataframe
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import DatabaseError
 from django.http import HttpResponse
 from django.shortcuts import redirect
 from django.utils import timezone as dj_timezone
@@ -84,7 +85,7 @@ def upload_csv_view(request):
         messages.error(request, "File CSV kosong atau tidak memiliki header yang valid.")
     except (ValueError, pd.errors.ParserError) as exc:
         messages.error(request, f"Gagal memproses CSV: {exc}")
-    except Exception:
+    except DatabaseError:
         logger.exception("Gagal menyimpan hasil unggah CSV ke database.")
         messages.error(request, "Terjadi kesalahan internal saat memproses file CSV.")
 

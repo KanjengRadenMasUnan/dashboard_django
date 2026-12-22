@@ -1,9 +1,6 @@
 import pandas as pd
 from ..models import BeritaKomoditas, KomoditasKurs
 from ..services.data_pipeline import (
-    _format_date_id,
-    _format_period_range_id,
-    _range_key_label,
     build_charts_payload,
     clean_raw_dataframe,
     compute_bento_summary,
@@ -16,6 +13,7 @@ from ..services.news_ml import analyze_commodity_on_click, sync_latest_market_an
 from ..services.repository import upsert_komoditas_dataframe
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import DatabaseError
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone as dj_timezone
@@ -44,30 +42,8 @@ def index_view(request):
         tahun=filter_ctx["tahun"],
         as_of_dt=as_of_dt,
     )
-    if not charts_payload and filter_ctx["start_date"] and filter_ctx["end_date"]:
-        range_label = _range_key_label(filter_ctx["range_key"], filter_ctx["tahun"])
-        charts_payload = {
-            "chart_meta": {
-                "range_key": filter_ctx["range_key"],
-                "range_label": range_label,
-                "start_date": filter_ctx["start_date"],
-                "end_date": filter_ctx["end_date"],
-                "start_date_fmt": _format_date_id(axis_start_dt),
-                "end_date_fmt": _format_date_id(axis_end_dt),
-                "period_label": f"{range_label} • {_format_period_range_id(axis_start_dt, axis_end_dt)}",
-                "kategori": filter_ctx["kategori"],
-                "komoditas": filter_ctx["komoditas"],
-                "is_single_commodity": filter_ctx["komoditas"] != "Semua",
-                "trading_days": 0,
-                "norm_granularity": "",
-                "has_data": False,
-                "empty_reason": "Tidak ada hari perdagangan pada rentang tanggal yang dipilih.",
-            },
-            "bar_series": [],
-            "norm_series": [],
-            "dist_series": [],
-            "scatter_series": [],
-        }
+    # build_charts_payload already returns a complete empty payload when df is empty,
+    # so no fallback dict is needed here.
     bento = compute_bento_summary(df_window, df)
     active_meta = get_commodity_meta(filter_ctx["komoditas"])
 
@@ -164,7 +140,7 @@ def sync_latest_view(request):
             f"{res.get('news_saved', 0)} berita baru disimpan. "
             f"Tanggal terbaru: {latest_date_display}.{extra_note}",
         )
-    except Exception:
+    except (DatabaseError, ValueError, OSError):
         logger.exception("Gagal menyinkronkan data harga dan berita terbaru.")
         messages.error(request, "Gagal menyinkronkan data dan berita terbaru. Periksa koneksi atau log server.")
 

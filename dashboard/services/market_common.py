@@ -5,7 +5,7 @@ import requests
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 DEFAULT_CSV_PATH = BASE_DIR / "data" / "komoditas_kurs_2021_2026.csv"
-FRANKFURTER_USD_IDR_URL = "https://api.frankfurter.dev/v2/rate/USD/IDR"
+FRANKFURTER_USD_IDR_URL = "https://api.frankfurter.app/latest?from=USD&to=IDR"
 
 COMMODITIES = [
     {"ticker": "CL=F", "kategori": "Energi", "komoditas": "Minyak Mentah WTI"},
@@ -25,14 +25,17 @@ def fetch_latest_kurs_fallback(
         payload = resp.json()
         if not isinstance(payload, dict):
             return None
-        rate = float(payload["rate"])
-        dt = pd.to_datetime(payload["date"], errors="coerce")
+        rates = payload.get("rates")
+        if not isinstance(rates, dict):
+            return None
+        rate = float(rates["IDR"])
+        dt = pd.to_datetime(payload.get("date"), errors="coerce")
         if pd.isna(dt) or not math.isfinite(rate) or rate <= 0:
             return None
         if dt.tzinfo is not None:
             dt = dt.tz_convert("Asia/Jakarta").tz_localize(None)
         return dt.normalize(), rate
-    except Exception as exc:
+    except (requests.RequestException, ValueError, TypeError, KeyError) as exc:
         if log_errors:
             print(f"[PERINGATAN] Fallback Frankfurter API gagal: {exc}")
     return None

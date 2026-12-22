@@ -115,6 +115,35 @@ def compute_kpis(df: pd.DataFrame) -> dict:
         .mean()
         .sort_values("tanggal")
     )
+    if kurs_ts.empty:
+        return {
+            "is_multi_commodity": False,
+            "avg_kurs": 0.0,
+            "avg_kurs_fmt": "0,00",
+            "latest_kurs_fmt": "0,00",
+            "kurs_change_pct": 0.0,
+            "kurs_change_pct_fmt": "0,00",
+            "avg_harga_idr": 0.0,
+            "avg_harga_idr_fmt": "0",
+            "latest_harga_idr_fmt": "0",
+            "latest_harga_usd_fmt": "0,00",
+            "avg_norm_index": 100.0,
+            "avg_norm_index_fmt": "100,0",
+            "latest_norm_index_fmt": "100,0",
+            "harga_change_pct": 0.0,
+            "harga_change_pct_fmt": "0,00",
+            "max_volatility_pct": 0.0,
+            "max_volatility_pct_fmt": "0,00",
+            "max_volatility_label": "-",
+            "corr_pearson": 0.0,
+            "corr_pearson_fmt": "0,00",
+            "corr_return_pearson": 0.0,
+            "corr_return_pearson_fmt": "0,00",
+            "corr_level_usd": 0.0,
+            "corr_level_usd_fmt": "0,00",
+            "total_rows": 0,
+            "total_rows_fmt": "0",
+        }
     avg_kurs = float(kurs_ts["kurs_usd_idr"].mean())
     first_kurs = float(kurs_ts["kurs_usd_idr"].iloc[0])
     last_kurs = float(kurs_ts["kurs_usd_idr"].iloc[-1])

@@ -130,13 +130,15 @@ def sync_latest_market_and_news() -> dict:
     for ticker, komoditas in NEWS_TICKERS.items():
         try:
             raw_news = yf.Ticker(ticker).news or []
-        except Exception:
+        except (ValueError, TypeError, KeyError, OSError, AttributeError):
             continue
 
         for item in raw_news:
             if not isinstance(item, dict):
                 continue
             content = item.get("content") if isinstance(item.get("content"), dict) else item
+            if not isinstance(content, dict):
+                content = item
             title = str(content.get("title") or "").strip()
             if not title:
                 continue
@@ -144,8 +146,10 @@ def sync_latest_market_and_news() -> dict:
             summary = str(content.get("summary") or content.get("description") or "").strip()
             provider = content.get("provider")
             publisher = (
-                provider.get("displayName") if isinstance(provider, dict) else content.get("publisher")
-            ) or "Yahoo Finance"
+                provider.get("displayName")
+                if isinstance(provider, dict)
+                else (content.get("publisher") or "Yahoo Finance")
+            )
 
             canonical = content.get("canonicalUrl")
             link = str(
