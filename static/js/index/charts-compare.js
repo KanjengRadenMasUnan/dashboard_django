@@ -119,10 +119,29 @@ function renderNormalizedChart() {
       }
     });
 
+    const rawValues = Array.isArray(s.raw_values) ? s.raw_values : null;
+    const deltaArray = values.map((v, i) => {
+      const d = Number(v) - 100;
+      const absTxt = Math.abs(d).toLocaleString("id-ID", {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1
+      });
+      return d > 0 ? "+" + absTxt + "%" : (d < 0 ? "-" + absTxt + "%" : "0,0%");
+    });
+    const customDataArray = values.map((v, i) => {
+      const d = Number(v) - 100;
+      const absTxt = Math.abs(d).toLocaleString("id-ID", {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1
+      });
+      const deltaStr = d > 0 ? "+" + absTxt + "%" : (d < 0 ? "-" + absTxt + "%" : "0,0%");
+      const raw = rawValues != null ? (rawValues[i] != null ? rawValues[i] : null) : null;
+      return [deltaStr, raw];
+    });
     normTraces.push({
       x: s.dates,
       y: values,
-      customdata: customDelta,
+      customdata: customDataArray,
       name: s.name,
       legendgroup: s.name,
       type: "scatter",
@@ -134,7 +153,9 @@ function renderNormalizedChart() {
         shape: "spline",
         smoothing: 0.65
       },
-      hovertemplate: "<b>%{y:,.1f}</b> (%{customdata})<extra>" + s.name + "</extra>"
+      hovertemplate: rawValues != null
+        ? "<b>Rp %{customdata[1]:,.0f}</b><br>Indeks: %{y:,.1f}<br>Delta: %{customdata[0]}<extra>" + s.name + "</extra>"
+        : "<b>%{y:,.1f}</b><br>Delta: %{customdata[0]}<extra>" + s.name + "</extra>"
     });
 
     if (lastDate !== undefined && typeof lastVal === "number") {
@@ -225,12 +246,13 @@ function renderNormalizedChart() {
     normXaxis.nticks = 8;
   }
 
-  Plotly.newPlot("chart-normalized", normTraces, {
+  const normLayout = {
     margin: { t: 16, r: 118, b: 64, l: 60 },
     paper_bgcolor: "rgba(0,0,0,0)",
     plot_bgcolor: "rgba(0,0,0,0)",
     font: sharedFont,
     separators: ",.",
+    dragmode: "pan",
     hovermode: "x unified",
     hoverlabel: floatingTooltip,
     legend: {
@@ -261,7 +283,24 @@ function renderNormalizedChart() {
       tickfont: { size: 11, color: "#1E293B" },
       title: { text: "Indeks (Awal = 100)", font: { size: 11, color: "#475569" } }
     }
-  }, cfg);
+  };
+  const normCfg = { responsive: true, displayModeBar: false, scrollZoom: true, doubleClick: false };
+  Plotly.newPlot("chart-normalized", normTraces, normLayout, normCfg).then(() => {
+    const normLineTraces = normTraces.filter((t) => t.mode === "lines");
+    const normSeriesY = normLineTraces.map((t) => t.y);
+    const normDates = normLineTraces.length > 0 ? normLineTraces[0].x : [];
+    attachScrollZoom("chart-normalized", {
+      isDateAxis: true,
+      isDualAxis: false,
+      initialXRange: payload.dual_axis && payload.dual_axis.axis_start && payload.dual_axis.axis_end ? [payload.dual_axis.axis_start, payload.dual_axis.axis_end] : null,
+      initialYRange: null,
+      dates: normDates,
+      seriesY: normSeriesY.length > 0 ? normSeriesY[0] : [],
+      seriesY2: [],
+      baseTickvals: payload.dual_axis && Array.isArray(payload.dual_axis.x_tickvals) ? payload.dual_axis.x_tickvals : [],
+      baseTicktext: payload.dual_axis && Array.isArray(payload.dual_axis.x_ticktext) ? payload.dual_axis.x_ticktext : []
+    });
+  });
 }
 
 renderNormalizedChart();
@@ -366,7 +405,7 @@ function renderYoyChart() {
       range: [yLow, yHigh],
       tickfont: { size: 11, color: "#1E293B" }
     }
-  }, cfg);
+  }, { responsive: true, displayModeBar: false, scrollZoom: false, doubleClick: "reset" });
 }
 
 renderYoyChart();
@@ -590,12 +629,13 @@ function renderScatterChart(mode) {
     );
   }
 
-  Plotly.newPlot("chart-scatter", traces, {
+  const scatterLayout = {
     margin: { t: 16, r: 20, b: 64, l: 72 },
     paper_bgcolor: "rgba(0,0,0,0)",
     plot_bgcolor: "rgba(0,0,0,0)",
     font: sharedFont,
     separators: ",.",
+    dragmode: "pan",
     hoverlabel: floatingTooltip,
     legend: {
       orientation: "h",
@@ -621,7 +661,24 @@ function renderScatterChart(mode) {
       tickfont: { size: 11, color: "#1E293B" },
       title: { text: mCfg.yTitle, font: { size: 11, color: "#475569" } }
     }
-  }, cfg);
+  };
+  const scatterCfg = { responsive: true, displayModeBar: false, scrollZoom: true, doubleClick: false };
+  Plotly.newPlot("chart-scatter", traces, scatterLayout, scatterCfg).then(() => {
+    const scatterTraces = traces.filter((t) => t.mode === "markers");
+    const scatterX = scatterTraces.length > 0 ? scatterTraces[0].x : [];
+    const scatterY = scatterTraces.length > 0 ? scatterTraces[0].y : [];
+    attachScrollZoom("chart-scatter", {
+      isDateAxis: false,
+      isDualAxis: false,
+      initialXRange: scatterX.length > 0 ? [Math.min(...scatterX), Math.max(...scatterX)] : null,
+      initialYRange: scatterY.length > 0 ? [Math.min(...scatterY), Math.max(...scatterY)] : null,
+      dates: [],
+      seriesY: scatterY,
+      seriesY2: [],
+      baseTickvals: [],
+      baseTicktext: []
+    });
+  });
 }
 
 function switchScatterMode(mode) {
@@ -727,7 +784,7 @@ function renderDistCharts() {
       tickfont: { size: 11, color: "#1E293B" },
       title: { text: "Perubahan Harian (%)", font: { size: 11, color: "#475569" } }
     }
-  }, cfg);
+  }, { responsive: true, displayModeBar: false, scrollZoom: false, doubleClick: "reset" });
 
   const histNbins = (distMeta && typeof distMeta.nbins === "number" && distMeta.nbins >= 2) ? distMeta.nbins : 15;
   const histOpacity = distSeries.length >= 2 ? 0.42 : 0.78;
@@ -788,7 +845,7 @@ function renderDistCharts() {
       tickfont: { size: 11, color: "#1E293B" },
       title: { text: "Jumlah Hari Perdagangan", font: { size: 11, color: "#475569" } }
     }
-  }, cfg);
+  }, { responsive: true, displayModeBar: false, scrollZoom: false, doubleClick: "reset" });
 }
 
 renderDistCharts();

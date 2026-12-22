@@ -11,7 +11,18 @@ const floatingTooltip = {
   bordercolor: "#CBD5E1",
   font: { family: "Plus Jakarta Sans, sans-serif", size: 12, color: "#0F172A" }
 };
-const cfg = { responsive: true, displayModeBar: false };
+const cfg = { responsive: true, displayModeBar: false, scrollZoom: true, doubleClick: false };
+
+function fmtPctIdNoNegZero(val, decimals) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return "";
+  const d = decimals == null ? 2 : decimals;
+  let s = Math.abs(n).toFixed(d).replace(".", ",");
+  const zeroStr = "0" + "," + "0".repeat(d);
+  if (s === zeroStr) return s + "%";
+  const sign = n > 0 ? "+" : n < 0 ? "\u2212" : "";
+  return sign + s + "%";
+}
 
 if (payload.dual_axis) {
   const totalPoints = payload.dual_axis.dates.length || 1;
@@ -28,9 +39,12 @@ if (payload.dual_axis) {
       line: { color: "#F8FAFC", width: 2.3, shape: "spline", smoothing: 0.7 },
       fill: "tozeroy",
       fillcolor: "rgba(248, 250, 252, 0.05)",
+      customdata: payload.dual_axis.is_single_commodity
+        ? payload.dual_axis.sec_return_pct.map((r, i) => [fmtPctIdNoNegZero(r), payload.dual_axis.harga_usd[i] || null])
+        : payload.dual_axis.sec_return_pct.map((r) => [fmtPctIdNoNegZero(r), null]),
       hovertemplate: payload.dual_axis.is_single_commodity
-        ? "<b>Rp %{y:,.0f}</b><extra>" + payload.dual_axis.secondary_title + "</extra>"
-        : "<b>%{y:,.1f}</b><extra>" + payload.dual_axis.secondary_title + "</extra>"
+        ? "<b>Rp %{customdata[1]:,.0f}</b><br>Return: %{customdata[0]}<extra>" + payload.dual_axis.secondary_title + "</extra>"
+        : "<b>%{y:,.1f}</b><br>Return: %{customdata[0]}<extra>" + payload.dual_axis.secondary_title + "</extra>"
     },
     {
       x: payload.dual_axis.dates,
@@ -40,7 +54,8 @@ if (payload.dual_axis) {
       type: "scatter",
       mode: "lines",
       line: { color: "#38BDF8", width: 2.1, shape: "spline", smoothing: 0.7, dash: "6px,4px" },
-      hovertemplate: "<b>Rp %{y:,.2f}</b><extra>Kurs USD/IDR</extra>"
+      customdata: payload.dual_axis.kurs_return_pct.map((r) => [fmtPctIdNoNegZero(r)]),
+      hovertemplate: "<b>Rp %{y:,.2f}</b><br>Return Kurs: %{customdata[0]}<extra>Kurs USD/IDR</extra>"
     },
     {
       x: payload.dual_axis.dates,
@@ -88,6 +103,7 @@ if (payload.dual_axis) {
     separators: ",.",
     showlegend: false,
     bargap: 0.35,
+    dragmode: "pan",
     hovermode: "x unified",
     hoverlabel: {
       bgcolor: "#1E222B",
@@ -160,5 +176,18 @@ if (payload.dual_axis) {
       zeroline: false,
       showticklabels: false
     }
-  }, cfg);
+  }, cfg).then(() => {
+    attachScrollZoom("chart-overview-main", {
+      isDateAxis: true,
+      isDualAxis: true,
+      initialXRange: payload.dual_axis.axis_start && payload.dual_axis.axis_end ? [payload.dual_axis.axis_start, payload.dual_axis.axis_end] : null,
+      initialYRange: payload.dual_axis.secondary_range ? [payload.dual_axis.secondary_range[0], payload.dual_axis.secondary_range[1]] : null,
+      initialY2Range: payload.dual_axis.kurs_range ? [payload.dual_axis.kurs_range[0], payload.dual_axis.kurs_range[1]] : null,
+      dates: payload.dual_axis.dates,
+      seriesY: payload.dual_axis.secondary,
+      seriesY2: payload.dual_axis.kurs,
+      baseTickvals: payload.dual_axis.x_tickvals,
+      baseTicktext: payload.dual_axis.x_ticktext
+    });
+  });
 }

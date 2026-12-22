@@ -1,4 +1,5 @@
 function openChartModal(chartId, title, subtitle) {
+  if (typeof shouldSuppressChartModalClick === "function" && shouldSuppressChartModalClick(chartId)) return;
   const sourceEl = document.getElementById(chartId);
   const modalEl = document.getElementById("chart-fullscreen-modal");
   const canvasEl = document.getElementById("fullscreen-chart-canvas");
@@ -19,7 +20,7 @@ function openChartModal(chartId, title, subtitle) {
   delete clonedLayout.height;
   clonedLayout.autosize = true;
   clonedLayout.showlegend = chartId !== "chart-boxplot";
-  clonedLayout.dragmode = false;
+  clonedLayout.dragmode = (chartId === "chart-overview-main" || chartId === "chart-normalized" || chartId === "chart-scatter") ? "pan" : false;
   clonedLayout.paper_bgcolor = "#FFFFFF";
   clonedLayout.plot_bgcolor = "#FFFFFF";
 
@@ -88,12 +89,12 @@ function openChartModal(chartId, title, subtitle) {
   }
 
   if (clonedLayout.xaxis) {
-    clonedLayout.xaxis.fixedrange = true;
+    clonedLayout.xaxis.fixedrange = (chartId === "chart-overview-main" || chartId === "chart-normalized" || chartId === "chart-scatter") ? false : true;
     clonedLayout.xaxis.tickfont = { size: 12, color: "#1E293B" };
     clonedLayout.xaxis.gridcolor = "#E2E8F0";
   }
   if (clonedLayout.yaxis) {
-    clonedLayout.yaxis.fixedrange = true;
+    clonedLayout.yaxis.fixedrange = (chartId === "chart-overview-main" || chartId === "chart-normalized" || chartId === "chart-scatter") ? false : true;
     clonedLayout.yaxis.tickfont = {
       size: 12,
       color: chartId === "chart-overview-main" ? "#0F172A" : "#1E293B"
@@ -101,7 +102,7 @@ function openChartModal(chartId, title, subtitle) {
     clonedLayout.yaxis.gridcolor = "#E2E8F0";
   }
   if (clonedLayout.yaxis2) {
-    clonedLayout.yaxis2.fixedrange = true;
+    clonedLayout.yaxis2.fixedrange = (chartId === "chart-overview-main" || chartId === "chart-normalized" || chartId === "chart-scatter") ? false : true;
     clonedLayout.yaxis2.showticklabels = true;
     clonedLayout.yaxis2.tickfont = { size: 12, color: "#0369A1" };
   }
@@ -132,19 +133,38 @@ function openChartModal(chartId, title, subtitle) {
   };
 
   Plotly.purge(canvasEl);
+  const zoomableModal = chartId === "chart-overview-main" || chartId === "chart-normalized" || chartId === "chart-scatter";
   Plotly.newPlot(canvasEl, clonedData, clonedLayout, {
     responsive: true,
     displayModeBar: false,
-    scrollZoom: false
+    scrollZoom: zoomableModal,
+    doubleClick: zoomableModal ? false : undefined
+  }).then(() => {
+    if (zoomableModal) {
+      attachScrollZoom("fullscreen-chart-canvas", {
+        isDateAxis: chartId === "chart-overview-main" || chartId === "chart-normalized",
+        isDualAxis: chartId === "chart-overview-main",
+        initialXRange: clonedLayout.xaxis && clonedLayout.xaxis.range ? clonedLayout.xaxis.range : null,
+        initialYRange: clonedLayout.yaxis && clonedLayout.yaxis.range ? clonedLayout.yaxis.range : null,
+        initialY2Range: clonedLayout.yaxis2 && clonedLayout.yaxis2.range ? clonedLayout.yaxis2.range : null,
+        dates: [],
+        seriesY: [],
+        seriesY2: [],
+        baseTickvals: clonedLayout.xaxis && clonedLayout.xaxis.tickvals ? clonedLayout.xaxis.tickvals : [],
+        baseTicktext: clonedLayout.xaxis && clonedLayout.xaxis.ticktext ? clonedLayout.xaxis.ticktext : []
+      });
+    }
   });
 }
 
 function closeChartModal() {
   const modalEl = document.getElementById("chart-fullscreen-modal");
   const canvasEl = document.getElementById("fullscreen-chart-canvas");
+  const resetBtn = document.getElementById("btn-reset-zoom-modal");
   if (modalEl) modalEl.classList.add("hidden");
   document.body.classList.remove("overflow-hidden");
   if (canvasEl) Plotly.purge(canvasEl);
+  if (resetBtn) resetBtn.classList.add("hidden");
 }
 
 document.addEventListener("keydown", function (e) {

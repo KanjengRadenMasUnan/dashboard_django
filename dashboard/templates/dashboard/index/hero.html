@@ -77,6 +77,13 @@
                 style="background-color: #191c22; border-color: #262a33;">
           Layar Penuh ⛶
         </button>
+        <button type="button"
+                id="btn-reset-zoom-main"
+                onclick="resetChartZoom('chart-overview-main')"
+                class="hidden px-3 py-1.5 rounded-xl border text-xs font-bold text-slate-200 hover:text-white transition cursor-pointer"
+                style="background-color: #191c22; border-color: #262a33;">
+          Reset Zoom
+        </button>
 
         <button type="button" onclick="toggleFilterDrawer()"
                 class="px-3 py-1.5 rounded-xl border text-xs font-bold text-white flex items-center gap-1.5 transition cursor-pointer"
@@ -206,6 +213,9 @@
           <p class="text-[11px] font-medium text-slate-400">
             Berita Tersimpan: <span class="text-slate-200 font-semibold">{{ total_news_count }} artikel</span>
           </p>
+          <p class="text-[11px] font-medium text-slate-400">
+            Scroll pada grafik untuk zoom hingga per hari • Geser untuk pan • Klik 2x untuk reset
+          </p>
         </div>
       </div>
 
@@ -214,8 +224,8 @@
              role="button"
              tabindex="0"
              aria-label="Perbesar grafik utama ke layar penuh"
-             onclick="if (!event.target.closest('.legend')) openChartModal('chart-overview-main', heroModalTitle, heroModalSubtitle)"
-             onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openChartModal('chart-overview-main', heroModalTitle, heroModalSubtitle); }"
+             onclick="if (!event.target.closest('.legend') && !shouldSuppressChartModalClick('chart-overview-main')) openChartModal('chart-overview-main', heroModalTitle, heroModalSubtitle)"
+             onkeydown="if ((event.key === 'Enter' || event.key === ' ') && !shouldSuppressChartModalClick('chart-overview-main')) { event.preventDefault(); openChartModal('chart-overview-main', heroModalTitle, heroModalSubtitle); }"
              title="Klik grafik untuk memperbesar layar penuh"
              class="w-full h-60 sm:h-64 xl:h-[260px] cursor-zoom-in"></div>
       </div>

@@ -14,27 +14,15 @@ def _merge_first_row(ts: pd.DataFrame, first_row_df: pd.DataFrame, max_dt: pd.Ti
 
 def _single_commodity_timeseries(work: pd.DataFrame, span_days: int, max_dt: pd.Timestamp):
     ts = (
-        work[["tanggal", "kurs_usd_idr", "harga_idr", "daily_return_komoditas_pct"]]
+        work[["tanggal", "kurs_usd_idr", "harga_idr", "harga_usd", "daily_return_kurs_pct", "daily_return_komoditas_pct"]]
         .sort_values("tanggal")
-        .set_index("tanggal")
+        .drop_duplicates(subset=["tanggal"], keep="last")
+        .dropna(subset=["kurs_usd_idr", "harga_idr"])
+        .reset_index(drop=True)
     )
-    if span_days > 365:
-        first_row_df = ts.iloc[[0]].copy()
-        first_row_df["daily_return_komoditas_pct"] = (
-            first_row_df["daily_return_komoditas_pct"].abs().fillna(0.0)
-        )
-        ts = ts.resample("W-FRI").agg(
-            kurs_usd_idr=("kurs_usd_idr", "last"),
-            harga_idr=("harga_idr", "last"),
-            daily_return_komoditas_pct=(
-                "daily_return_komoditas_pct",
-                lambda s: float(s.abs().max()) if s.notna().any() else 0.0,
-            ),
-        ).dropna(subset=["kurs_usd_idr", "harga_idr"])
-        ts = _merge_first_row(ts, first_row_df, max_dt)
-    else:
-        ts["daily_return_komoditas_pct"] = ts["daily_return_komoditas_pct"].abs().fillna(0.0)
-    ts = ts.reset_index()
+    ts["sec_return_pct"] = ts["daily_return_komoditas_pct"]
+    ts["kurs_return_pct"] = ts["daily_return_kurs_pct"]
+    ts["daily_return_komoditas_pct"] = ts["daily_return_komoditas_pct"].abs().fillna(0.0)
     return ts, ts["harga_idr"].round(2).tolist()
 
 
@@ -44,25 +32,15 @@ def _combined_timeseries(work: pd.DataFrame, span_days: int, max_dt: pd.Timestam
         .agg(
             kurs_usd_idr=("kurs_usd_idr", "mean"),
             norm_index=("norm_index", "mean"),
-            daily_return_komoditas_pct=(
-                "daily_return_komoditas_pct",
-                lambda s: float(s.abs().mean()) if s.notna().any() else 0.0,
-            ),
+            daily_return_komoditas_pct=("daily_return_komoditas_pct", lambda s: float(s.mean()) if s.notna().any() else float("nan")),
+            sec_return_pct=("daily_return_komoditas_pct", lambda s: float(s.mean()) if s.notna().any() else float("nan")),
+            kurs_return_pct=("daily_return_kurs_pct", lambda s: float(s.mean()) if s.notna().any() else float("nan")),
         )
         .sort_values("tanggal")
-        .set_index("tanggal")
+        .dropna(subset=["kurs_usd_idr", "norm_index"])
+        .reset_index(drop=True)
     )
-    if span_days > 365:
-        first_row_df = ts.iloc[[0]].copy()
-        first_row_df["daily_return_komoditas_pct"] = first_row_df["daily_return_komoditas_pct"].fillna(0.0)
-        ts = ts.resample("W-FRI").agg(
-            kurs_usd_idr=("kurs_usd_idr", "mean"),
-            norm_index=("norm_index", "mean"),
-            daily_return_komoditas_pct=("daily_return_komoditas_pct", "max"),
-        ).dropna(subset=["kurs_usd_idr", "norm_index"])
-        ts = _merge_first_row(ts, first_row_df, max_dt)
     ts["daily_return_komoditas_pct"] = ts["daily_return_komoditas_pct"].fillna(0.0)
-    ts = ts.reset_index()
     return ts, ts["norm_index"].round(2).tolist()
 
 
@@ -88,6 +66,10 @@ def _build_dual_axis(
     last_kurs_val = round(float(ts["kurs_usd_idr"].iloc[-1]), 2)
     last_sec_val = round(float(sec_values[-1]), 2)
 
+    sec_return_pct = [None if pd.isna(v) else round(float(v), 2) for v in ts["sec_return_pct"]]
+    kurs_return_pct = [None if pd.isna(v) else round(float(v), 2) for v in ts["kurs_return_pct"]]
+    harga_usd = [round(float(v), 4) for v in ts["harga_usd"]] if is_single_commodity else []
+
     return {
         "dates": dates.tolist(),
         **axis_info,
@@ -112,4 +94,9 @@ def _build_dual_axis(
         "peak_kurs_date": dates.iloc[max_kurs_idx],
         "peak_kurs_val": peak_kurs_val,
         "peak_kurs_fmt": f"Rp {fmt_id(peak_kurs_val, 0)}",
+        "is_daily": True,
+        "total_days": int(len(ts)),
+        "sec_return_pct": sec_return_pct,
+        "kurs_return_pct": kurs_return_pct,
+        "harga_usd": harga_usd,
     }

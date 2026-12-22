@@ -1,5 +1,6 @@
 import pandas as pd
 from dashboard.services.data_pipeline import (
+    _build_scatter_series,
     _compute_adaptive_nbins,
     build_charts_payload,
     clean_raw_dataframe,
@@ -273,14 +274,19 @@ class ChartPayloadContractTests(SimpleTestCase):
         p_multi = build_charts_payload(df_600, "Semua", df_ref=df_600, range_key="ALL")
         self.assertEqual(p_multi["scatter_meta"]["default_idr_mode"], "idr_index")
         s0 = p_multi["scatter_series"][0]
-        self.assertTrue(s0["is_downsampled"])
-        self.assertLessEqual(len(s0["x"]), 450)
+        self.assertFalse(s0["is_downsampled"])
+        self.assertEqual(len(s0["x"]), 600)
         n_pts = len(s0["x"])
         for arr_key in ("y", "y_index", "y_usd", "x_ret", "y_ret", "dates", "dates_fmt"):
             self.assertEqual(len(s0[arr_key]), n_pts)
         self.assertIsNone(s0["x_ret"][0])
         self.assertIsNone(s0["y_ret"][0])
         self.assertEqual(s0["stats"]["idr"]["n"], 600)
+
+        s450 = _build_scatter_series(df_600, max_points=450)[0]
+        self.assertTrue(s450["is_downsampled"])
+        self.assertEqual(len(s450["x"]), 450)
+        self.assertEqual(s450["stats"]["idr"]["n"], 600)
 
         df_single = df_600[df_600["komoditas"] == "Emas"].copy()
         p_single = build_charts_payload(df_single, "Emas", df_ref=df_single, range_key="ALL")
@@ -350,3 +356,32 @@ class ChartPayloadContractTests(SimpleTestCase):
         self.assertTrue(payload["dual_axis"]["axis_start"].endswith("00:00:00"))
         self.assertTrue(payload["dual_axis"]["axis_end"].endswith("23:59:59"))
         self.assertEqual(payload["chart_meta"]["trading_days"], 1)
+
+    def test_dual_axis_and_norm_preserve_full_daily_resolution_over_5_years(self):
+        dates = pd.date_range("2021-01-04", "2026-12-22", freq="B")
+        raw = pd.DataFrame(
+            {
+                "tanggal": dates,
+                "kategori": ["Logam Mulia"] * len(dates),
+                "komoditas": ["Emas"] * len(dates),
+                "kurs_usd_idr": [14000.0 + i for i in range(len(dates))],
+                "harga_usd": [1800.0 + (i * 0.5) for i in range(len(dates))],
+            }
+        )
+        enriched = enrich_dataframe(raw)
+        payload = build_charts_payload(
+            enriched,
+            "Emas",
+            axis_start_dt=pd.Timestamp("2021-01-01"),
+            axis_end_dt=pd.Timestamp("2026-12-22"),
+        )
+        dual = payload["dual_axis"]
+        self.assertTrue(dual["is_daily"])
+        unique_days = int(enriched["tanggal"].nunique())
+        self.assertEqual(len(dual["dates"]), unique_days)
+        self.assertEqual(len(dual["sec_return_pct"]), unique_days)
+        self.assertEqual(len(dual["kurs_return_pct"]), unique_days)
+        self.assertEqual(len(dual["harga_usd"]), unique_days)
+        self.assertEqual(payload["norm_granularity"], "Harian")
+        for item in payload["norm_series"]:
+            self.assertEqual(len(item["raw_values"]), len(item["dates"]))

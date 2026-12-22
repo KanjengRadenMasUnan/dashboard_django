@@ -2,7 +2,6 @@ import numpy as np
 import pandas as pd
 from .chart_axis import (
     _build_axis_info,
-    _build_normalized_series_points,
     _format_date_id,
     _format_period_range_id,
     _range_key_label,
@@ -13,6 +12,22 @@ from .chart_yoy import _build_yoy_series
 from .cleaning import reanchor_norm_index
 from .core import fmt_id, fmt_id_signed
 from .kpis import _safe_pearson
+
+
+def _build_daily_norm_points(frame: pd.DataFrame, value_col: str) -> tuple[list[str], list[float], list[float]] | None:
+    g = frame[["tanggal", value_col]].dropna(subset=[value_col]).sort_values("tanggal")
+    g = g.drop_duplicates(subset=["tanggal"], keep="last")
+    if g.empty:
+        return None
+    base_val = float(g[value_col].iloc[0])
+    if base_val <= 0:
+        return None
+    g = g.copy()
+    g["norm_val"] = (g[value_col] / base_val) * 100.0
+    dates = g["tanggal"].dt.strftime("%Y-%m-%d").tolist()
+    norm_vals = g["norm_val"].round(2).tolist()
+    raw_vals = g[value_col].round(4).tolist()
+    return dates, norm_vals, raw_vals
 
 
 def _correlation_strength_label(r: float) -> str:
@@ -86,13 +101,13 @@ def _compute_adaptive_nbins(values: list[float]) -> int:
     return max(8, min(40, nbins))
 
 
-def _norm_series_entry(name: str, points: tuple, is_kurs: bool, trading_days: int = 0) -> dict:
-    dates, values = points
+def _norm_series_entry(name: str, points: tuple, is_kurs: bool, trading_days: int = 0, raw_values: list | None = None) -> dict:
+    dates, values, _raw_vals = points
     last_val = values[-1]
     delta_pct = round(float(last_val) - 100.0, 2)
     peak_idx, low_idx = int(np.argmax(values)), int(np.argmin(values))
     peak_date, low_date = dates[peak_idx], dates[low_idx]
-    return {
+    out = {
         "name": name, "dates": dates, "values": values, "last_date": dates[-1], "last_val": last_val,
         "is_kurs": is_kurs, "delta_pct": delta_pct, "delta_pct_fmt": fmt_id_signed(delta_pct, 2),
         "peak_val": round(float(values[peak_idx]), 2), "peak_date": peak_date,
@@ -100,25 +115,23 @@ def _norm_series_entry(name: str, points: tuple, is_kurs: bool, trading_days: in
         "low_val": round(float(values[low_idx]), 2), "low_date": low_date,
         "low_date_fmt": _format_date_id(pd.Timestamp(low_date)), "trading_days": int(trading_days),
     }
+    if raw_values is not None:
+        out["raw_values"] = raw_values
+    return out
 
 
 def _build_norm_series(work: pd.DataFrame, span_days: int) -> tuple[list, str]:
-    if span_days > 365:
-        resample_rule, granularity_label = "ME", "Bulanan"
-    elif span_days > 90:
-        resample_rule, granularity_label = "W-FRI", "Mingguan"
-    else:
-        resample_rule, granularity_label = None, "Harian"
+    granularity_label = "Harian"
     series = []
     kurs_days = int(work[["tanggal", "kurs_usd_idr"]].dropna(subset=["kurs_usd_idr"])["tanggal"].nunique())
-    kurs_points = _build_normalized_series_points(work, "kurs_usd_idr", resample_rule)
+    kurs_points = _build_daily_norm_points(work, "kurs_usd_idr")
     if kurs_points is not None:
-        series.append(_norm_series_entry("Kurs USD/IDR", kurs_points, True, trading_days=kurs_days))
+        series.append(_norm_series_entry("Kurs USD/IDR", kurs_points, True, trading_days=kurs_days, raw_values=kurs_points[2]))
     for kom, grp in work.groupby("komoditas"):
         kom_days = int(grp[["tanggal", "harga_idr"]].dropna(subset=["harga_idr"])["tanggal"].nunique())
-        kom_points = _build_normalized_series_points(grp, "harga_idr", resample_rule)
+        kom_points = _build_daily_norm_points(grp, "harga_idr")
         if kom_points is not None:
-            series.append(_norm_series_entry(f"{kom} (IDR)", kom_points, False, trading_days=kom_days))
+            series.append(_norm_series_entry(f"{kom} (IDR)", kom_points, False, trading_days=kom_days, raw_values=kom_points[2]))
     return series, granularity_label
 
 
@@ -235,7 +248,7 @@ def _build_dist_series(work: pd.DataFrame) -> tuple[list, dict]:
     return series, meta
 
 
-def _build_scatter_series(work: pd.DataFrame) -> list:
+def _build_scatter_series(work: pd.DataFrame, max_points: int = 2500) -> list:
     series = []
     for kom, grp in work.groupby("komoditas"):
         g_full = grp.sort_values("tanggal")
@@ -245,7 +258,7 @@ def _build_scatter_series(work: pd.DataFrame) -> list:
             "usd": _compute_regression_stats(g_full["kurs_usd_idr"], g_full["harga_usd"]),
             "return": _compute_regression_stats(g_full["daily_return_kurs_pct"], g_full["daily_return_komoditas_pct"]),
         }
-        g = g_full.iloc[np.unique(np.round(np.linspace(0, len(g_full) - 1, num=450)).astype(int))] if len(g_full) > 450 else g_full
+        g = g_full.iloc[np.unique(np.round(np.linspace(0, len(g_full) - 1, num=max_points)).astype(int))] if len(g_full) > max_points else g_full
         series.append({
             "name": kom,
             "x": g["kurs_usd_idr"].round(2).tolist(),
