@@ -50,7 +50,9 @@
       </nav>
 
       <div class="flex items-center gap-2 shrink-0">
-        <a href="{% url 'export_pdf' %}{% if filters and filters.start_date %}?start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}" title="Unduh Laporan PDF"
+        <a href="{% url 'export_pdf' %}{% if filters and filters.start_date %}?start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}
+{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
+          title="Unduh Laporan PDF"
            class="px-3 py-1.5 rounded-full border border-[#2A2F3B] text-slate-200 hover:text-white text-xs font-bold transition"
            style="background-color: #1b1f27; border-color: #2a2f3b;">
           PDF

@@ -28,7 +28,8 @@
         <div class="bento-card p-5">
           <h2 class="text-base font-extrabold text-[#0F172A] mb-2">Cakupan Ticker Pasar Global</h2>
           <p class="text-xs sm:text-sm font-medium text-slate-600 leading-relaxed">
-            Data historis harian ditarik menggunakan skrip <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-bold">fetch_data.py</code> dan disimpan ke <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-bold">data/komoditas_kurs_2021_2026.csv</code> serta database SQLite lokal.
+            Data historis harian ditarik menggunakan skrip <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-bold">fetch_data.py</code> dan disimpan ke <code class="px-1.5 py-0.5 rounded bg-slate-100
+              text-slate-800 font-bold">data/komoditas_kurs_2021_2026.csv</code> serta database SQLite lokal.
           </p>
           <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-3">
@@ -81,7 +82,8 @@
               <div>
                 <p class="text-xs sm:text-sm font-extrabold text-[#0F172A]">Penyelarasan Kalender & Forward Fill</p>
                 <p class="text-xs font-medium text-slate-600 mt-0.5 leading-relaxed">
-                  Menghapus zona waktu (<code class="text-slate-800 font-bold">tz_localize(None)</code>) dan menerapkan <code class="text-slate-800 font-bold">ffill()</code> agar hari libur yang berbeda antara pasar valuta asing dan bursa komoditas tetap sinkron.
+                  Menghapus zona waktu (<code class="text-slate-800 font-bold">tz_localize(None)</code>) dan menerapkan <code class="text-slate-800 font-bold">ffill()</code> agar hari libur yang berbeda antara pasar valuta asing
+                    dan bursa komoditas tetap sinkron.
                 </p>
               </div>
             </div>
@@ -91,7 +93,8 @@
               <div>
                 <p class="text-xs sm:text-sm font-extrabold text-[#0F172A]">Deduplikasi & Validasi Tipe Data</p>
                 <p class="text-xs font-medium text-slate-600 mt-0.5 leading-relaxed">
-                  Membuang baris kosong atau non-positif, menghapus duplikat pasangan <code class="text-slate-800 font-bold">(tanggal, komoditas)</code>, serta memastikan format tanggal <code class="text-slate-800 font-bold">datetime64</code> dan numerik <code class="text-slate-800 font-bold">float64</code>.
+                  Membuang baris kosong atau non-positif, menghapus duplikat pasangan <code class="text-slate-800 font-bold">(tanggal, komoditas)</code>, serta memastikan format tanggal <code class="text-slate-800
+                    font-bold">datetime64</code> dan numerik <code class="text-slate-800 font-bold">float64</code>.
                 </p>
               </div>
             </div>
@@ -101,7 +104,8 @@
               <div>
                 <p class="text-xs sm:text-sm font-extrabold text-[#0F172A]">Konversi Kurs & Normalisasi Indeks Base = 100</p>
                 <p class="text-xs font-medium text-slate-600 mt-0.5 leading-relaxed">
-                  Menghitung nilai kontrak Rupiah (<code class="text-slate-800 font-bold">Harga_IDR</code>), perubahan persentase harian (<code class="text-slate-800 font-bold">Daily Return %</code>), serta indeks pertumbuhan relatif dari titik awal periode.
+                  Menghitung nilai kontrak Rupiah (<code class="text-slate-800 font-bold">Harga_IDR</code>), perubahan persentase harian (<code class="text-slate-800 font-bold">Daily Return %</code>), serta indeks pertumbuhan
+                    relatif dari titik awal periode.
                 </p>
               </div>
             </div>

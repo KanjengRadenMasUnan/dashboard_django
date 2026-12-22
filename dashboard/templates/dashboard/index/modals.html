@@ -1,0 +1,90 @@
+<div id="upload-modal" class="hidden fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-xl">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="text-base font-extrabold text-[#0F172A]">Perbarui Dataset via CSV</h3>
+      <button type="button" onclick="closeUploadModal()" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-center cursor-pointer">✕</button>
+    </div>
+    <p class="text-xs font-medium text-slate-600 mb-4 leading-relaxed">
+      Unggah file CSV dengan kolom <code class="bg-slate-100 text-slate-800 font-bold px-1.5 py-0.5 rounded">Tanggal, Kategori, Komoditas, Kurs_USD_IDR, Harga_USD</code>. Data akan dibersihkan otomatis oleh pipeline Pandas.
+    </p>
+    <form method="post" action="{% url 'upload_csv' %}" enctype="multipart/form-data" class="space-y-4">
+      {% csrf_token %}
+      <input type="file" name="csv_file" accept=".csv" required class="w-full text-xs font-medium text-slate-700 border border-slate-300 rounded-xl p-3 file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:text-xs
+        file:font-bold file:bg-[#E0F2FE] file:text-[#0369A1]" />
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeUploadModal()" class="px-4 py-2 rounded-full text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer">Batal</button>
+        <button type="submit" class="px-5 py-2 rounded-full text-white text-xs font-bold cursor-pointer" style="background-color: #121418;">Proses & Simpan</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="chart-fullscreen-modal" onclick="if (event.target === this) closeChartModal()"
+     class="hidden fixed inset-0 z-50 bg-slate-900/85 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
+  <div class="bg-white rounded-2xl w-full max-w-7xl h-[90vh] p-4 sm:p-6 shadow-2xl flex flex-col">
+    <div class="flex items-center justify-between gap-3 pb-3 mb-3 border-b border-slate-200 shrink-0">
+      <div class="min-w-0">
+        <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#F0F9FF] border border-[#BAE6FD] text-[#0369A1] text-xs font-bold mb-1">
+          Tampilan Layar Penuh
+        </span>
+        <h3 id="fullscreen-chart-title" class="text-base sm:text-lg font-extrabold text-[#0F172A] truncate">
+          Detail Grafik
+        </h3>
+        <p id="fullscreen-chart-subtitle" class="text-xs font-medium text-slate-600 truncate">
+          Arahkan kursor ke titik data untuk melihat detail nilai, atau klik nama seri pada legenda bawah.
+        </p>
+      </div>
+      <button type="button" onclick="closeChartModal()"
+              class="px-4 py-2 rounded-full text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition cursor-pointer"
+              style="background-color: #121418;">
+        <span>Tutup</span>
+        <span class="text-white/75 text-[11px]">(Esc)</span>
+      </button>
+    </div>
+
+    <div id="fullscreen-chart-canvas" class="w-full flex-1 min-h-0"></div>
+  </div>
+</div>
+
+<div id="news-analysis-modal" onclick="if (event.target === this) closeNewsAnalysisModal()"
+     class="hidden fixed inset-0 z-50 bg-slate-900/85 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
+  <div class="bg-white rounded-2xl w-full p-4 sm:p-6 shadow-2xl flex flex-col"
+       style="max-width: 46rem; max-height: 88vh;">
+    <div class="flex items-center justify-between gap-3 pb-3 mb-3 border-b border-slate-200 shrink-0">
+      <div class="min-w-0">
+        <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#F0F9FF] border border-[#BAE6FD] text-[#0369A1] text-xs font-bold mb-1">
+          Analisis Probabilitas Berita (TF-IDF)
+        </span>
+        <h3 id="news-modal-title" class="text-base sm:text-lg font-extrabold text-[#0F172A] truncate">
+          Analisis Pemicu Pergerakan
+        </h3>
+        <p id="news-modal-subtitle" class="text-xs font-medium text-slate-600 truncate">
+          Menghitung bobot kemiripan berita & arah kurs USD/IDR.
+        </p>
+      </div>
+      <button type="button" onclick="closeNewsAnalysisModal()"
+              class="px-4 py-2 rounded-full text-white text-xs font-bold shrink-0 transition cursor-pointer"
+              style="background-color: #121418;">
+        Tutup (Esc)
+      </button>
+    </div>
+
+    <div id="news-modal-body" class="flex-1 min-h-0 space-y-4" style="overflow-y: auto; padding-right: 4px;">
+      <p class="text-xs font-medium text-slate-600 py-6 text-center">Memuat analisis...</p>
+    </div>
+
+    <div class="pt-3 mt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <span id="news-modal-meta" class="text-[11px] font-medium text-slate-500">
+        Estimasi probabilitas berbasis berita lokal & arah kurs.
+      </span>
+      <form method="post" action="{% url 'sync_latest' %}" class="sync-latest-form">
+        {% csrf_token %}
+        <button type="submit"
+                class="px-3.5 py-1.5 rounded-full text-xs font-bold text-white cursor-pointer"
+                style="background-color: #0072b2;">
+          Sinkronkan Data Terbaru
+        </button>
+      </form>
+    </div>
+  </div>
+</div>

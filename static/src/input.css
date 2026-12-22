@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @source "../../dashboard/templates/**/*.html";
 @source "../../dashboard/services/**/*.py";
+@source "../js/**/*.js";
 
 @layer base {
   :root {

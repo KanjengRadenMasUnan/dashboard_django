@@ -18,7 +18,8 @@
         </p>
       </div>
 
-      <a href="{% url 'export_pdf' %}{% if filters and filters.start_date %}?start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
+      <a href="{% url 'export_pdf' %}{% if filters and filters.start_date %}?start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% if filters.range_key == 'YEAR' %}
+&tahun={{ filters.tahun|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
          class="px-4 py-2 rounded-full bg-white hover:bg-slate-200 text-[#121418] text-xs font-extrabold inline-flex items-center gap-2 self-start sm:self-auto shrink-0 transition">
         <span>Unduh Ringkasan PDF</span>
         <span>→</span>

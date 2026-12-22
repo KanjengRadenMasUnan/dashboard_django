@@ -1,0 +1,149 @@
+function openChartModal(chartId, title, subtitle) {
+  const sourceEl = document.getElementById(chartId);
+  const modalEl = document.getElementById("chart-fullscreen-modal");
+  const canvasEl = document.getElementById("fullscreen-chart-canvas");
+  if (!sourceEl || !sourceEl.data || !modalEl || !canvasEl) return;
+
+  document.getElementById("fullscreen-chart-title").textContent = title || "Detail Grafik";
+  if (subtitle) {
+    document.getElementById("fullscreen-chart-subtitle").textContent = subtitle;
+  }
+
+  modalEl.classList.remove("hidden");
+  document.body.classList.add("overflow-hidden");
+
+  const clonedData = JSON.parse(JSON.stringify(sourceEl.data));
+  const clonedLayout = JSON.parse(JSON.stringify(sourceEl.layout || {}));
+
+  delete clonedLayout.width;
+  delete clonedLayout.height;
+  clonedLayout.autosize = true;
+  clonedLayout.showlegend = true;
+  clonedLayout.dragmode = false;
+  clonedLayout.paper_bgcolor = "#FFFFFF";
+  clonedLayout.plot_bgcolor = "#FFFFFF";
+
+  if (chartId === "chart-overview-main") {
+    if (clonedData[0] && clonedData[0].line) {
+      clonedData[0].line.color = "#0F172A";
+      clonedData[0].fillcolor = "rgba(15, 23, 42, 0.06)";
+    }
+    if (clonedData[1] && clonedData[1].line) {
+      clonedData[1].line.color = "#0072B2";
+    }
+    if (clonedData[3]) {
+      if (clonedData[3].marker) {
+        clonedData[3].marker.color = "#0F172A";
+        clonedData[3].marker.line = { color: "#FFFFFF", width: 1.5 };
+      }
+      if (clonedData[3].textfont) {
+        clonedData[3].textfont.color = "#0F172A";
+      }
+    }
+    if (clonedData[4]) {
+      if (clonedData[4].marker) {
+        clonedData[4].marker.color = "#0072B2";
+        clonedData[4].marker.line = { color: "#FFFFFF", width: 1.5 };
+      }
+      if (clonedData[4].textfont) {
+        clonedData[4].textfont.color = "#0072B2";
+      }
+    }
+    if (Array.isArray(clonedLayout.annotations)) {
+      if (clonedLayout.annotations[0]) {
+        clonedLayout.annotations[0].bgcolor = "#0F172A";
+        clonedLayout.annotations[0].bordercolor = "#0F172A";
+        clonedLayout.annotations[0].font = {
+          family: "Plus Jakarta Sans, sans-serif",
+          size: 11,
+          color: "#FFFFFF",
+          weight: "bold"
+        };
+      }
+      if (clonedLayout.annotations[1]) {
+        clonedLayout.annotations[1].bgcolor = "#0072B2";
+        clonedLayout.annotations[1].bordercolor = "#0072B2";
+        clonedLayout.annotations[1].font = {
+          family: "Plus Jakarta Sans, sans-serif",
+          size: 11,
+          color: "#FFFFFF",
+          weight: "bold"
+        };
+      }
+    }
+    clonedLayout.hoverlabel = {
+      bgcolor: "#FFFFFF",
+      bordercolor: "#CBD5E1",
+      font: { family: "Plus Jakarta Sans, sans-serif", size: 12, color: "#0F172A" }
+    };
+  } else {
+    clonedLayout.annotations = [];
+  }
+
+  if (clonedLayout.xaxis) {
+    clonedLayout.xaxis.fixedrange = true;
+    clonedLayout.xaxis.tickfont = { size: 12, color: "#1E293B" };
+    clonedLayout.xaxis.gridcolor = "#E2E8F0";
+  }
+  if (clonedLayout.yaxis) {
+    clonedLayout.yaxis.fixedrange = true;
+    clonedLayout.yaxis.tickfont = {
+      size: 12,
+      color: chartId === "chart-overview-main" ? "#0F172A" : "#1E293B"
+    };
+    clonedLayout.yaxis.gridcolor = "#E2E8F0";
+  }
+  if (clonedLayout.yaxis2) {
+    clonedLayout.yaxis2.fixedrange = true;
+    clonedLayout.yaxis2.showticklabels = true;
+    clonedLayout.yaxis2.tickfont = { size: 12, color: "#0369A1" };
+  }
+
+  clonedLayout.font = { family: "Plus Jakarta Sans, Inter, sans-serif", size: 13, color: "#0F172A" };
+  clonedLayout.margin = {
+    t: 36,
+    r: clonedLayout.yaxis2 ? 84 : 64,
+    b: 72,
+    l: 76
+  };
+  clonedLayout.legend = {
+    orientation: "h",
+    y: -0.15,
+    font: { size: 12, color: "#0F172A" },
+    itemclick: "toggle",
+    itemdoubleclick: "toggleothers"
+  };
+
+  Plotly.purge(canvasEl);
+  Plotly.newPlot(canvasEl, clonedData, clonedLayout, {
+    responsive: true,
+    displayModeBar: false,
+    scrollZoom: false
+  });
+}
+
+function closeChartModal() {
+  const modalEl = document.getElementById("chart-fullscreen-modal");
+  const canvasEl = document.getElementById("fullscreen-chart-canvas");
+  if (modalEl) modalEl.classList.add("hidden");
+  document.body.classList.remove("overflow-hidden");
+  if (canvasEl) Plotly.purge(canvasEl);
+}
+
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape") {
+    closeChartModal();
+    closeNewsAnalysisModal();
+    if (typeof closeUploadModal === "function") {
+      closeUploadModal();
+    }
+  }
+});
+
+window.addEventListener("resize", function () {
+  const modalEl = document.getElementById("chart-fullscreen-modal");
+  const canvasEl = document.getElementById("fullscreen-chart-canvas");
+  if (modalEl && !modalEl.classList.contains("hidden") && canvasEl && canvasEl.data) {
+    Plotly.Plots.resize(canvasEl);
+  }
+});
