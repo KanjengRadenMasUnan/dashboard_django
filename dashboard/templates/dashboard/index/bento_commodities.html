@@ -1,5 +1,5 @@
 {% load static %}
-      <div class="mk-bento-card p-4 lg:col-span-4 flex flex-col justify-between">
+      <div class="mk-bento-card p-4 lg:col-span-5 flex flex-col">
         <div>
           <div class="flex items-center justify-between gap-2 mb-3">
             <h2 class="text-sm sm:text-base font-extrabold text-[#0F172A]">Komoditas Terpantau</h2>
@@ -10,7 +10,7 @@
             </a>
           </div>
 
-          <div class="grid grid-cols-2 gap-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {% for item in bento.commodity_cards %}
              <div class="group rounded-2xl overflow-hidden border transition flex flex-col justify-between {% if filters.komoditas == item.nama %}bg-[#121418] text-white border-[#0072B2] ring-2 ring-[#0072B2]/25{% else %}border-slate-200 bg-slate-50/80 hover:bg-white hover:border-slate-300 text-[#0F172A]{% endif %}">
               <a href="?range={{ filters.range_key }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun|urlencode }}{% elif filters.range_key == 'CUSTOM' %}&start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ item.kategori|urlencode }}&komoditas={{ item.nama|urlencode }}"

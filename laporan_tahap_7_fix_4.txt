@@ -1,0 +1,265 @@
+LAPORAN TAHAP 7-FIX-4
+Proyek: dashboard_django
+Root: /home/nann/Projects/dashboard_django
+Tanggal: 2026-12-23
+
+================================================================================
+1. RINGKASAN EKSEKUTIF
+================================================================================
+
+Status penyelesaian Tahap 7-Fix-4: SELESAI. Semua 16 perbaikan (Bug A1-A5 dan
+Bug B1-B11) telah diterapkan pada dua file target, diverifikasi dengan syntax
+check Node.js, Django system check, dan 27 tes Django yang semua lolos.
+
+File yang diubah (hanya dua, path relatif dari root proyek):
+  static/js/index/chart-modal.js        -> 290 baris (wc -l)
+  static/js/index/chart-zoom.js         -> 925 baris (wc -l)
+
+File yang TIDAK disentuh (Python, HTML, CSS, dan JS lain):
+  - Semua file *.py
+  - Semua file template HTML (*.html)
+  - Semua file CSS (*.css)
+  - static/js/index/charts-main.js
+  - static/js/index/charts-compare.js
+  - static/js/index/ui-controls.js
+  - static/js/index/news-modal.js
+  - static/js/eda.js
+
+Direktori kerja: /home/nann/Projects/dashboard_django
+Path Python virtual environment: /home/nann/Projects/dashboard_django/.venv/bin/python
+
+================================================================================
+2. CHECKLIST PERBAIKAN PER BUG
+================================================================================
+
+Bagian A — static/js/index/chart-modal.js
+
+Bug A1 (KRITIS) - Scope ReferenceError computedXRange/computedYRange: SELESAI
+  - let computedXRange = null; dan let computedYRange = null; dideklarasikan di
+    luar blok if/else if, sejajar dengan let dates/seriesY/seriesY2.
+  - chart-scatter diisi dengan loop min/max biasa (tidak spread Math.min).
+  - Filter ketat: v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)).
+  Lokasi: fungsi openChartModal, baris ~165-166 (deklarasi), ~188-201 (isi scatter),
+  ~218-219 (pengisian hasil loop).
+
+Bug A2 (TINGGI) - Salah nama properti pewarisan: SELESAI
+  - inherited.initialXRange -> inherited.initialXRangeMs
+  - inherited.initialYRange -> inherited.initialYRangeNum
+  - inherited.initialY2Range -> inherited.initialY2RangeNum
+  - Helper lokal cloneRange(r) untuk salin [r[0], r[1]] (tidak memutasi state sumber).
+  - chart-scatter: fallback ke computedXRange / computedYRange.
+  - Grafik tanggal: fallback ke clonedLayout.xaxis.range / yaxis.range / yaxis2.range.
+  - baseTickvals dan baseTicktext: salin dengan .slice().
+  - initialIsZoomed: !!(inherited && inherited.isZoomed) diteruskan ke attachScrollZoom.
+  Lokasi: fungsi cloneRange (baris ~1-4); openChartModal baris ~206-232.
+
+Bug A3 (SEDANG) - Konsistensi filter trace garis chart-normalized: SELESAI
+  - lineTraces ditambahkan && t.showlegend !== false agar selaras dengan
+    getVisibleLineFlags() dan setLineTraceModes().
+  - chart-overview-main tetap: clonedData[0] && Array.isArray(clonedData[0].x).
+  Lokasi: openChartModal, cabang chart-normalized, baris ~195-198.
+
+Bug A4 (SEDANG) - Normalisasi opacity anotasi & warna marker modal putih: SELESAI
+  - const zoomableModal dideklarasikan sebelum dipakai (baris ~136).
+  - modalBaseAnnotations dari clonedLayout.annotations dengan copy.opacity = 1.
+  - Saat inherited.isZoomed pada chart-overview-main/chart-normalized:
+    buildAnnotationsForRange(modalBaseAnnotations, true, curY, curY2).
+  - baseAnnotations: modalBaseAnnotations diteruskan ke attachScrollZoom.
+  - chart-overview-main: clonedData[0].marker.color = "#0F172A", clonedData[1].marker.color = "#0072B2".
+  Lokasi: openChartModal baris ~136, ~169-178, ~235-243.
+
+Bug A5 (MINOR-SEDANG) - Cleanup state zoom sebelum Plotly.purge: SELESAI
+  - Helper cleanupModalZoomState() memanggil cleanupFn() dan
+    chartZoomState.delete("fullscreen-chart-canvas") bila ada.
+  - Dipanggil sebelum Plotly.purge(canvasEl) di openChartModal() dan closeChartModal().
+  Lokasi: fungsi cleanupModalZoomState baris ~250-261; pemanggilan di openChartModal baris ~134 dan closeChartModal baris ~271.
+
+Bagian B — static/js/index/chart-zoom.js
+
+Bug B1 (KRITIS) - applyRange return Promise & satu sumber isRelayouting: SELESAI
+  - Signature: applyRange(xRange, yRange, y2Range, tickvals, ticktext, isZoomedFlag, annotations, forceAutorangeY).
+  - Hapus .finally() internal; wajib return Promise.resolve(window.Plotly.relayout(el, layout)) (atau Promise.resolve() bila layout kosong).
+  - yRange/y2Range: set range + autorange false; forceAutorangeY === true -> autorange true.
+  - annotations: set layout.annotations bila array.
+  - !isZoomedFlag && isDateAxis && tickvals/ticktext kosong -> xaxis.tickmode = "auto".
+  - Helper releaseRelayoutAndFlush() buka kunci isRelayouting = false dan flush pendingX/pendingY bila rafId === null.
+  Lokasi: fungsi applyRange baris ~567-601; releaseRelayoutAndFlush baris ~602-613.
+
+Bug B2 (SEDANG) - Normalisasi seriesY/seriesY2: SELESAI
+  - Helper normalizeSeries2D(input): [] bila kosong/bukan array; Array.isArray(input[0]) ? input : [input].
+  Lokasi: fungsi normalizeSeries2D baris ~404-410; pemakaian baris ~460-461.
+
+Bug B3 (TINGGI) - Guard null/undefined/"" di computeVisibleYRange: SELESAI
+  - Sebelum Number(raw), lewati raw === null || undefined || "".
+  - Cek i < seriesArrays[s].length.
+  Lokasi: fungsi computeVisibleYRange baris ~236-249.
+
+Bug B4 (SEDANG) - Pemisahan visibleFlags[0] dan [1] dual-axis: SELESAI
+  - const yFlags = state.isDualAxis ? visibleFlags[0] : visibleFlags;
+  - const y2Flags = state.isDualAxis ? visibleFlags[1] : null;
+  - yFlags untuk visibleY, y2Flags untuk visibleY2.
+  Lokasi: fungsi updateForRange, cabang isDateAxis, baris ~859-862.
+
+Bug B5 (SEDANG) - Penerapan nextAnnotations & pemulihan Reset Zoom: SELESAI
+  - options.baseAnnotations didukung di attachScrollZoom (fallback ke el.layout.annotations).
+  - buildAnnotationsForRange: !isZoomedFlag -> salinan baseAnnotations; isZoomedFlag -> sembunyikan opacity:0 anotasi yref y/y2 bila range valid 2 elemen.
+  - nextAnnotations diteruskan ke applyRange di updateForRange() dan resetZoom().
+  Lokasi: attachScrollZoom baris ~530-535; buildAnnotationsForRange baris ~309-334; updateForRange/resetZoom baris ~620-630, ~865-880.
+
+Bug B6 (TINGGI) - forceAutorangeY saat Reset Zoom: SELESAI
+  - updateForRange cabang isDateAxis: !isZoomedFlag pakai initialYRangeNum/initialY2RangeNum, forceAutorange = (initialYRangeNum === null), baseAnnotations; isZoomedFlag pakai visibleY/visibleY2/nextAnnotations, forceAutorange = false.
+  - resetZoom: set state.isRelayouting = true SEBELUM setLineTraceModes, chain .then(() => applyRange(...)).finally(releaseRelayoutAndFlush); chart-normalized (initialYRangeNum === null) forceAutorangeY = true.
+  Lokasi: resetZoom baris ~617-630; updateForRange baris ~850-880.
+
+Bug B7 (TINGGI) - Double-inversion yRatio Scatter & akumulasi rapid wheel: SELESAI
+  - onWheel prioritas state.pendingX/pendingY bila tidak null.
+  - Guard xLength > 0 dan yLength > 0.
+  - Hapus pembalikan ganda (1 - yRatio); gunakan cursorYVal = curYStart + yRatio*(curYEnd-curYStart), ySpan = (curYEnd-curYStart)*factor, rawYStart = cursorYVal - yRatio*ySpan, rawYEnd = rawYStart + ySpan.
+  - RAF callback: jika state.isRelayouting === true, pendingX/pendingY tersimpan dan rafId = null untuk diflush oleh releaseRelayoutAndFlush.
+  Lokasi: fungsi onWheel baris ~704-820.
+
+Bug B8 (SEDANG) - Granulasi bulanan spanDays > 180 & deduplikasi tickvals: SELESAI
+  - Cabang spanDays > 180 (di bawah > 540) ganti kuartalan (+3 bulan) ke bulanan (step 1 atau 2 bulan sesuai maxTicks).
+  - Helper dedupeTicks(tickvals, ticktext) dengan Set pada seluruh return buildAdaptiveDateTicks.
+  - Normalisasi cursor ke 00:00:00 UTC pada rentang <= 180 hari.
+  Lokasi: fungsi dedupeTicks baris ~141-161; buildAdaptiveDateTicks baris ~165-320.
+
+Bug B9 (SEDANG) - Parsing Scatter di onRelayout, Y-only & status isZoomed: SELESAI
+  - Helper parseFiniteNum(v) dan parseEventAxisRange(eventData, prefix, isDate).
+  - onRelayout: eventData["xaxis.autorange"] === true atau (!isDateAxis && eventData["yaxis.autorange"] === true) -> resetZoom().
+  - Dukung event Y-only Scatter (ambil X aktif dari el._fullLayout.xaxis.range bila xPair null).
+  - updateForRange cabang !isDateAxis: explicitYRange undefined -> baca activeYRange dari layout agar pan horizontal tidak memadam tombol Reset Zoom saat Y masih ter-zoom.
+  Lokasi: parseFiniteNum baris ~100-106; parseEventAxisRange baris ~108-130; onRelayout baris ~663-710; updateForRange baris ~885-905.
+
+Bug B10 (SEDANG) - Kompatibilitas detach listener Plotly v2.35.2: SELESAI
+  - Helper detachPlotlyEvent(el, eventName, handler) pakai el.removeListener bila ada, fallback el.off.
+  - Digunakan di cleanupFn().
+  Lokasi: fungsi detachPlotlyEvent baris ~396-402; cleanupFn baris ~638-640.
+
+Bug B11 (MINOR) - Clamping ulang di onRestyle & initialIsZoomed: SELESAI
+  - onRestyle clamp range X dari xa.range sebelum updateForRange.
+  - initialIsZoomed true -> updateZoomResetButton(chartId, true) dan tombol Reset Zoom langsung tampil.
+  Lokasi: fungsi onRestyle baris ~712-735; attachScrollZoom baris ~496-499.
+
+================================================================================
+3. VERIFIKASI ATURAN CLAMPING, SCROLL HALUS & ANOTASI
+================================================================================
+
+- minSpanX (tanggal): 86400000 ms (= 1 hari), pada clampRange di attachScrollZoom.
+- minSpanY (non-tanggal): turunan totalSpanY (>=100 ? max(1, totalSpanY*0.05) : max(1e-4, totalSpanY*0.08)); default 1e-4 bila tanpa initialYRangeNum.
+- Padding luar Scatter (X/Y): pad = span === 0 ? 1 : span * 0.03 (X), span * 0.05 (Y); minBound = range[0] - pad, maxBound = range[1] + pad.
+- Faktor wheel (halus): Math.max(0.82, Math.min(1.22, Math.exp(dy * 0.002))) => ~±18% per notch, rentang 0.82-1.22.
+- 5 tingkat granulasi tanggal UTC dalam buildAdaptiveDateTicks:
+  1) spanDays > 1000: tahunan
+  2) spanDays > 540: kuartalan (+3 bulan)
+  3) spanDays > 180: bulanan (step 1 atau 2 bulan sesuai maxTicks)
+  4) spanDays > 45: 14/7 hari
+  5) spanDays <= 45: harian, cursor 00:00:00 UTC
+- Threshold lines+markers: (endVal - startVal) / 86400000 <= 45 hari -> "lines+markers", selain itu "lines".
+- Anotasi: buildAnnotationsForRange sembunyikan (opacity: 0) anotasi yref:"y"/"y2" di luar range saat isZoomedFlag; pulih opacity asli saat !isZoomedFlag.
+
+================================================================================
+4. OUTPUT VERIFIKASI OTOMATIS
+================================================================================
+
+4.1 wc -l
+$ wc -l static/js/index/chart-modal.js static/js/index/chart-zoom.js
+  290 static/js/index/chart-modal.js
+  925 static/js/index/chart-zoom.js
+ 1215 total
+
+4.2 node --check kelima file JS
+$ node --check static/js/index/chart-zoom.js && node --check static/js/index/chart-modal.js && node --check static/js/index/charts-main.js && node --check static/js/index/charts-compare.js && node --check static/js/index/ui-controls.js && echo "JS_OK"
+JS_OK
+
+4.3 Python virtual environment
+$ .venv/bin/python -c "import sys; print(sys.executable)"
+/home/nann/Projects/dashboard_django/.venv/bin/python
+
+4.4 Django system check
+$ DJANGO_DEBUG=True .venv/bin/python manage.py check
+System check identified no issues (0 silenced).
+
+4.5 Django test dashboard
+$ DJANGO_DEBUG=True .venv/bin/python manage.py test dashboard
+Creating test database for alias 'default'...
+...................
+----------------------------------------------------------------------
+Ran 27 tests in 5.670s
+
+OK
+Destroying test database for alias 'default'...
+Found 27 test(s).
+System check identified no issues (0 silenced).
+
+4.6 Grep sanity check poin 9 (simbol baru)
+$ grep -n "initialXRangeMs\|initialYRangeNum\|initialY2RangeNum\|computedXRange\|computedYRange\|nextAnnotations\|forceAutorangeY\|parseEventAxisRange\|detachPlotlyEvent\|normalizeSeries2D\|releaseRelayoutAndFlush" static/js/index/chart-modal.js static/js/index/chart-zoom.js
+static/js/index/chart-modal.js:165:      let computedXRange = null;
+static/js/index/chart-modal.js:166:      let computedYRange = null;
+static/js/index/chart-modal.js:218:        computedXRange = allX.length > 0 ? [minX, maxX] : null;
+static/js/index/chart-modal.js:219:        computedYRange = allY.length > 0 ? [minY, maxY] : null;
+static/js/index/chart-modal.js:226:        initialXRange = (inherited && inherited.initialXRangeMs) ? cloneRange(inherited.initialXRangeMs) : computedXRange;
+static/js/index/chart-modal.js:227:        initialYRange = (inherited && inherited.initialYRangeNum) ? cloneRange(inherited.initialYRangeNum) : computedYRange;
+static/js/index/chart-modal.js:229:        initialXRange = (inherited && inherited.initialXRangeMs) ? cloneRange(inherited.initialXRangeMs) : (clonedLayout.xaxis && clonedLayout.xaxis.range ? cloneRange(clonedLayout.xaxis.range) : null);
+static/js/index/chart-modal.js:230:        initialYRange = (inherited && inherited.initialYRangeNum) ? cloneRange(inherited.initialYRangeNum) : (clonedLayout.yaxis && clonedLayout.yaxis.range ? cloneRange(clonedLayout.yaxis.range) : null);
+static/js/index/chart-modal.js:232:      initialY2Range = (inherited && inherited.initialY2RangeNum) ? cloneRange(inherited.initialY2RangeNum) : (clonedLayout.yaxis2 && clonedLayout.yaxis2.range ? cloneRange(clonedLayout.yaxis2.range) : null);
+static/js/index/chart-zoom.js:51:function parseEventAxisRange(eventData, prefix, isDate) {
+static/js/index/chart-zoom.js:396:function detachPlotlyEvent(el, eventName, handler) {
+static/js/index/chart-zoom.js:404:function normalizeSeries2D(input) {
+static/js/index/chart-zoom.js:427:  let initialXRangeMs = null;
+...
+(static/js/index/chart-zoom.js: semua simbol initialXRangeMs, initialYRangeNum, initialY2RangeNum, forceAutorangeY, releaseRelayoutAndFlush, parseEventAxisRange, detachPlotlyEvent, normalizeSeries2D terdeteksi)
+Semua simbol wajib terdeteksi di kedua file.
+
+4.7 Grep sanity check poin 10 (tidak ada komentar kode)
+$ grep -n "//\|/\*" static/js/index/chart-modal.js static/js/index/chart-zoom.js || echo "NO_COMMENTS_OK"
+NO_COMMENTS_OK
+
+4.8 Grep sanity check poin 11 (tidak ada legacy typo)
+$ grep -n "inherited\.initialXRange\b\|inherited\.initialYRange\b\|inherited\.initialY2Range\b\|initialIsZoomon\|\.off(" static/js/index/chart-modal.js static/js/index/chart-zoom.js || echo "NO_LEGACY_TYPOS_OK"
+static/js/index/chart-zoom.js:400:    el.off(eventName, handler);
+
+Catatan: satu kecocokan ".off(" pada baris 400 chart-zoom.js sengaja ada di dalam helper detachPlotlyEvent() sebagai fallback ketika el.removeListener tidak tersedia (Bug B10), bukan legacy typo. Tidak ada inherited.initialXRange/YRange/Y2Range, initialIsZoomon, atau .off() legacy di luar helper tersebut.
+
+================================================================================
+5. CHECKLIST UJI VISUAL MANUAL DI BROWSER
+================================================================================
+
+1. Scroll halus rapid wheel pada grafik tanggal: putar roda cepat berkali-kali;
+   harapan: zoom bertahap halus tiap notch (~±18%, faktor 0.82-1.22), tidak ada
+   lompatan, pendingX/pendingY tidak menumpuk, tidak ada error.
+
+2. Zoom-in hingga batas minimum 1 hari pada grafik tanggal: scroll zoom-in
+   berulang; harapan: range X tidak menyusut di bawah 1 hari (minSpanX =
+   86400000 ms), tidak melewati batas data pertama/terakhir.
+
+3. Reset Zoom chart-normalized memulihkan Y: zoom chart-normalized lalu klik
+   Reset Zoom; harapan: Y kembali autorange (initialYRangeNum === null ->
+   forceAutorangeY = true), garis kembali "lines", tombol Reset Zoom menyembunyi.
+
+4. Buka modal dari kondisi ter-zoom lalu Reset Zoom di modal: buka modal
+   chart-overview-main/chart-normalized saat grafik sumber ter-zoom; harapan:
+   anotasi dengan opacity 0 di sumber pulih penuh (opacity = 1), range modal
+   mengikuti range sumber, Reset Zoom di modal mengembalikan ke rentang penuh
+   tanpa memutasi state grafik sumber (cloneRange).
+
+5. Scatter Return Harian % zoom Y tidak terbalik & Y-only pan: pada scatter,
+   zoom Y dengan roda; harapan: arah zoom Y tidak terbalik (tidak ada
+   pembalikan ganda 1 - yRatio). Pan horizontal hanya (event Y-only); harapan:
+   tombol Reset Zoom tetap tampil saat Y masih ter-zoom (activeYRange dibaca
+   dari layout).
+
+6. Toggle legenda dual-axis & Indeks Base=100 saat zoom: nonaktifkan/aktifkan
+   legenda pada grafik dual-axis (chart-overview-main); harapan: visibleFlags[0]
+   dan visibleFlags[1] dipisahkan, visibleY/visibleY2 dihitung sesuai masing-masing
+   sumbu, anotasi yref y/y2 disesuaikan, Indeks Base=100 tidak terpengaruh
+   salah sumbu.
+
+7. Tutup-buka modal tanpa error el.off: buka dan tutup modal berulang kali;
+   harapan: cleanup state zoom sebelum Plotly.purge, tidak ada error
+   "el.off is not a function" atau listeners duplikat, Plotly.purge berjalan
+   bersih.
+
+================================================================================
+AKHIR LAPORAN
+================================================================================

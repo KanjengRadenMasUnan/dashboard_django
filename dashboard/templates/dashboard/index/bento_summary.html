@@ -1,6 +1,6 @@
 <div class="lg:col-span-4 flex flex-col gap-3">
 
-        <div class="mk-bento-card p-4 flex-1 flex flex-col justify-between">
+        <div class="mk-bento-card p-4 flex-1 flex flex-col">
           <div>
             <div class="flex items-center justify-between gap-2 mb-3">
               <h2 class="text-sm sm:text-base font-extrabold text-[#0F172A]">Ringkasan & Alokasi Sektor</h2>
@@ -18,7 +18,7 @@
                   <p class="text-2xl sm:text-3xl font-extrabold text-[#0F172A] tracking-tight">
                     Rp {{ kpis.avg_kurs_fmt }}
                   </p>
-                  <span class="px-2 py-0.5 rounded-md font-extrabold {% if kpis.kurs_change_pct > 0 %}bg-[#FFEDD5] text-[#9A3412]{% elif kpis.kurs_change_pct < 0 %}bg-[#E0F2FE] text-[#0369A1]{% else %}bg-slate-100 text-slate-600{% endif %}">
+                  <span class="px-2 py-0.5 rounded-md font-extrabold {% if kpis.kurs_change_pct > 0 %}bg-[#FFEDD5] text-[#9A3412]{% elif kpis.kurs_change_pct < 0 %}bg-[#E0F2FE] text-[#0369A1]{% else %}bg-slate-100 text-slate-600{% endif %} whitespace-nowrap">
                     {% if kpis.kurs_change_pct > 0 %}▲ {% elif kpis.kurs_change_pct < 0 %}▼ {% endif %}{{ kpis.kurs_change_pct_fmt }}%
                   </span>
                 </div>
@@ -60,7 +60,7 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-2 gap-3 tabular-nums">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 tabular-nums">
           <div class="mk-bento-card-compact p-3.5">
             {% if kpis.is_multi_commodity %}
               <p class="text-[11px] font-bold text-slate-500 truncate">Indeks Terakhir ({{ filters.komoditas }})</p>

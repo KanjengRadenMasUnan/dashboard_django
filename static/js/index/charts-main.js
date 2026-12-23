@@ -49,9 +49,9 @@ if (!payload.dual_axis || !Array.isArray(payload.dual_axis.dates) || payload.dua
       name: payload.dual_axis.secondary_title,
       type: "scatter",
       mode: "lines",
-      line: { color: "#F8FAFC", width: 2.3, shape: "spline", smoothing: 0.7 },
+      line: { color: "#0F172A", width: 2.3, shape: "spline", smoothing: 0.7 },
       fill: "tozeroy",
-      fillcolor: "rgba(248, 250, 252, 0.05)",
+      fillcolor: "rgba(15, 23, 42, 0.06)",
       customdata: payload.dual_axis.is_single_commodity
         ? payload.dual_axis.sec_return_pct.map((r, i) => [fmtPctIdNoNegZero(r), payload.dual_axis.harga_usd[i] != null ? payload.dual_axis.harga_usd[i] : null])
         : payload.dual_axis.sec_return_pct.map((r) => [fmtPctIdNoNegZero(r), null]),
@@ -89,8 +89,8 @@ if (!payload.dual_axis || !Array.isArray(payload.dual_axis.dates) || payload.dua
       cliponaxis: false,
       text: ["▲ Puncak: " + payload.dual_axis.peak_sec_fmt],
       textposition: secPeakPos,
-      textfont: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#F8FAFC" },
-      marker: { color: "#F8FAFC", size: 7, line: { color: "#121418", width: 1.5 } },
+      textfont: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#0F172A" },
+      marker: { color: "#0F172A", size: 7, line: { color: "#FFFFFF", width: 1.5 } },
       hoverinfo: "skip"
     },
     {
@@ -104,24 +104,24 @@ if (!payload.dual_axis || !Array.isArray(payload.dual_axis.dates) || payload.dua
       cliponaxis: false,
       text: ["▲ Puncak Kurs: " + payload.dual_axis.peak_kurs_fmt],
       textposition: kursPeakPos,
-      textfont: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#38BDF8" },
-      marker: { color: "#38BDF8", size: 7, symbol: "diamond", line: { color: "#121418", width: 1.5 } },
+      textfont: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#0072B2" },
+      marker: { color: "#0072B2", size: 7, symbol: "diamond", line: { color: "#FFFFFF", width: 1.5 } },
       hoverinfo: "skip"
     }
   ], {
-    margin: { t: 18, r: 78, b: 36, l: 64 },
-    paper_bgcolor: "rgba(0,0,0,0)",
-    plot_bgcolor: "rgba(0,0,0,0)",
-    font: { family: "Plus Jakarta Sans, Inter, sans-serif", size: 11, color: "#94A3B8" },
+    margin: { t: 30, r: 92, b: 52, l: 72 },
+    paper_bgcolor: "#FFFFFF",
+    plot_bgcolor: "#FFFFFF",
+    font: { family: "Plus Jakarta Sans, Inter, sans-serif", size: 11, color: "#1E293B" },
     separators: ",.",
     showlegend: false,
     bargap: 0.35,
     dragmode: "pan",
     hovermode: "x unified",
     hoverlabel: {
-      bgcolor: "#1E222B",
-      bordercolor: "#334155",
-      font: { family: "Plus Jakarta Sans, sans-serif", size: 12, color: "#F8FAFC" }
+      bgcolor: "#FFFFFF",
+      bordercolor: "#CBD5E1",
+      font: { family: "Plus Jakarta Sans, sans-serif", size: 12, color: "#0F172A" }
     },
     annotations: [
       {
@@ -132,10 +132,10 @@ if (!payload.dual_axis || !Array.isArray(payload.dual_axis.dates) || payload.dua
         y: payload.dual_axis.last_secondary,
         text: " " + payload.dual_axis.last_secondary_fmt + " ",
         showarrow: false,
-        bgcolor: "#F8FAFC",
-        bordercolor: "#F8FAFC",
+        bgcolor: "#0F172A",
+        bordercolor: "#0F172A",
         borderpad: 3,
-        font: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#121418", weight: "bold" }
+        font: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#FFFFFF", weight: "bold" }
       },
       {
         xref: "paper",
@@ -145,10 +145,10 @@ if (!payload.dual_axis || !Array.isArray(payload.dual_axis.dates) || payload.dua
         y: payload.dual_axis.last_kurs,
         text: " " + payload.dual_axis.last_kurs_fmt + " ",
         showarrow: false,
-        bgcolor: "#38BDF8",
-        bordercolor: "#38BDF8",
+        bgcolor: "#0072B2",
+        bordercolor: "#0072B2",
         borderpad: 3,
-        font: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#121418", weight: "bold" }
+        font: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#FFFFFF", weight: "bold" }
       }
     ],
     xaxis: {
@@ -161,15 +161,15 @@ if (!payload.dual_axis || !Array.isArray(payload.dual_axis.dates) || payload.dua
       tickvals: payload.dual_axis.x_tickvals,
       ticktext: payload.dual_axis.x_ticktext,
       hoverformat: "%d/%m/%Y",
-      tickfont: { size: 11, color: "#CBD5E1" }
+      tickfont: { size: 11, color: "#64748B" }
     },
     yaxis: {
       range: payload.dual_axis.secondary_range,
       side: "right",
-      gridcolor: "rgba(148, 163, 184, 0.08)",
+      gridcolor: "#E2E8F0",
       zeroline: false,
       tickformat: ",.0f",
-      tickfont: { size: 10, color: "#CBD5E1" }
+      tickfont: { size: 10, color: "#64748B" }
     },
     yaxis2: {
       range: payload.dual_axis.kurs_range,

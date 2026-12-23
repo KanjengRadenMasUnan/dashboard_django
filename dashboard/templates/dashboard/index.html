@@ -7,9 +7,62 @@
 
   {% include "dashboard/index/hero.html" %}
 
-  <section class="w-full px-4 lg:px-8 py-4 space-y-4">
+  <section class="w-full px-4 lg:px-8 py-4">
 
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+    <!-- Grafik utama lebar penuh dalam card terang -->
+    <div class="mk-bento-card p-4 sm:p-5 mb-4">
+      <div id="chart-overview-main"
+           role="button"
+           tabindex="0"
+           aria-label="Perbesar grafik utama ke layar penuh"
+           onclick="if (!event.target.closest('.legend') && !shouldSuppressChartModalClick('chart-overview-main')) openChartModal('chart-overview-main', heroModalTitle, heroModalSubtitle)"
+           onkeydown="if ((event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openChartModal('chart-overview-main', heroModalTitle, heroModalSubtitle); }"
+           title="Klik grafik untuk memperbesar layar penuh"
+           class="w-full h-[360px] sm:h-[420px] lg:h-[460px] cursor-zoom-in"></div>
+    </div>
+
+    <!-- Bar KPI horizontal di bawah grafik -->
+    <div class="mk-bento-card p-4 sm:p-5 mb-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 tabular-nums">
+      <div class="mk-bento-card-compact p-3.5">
+        {% if kpis.is_multi_commodity %}
+          <p class="text-[11px] font-bold text-slate-500 truncate">Indeks Terakhir ({{ filters.komoditas }})</p>
+          <p class="text-sm sm:text-base font-extrabold text-[#0F172A] mt-1">{{ kpis.latest_norm_index_fmt }}</p>
+        {% else %}
+          <p class="text-[11px] font-bold text-slate-500 truncate">Harga Terakhir ({{ filters.komoditas }})</p>
+          <p class="text-sm sm:text-base font-extrabold text-[#0F172A] mt-1">Rp {{ kpis.latest_harga_idr_fmt }}</p>
+        {% endif %}
+      </div>
+      <div class="mk-bento-card-compact p-3.5">
+        <p class="text-[11px] font-bold text-slate-500">Rata-rata Harga IDR</p>
+        <p class="text-sm sm:text-base font-extrabold text-[#0F172A] mt-1">Rp {{ kpis.avg_harga_idr_fmt }}</p>
+      </div>
+      <div class="mk-bento-card-compact p-3.5">
+        <p class="text-[11px] font-bold text-slate-500">Rata-rata Kurs</p>
+        <p class="text-sm sm:text-base font-extrabold text-[#0F172A] mt-1">Rp {{ kpis.avg_kurs_fmt }}</p>
+      </div>
+      <div class="mk-bento-card-compact p-3.5">
+        <p class="text-[11px] font-bold text-slate-500">Volatilitas Puncak</p>
+        <div class="flex items-center gap-1.5 mt-1">
+          <span class="text-sm sm:text-base font-extrabold text-[#0F172A]">{{ kpis.max_volatility_pct_fmt }}%</span>
+          <span class="px-1.5 py-0.5 rounded bg-[#FFEDD5] text-[#9A3412] text-[10px] font-extrabold">/ hari</span>
+        </div>
+      </div>
+      <div class="mk-bento-card-compact p-3.5">
+        <p class="text-[11px] font-bold text-slate-500">Perubahan Kurs</p>
+        <p class="text-sm sm:text-base font-extrabold mt-1 {% if kpis.kurs_change_pct > 0 %}text-[#15803d]{% elif kpis.kurs_change_pct < 0 %}text-[#dc2626]{% else %}text-slate-600{% endif %}">
+          {{ kpis.kurs_change_pct_fmt }}%
+        </p>
+      </div>
+      <div class="mk-bento-card-compact p-3.5">
+        <p class="text-[11px] font-bold text-slate-500">Korelasi Kurs (Level / Return)</p>
+        <p class="text-sm sm:text-base font-extrabold text-[#0072B2] mt-1">
+          {{ kpis.corr_pearson_fmt }}
+          <span class="text-xs font-bold text-slate-500">/ {{ kpis.corr_return_pearson_fmt }}</span>
+        </p>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start">
 
       {% include "dashboard/index/bento_commodities.html" %}
 

@@ -70,10 +70,10 @@ def compute_bento_summary(df_all: pd.DataFrame, df_active: pd.DataFrame) -> dict
         )
 
     sector_palette = [
-        {"dot_class": "bg-[#0072B2]", "bar_color": "#0072B2"},
-        {"dot_class": "bg-[#D55E00]", "bar_color": "#D55E00"},
-        {"dot_class": "bg-[#009E73]", "bar_color": "#009E73"},
-        {"dot_class": "bg-[#CC79A7]", "bar_color": "#CC79A7"},
+        {"dot_class": "bg-[#234238]", "bar_color": "#234238"},
+        {"dot_class": "bg-[#567A6C]", "bar_color": "#567A6C"},
+        {"dot_class": "bg-[#A66A44]", "bar_color": "#A66A44"},
+        {"dot_class": "bg-[#C9B393]", "bar_color": "#C9B393"},
     ]
     sector_counts = source_cards_df.groupby("kategori")["harga_idr"].agg(["count", "mean"])
     counts_list = [int(v) for v in sector_counts["count"].tolist()]
@@ -95,6 +95,7 @@ def compute_bento_summary(df_all: pd.DataFrame, df_active: pd.DataFrame) -> dict
             {
                 "kategori": kat,
                 "count": fmt_id(cnt, 0),
+                "count_num": cnt,
                 "avg_idr": fmt_id(float(row["mean"]), 0),
                 "pct": fmt_id(pct_ints[idx], 0),
                 "pct_num": pct_num,
