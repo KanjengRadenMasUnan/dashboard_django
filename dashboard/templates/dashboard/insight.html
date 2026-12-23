@@ -98,7 +98,7 @@
           </div>
         </div>
         {% else %}
-        <div class="bento-card p-6 flex flex-col justify-between gap-5">
+        <div class="mk-bento-card p-6 flex flex-col justify-between gap-5">
           <div>
             <div class="flex items-center justify-between gap-2 mb-3">
               <span class="px-3 py-1 rounded-full {% if forloop.counter == 1 %}bg-[#E0F2FE] text-[#0369A1]{% elif forloop.counter == 3 %}bg-[#FFEDD5] text-[#9A3412]{% else %}bg-[#CCFBF1] text-[#0F766E]{% endif %} text-xs font-extrabold tabular-nums">
@@ -117,7 +117,7 @@
         </div>
         {% endif %}
       {% empty %}
-        <div class="bento-card p-8 md:col-span-2 text-center text-sm font-medium text-slate-600">
+        <div class="mk-bento-card p-8 md:col-span-2 text-center text-sm font-medium text-slate-600">
           Belum ada data yang dapat dianalisis. Silakan impor dataset terlebih dahulu.
         </div>
       {% endfor %}

@@ -74,7 +74,7 @@
   <section class="w-full px-4 lg:px-8 py-5 space-y-5">
 
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      <div class="bento-card p-5 lg:col-span-7">
+      <div class="mk-bento-card p-5 lg:col-span-7">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
           <h2 class="text-base font-extrabold text-[#0F172A]">Matriks Korelasi Pearson (Heatmap)</h2>
           <button type="button" onclick="openEdaChartModal('chart-corr-heatmap', 'Matriks Korelasi Pearson (Heatmap)', 'Skala divergen Okabe-Ito: Oranye (-1,0 berlawanan arah) hingga Biru (+1,0 searah kuat).')"
@@ -94,7 +94,7 @@
              class="w-full h-80 cursor-zoom-in"></div>
       </div>
 
-      <div class="bento-card p-5 lg:col-span-5 flex flex-col justify-between">
+      <div class="mk-bento-card p-5 lg:col-span-5 flex flex-col justify-between">
         <div>
           <div class="flex items-center justify-between gap-2 mb-1">
             <h2 class="text-base font-extrabold text-[#0F172A]">Deteksi Outlier (Metode IQR)</h2>
@@ -110,7 +110,7 @@
               <div class="min-w-0">
                 <p class="text-sm font-extrabold text-[#0F172A] truncate">{{ o.komoditas }}</p>
                 <p class="text-xs font-medium text-slate-700 mt-0.5 tabular-nums">
-                  Batas normal: <span class="font-bold" style="color: #dc2626;">{{ o.lower_bound }}%</span> s.d. <span class="font-bold" style="color: #15803d;">{{ o.upper_bound }}%</span>
+                  Batas normal: <span class="font-bold text-[#dc2626]">{{ o.lower_bound }}%</span> s.d. <span class="font-bold text-[#15803d]">{{ o.upper_bound }}%</span>
                 </p>
               </div>
               <div class="text-right shrink-0">
@@ -133,7 +133,7 @@
       </div>
     </div>
 
-    <div class="bento-card p-5">
+    <div class="mk-bento-card p-5">
       <div class="mb-4">
         <h2 class="text-base font-extrabold text-[#0F172A]">Statistik Deskriptif Variabel Utama</h2>
         <p class="text-xs font-medium text-slate-600 mt-0.5">Ringkasan pemusatan dan sebaran data hasil pipeline Pandas.</p>
@@ -142,7 +142,7 @@
         <table class="w-full text-xs sm:text-sm text-left tabular-nums">
           <thead>
             <tr class="text-xs font-bold uppercase tracking-wider text-slate-700 bg-slate-100 border-b border-slate-200">
-              <th class="py-3 px-3 rounded-tl-xl">Variabel</th>
+              <th sticky-header class="py-3 px-3 rounded-tl-xl">Variabel</th>
               <th class="py-3 px-3 text-right">Count</th>
               <th class="py-3 px-3 text-right">Mean</th>
               <th class="py-3 px-3 text-right">Std Dev</th>
@@ -172,7 +172,7 @@
       </div>
     </div>
 
-    <div class="bento-card p-5">
+    <div class="mk-bento-card p-5">
       <div class="mb-4">
         <h2 class="text-base font-extrabold text-[#0F172A]">15 Kejadian Lonjakan & Penurunan Harian Paling Ekstrem</h2>
         <p class="text-xs font-medium text-slate-600 mt-0.5">Diurutkan berdasarkan magnitudo perubahan persentase harian terbesar di luar batas IQR.</p>

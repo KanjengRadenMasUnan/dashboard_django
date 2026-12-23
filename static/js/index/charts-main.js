@@ -14,8 +14,9 @@ const floatingTooltip = {
 const cfg = { responsive: true, displayModeBar: false, scrollZoom: true, doubleClick: false };
 
 function fmtPctIdNoNegZero(val, decimals) {
+  if (val === null || val === undefined || val === "") return "—";
   const n = Number(val);
-  if (!Number.isFinite(n)) return "";
+  if (!Number.isFinite(n)) return "—";
   const d = decimals == null ? 2 : decimals;
   let s = Math.abs(n).toFixed(d).replace(".", ",");
   const zeroStr = "0" + "," + "0".repeat(d);
@@ -24,7 +25,19 @@ function fmtPctIdNoNegZero(val, decimals) {
   return sign + s + "%";
 }
 
-if (payload.dual_axis) {
+if (!payload.dual_axis || !Array.isArray(payload.dual_axis.dates) || payload.dual_axis.dates.length === 0) {
+  const el = document.getElementById("chart-overview-main");
+  if (el) {
+    if (el.data) Plotly.purge(el);
+    while (el.firstChild) {
+      el.removeChild(el.firstChild);
+    }
+    const box = document.createElement("div");
+    box.className = "h-full flex items-center justify-center text-xs font-medium text-slate-400 text-center px-4";
+    box.textContent = "Tidak ada data perdagangan pada rentang filter ini.";
+    el.appendChild(box);
+  }
+} else {
   const totalPoints = payload.dual_axis.dates.length || 1;
   const secPeakPos = payload.dual_axis.peak_sec_idx > totalPoints * 0.82 ? "top left" : "top center";
   const kursPeakPos = payload.dual_axis.peak_kurs_idx > totalPoints * 0.82 ? "bottom left" : "top center";
@@ -40,10 +53,10 @@ if (payload.dual_axis) {
       fill: "tozeroy",
       fillcolor: "rgba(248, 250, 252, 0.05)",
       customdata: payload.dual_axis.is_single_commodity
-        ? payload.dual_axis.sec_return_pct.map((r, i) => [fmtPctIdNoNegZero(r), payload.dual_axis.harga_usd[i] || null])
+        ? payload.dual_axis.sec_return_pct.map((r, i) => [fmtPctIdNoNegZero(r), payload.dual_axis.harga_usd[i] != null ? payload.dual_axis.harga_usd[i] : null])
         : payload.dual_axis.sec_return_pct.map((r) => [fmtPctIdNoNegZero(r), null]),
       hovertemplate: payload.dual_axis.is_single_commodity
-        ? "<b>Rp %{customdata[1]:,.0f}</b><br>Return: %{customdata[0]}<extra>" + payload.dual_axis.secondary_title + "</extra>"
+        ? (payload.dual_axis.harga_usd && payload.dual_axis.harga_usd.length > 0 ? "<b>Rp %{y:,.0f}</b><br>USD: $%{customdata[1]:,.2f}<br>Return: %{customdata[0]}<extra>" + payload.dual_axis.secondary_title + "</extra>" : "<b>Rp %{y:,.0f}</b><br>Return: %{customdata[0]}<extra>" + payload.dual_axis.secondary_title + "</extra>")
         : "<b>%{y:,.1f}</b><br>Return: %{customdata[0]}<extra>" + payload.dual_axis.secondary_title + "</extra>"
     },
     {

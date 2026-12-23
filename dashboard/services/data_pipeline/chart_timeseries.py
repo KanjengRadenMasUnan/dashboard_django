@@ -32,7 +32,7 @@ def _combined_timeseries(work: pd.DataFrame, span_days: int, max_dt: pd.Timestam
         .agg(
             kurs_usd_idr=("kurs_usd_idr", "mean"),
             norm_index=("norm_index", "mean"),
-            daily_return_komoditas_pct=("daily_return_komoditas_pct", lambda s: float(s.mean()) if s.notna().any() else float("nan")),
+            daily_return_komoditas_pct=("daily_return_komoditas_pct", lambda s: float(s.abs().mean()) if s.notna().any() else 0.0),
             sec_return_pct=("daily_return_komoditas_pct", lambda s: float(s.mean()) if s.notna().any() else float("nan")),
             kurs_return_pct=("daily_return_kurs_pct", lambda s: float(s.mean()) if s.notna().any() else float("nan")),
         )

@@ -102,15 +102,6 @@ function renderNormalizedChart() {
     const values = Array.isArray(s.values) ? s.values : [];
     const lastDate = s.last_date || (s.dates && s.dates[s.dates.length - 1]);
     const lastVal = typeof s.last_val === "number" ? s.last_val : values[values.length - 1];
-    const customDelta = values.map((v) => {
-      const d = Number(v) - 100;
-      const absTxt = Math.abs(d).toLocaleString("id-ID", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1
-      });
-      return d > 0 ? "+" + absTxt + "%" : (d < 0 ? "-" + absTxt + "%" : "0,0%");
-    });
-
     values.forEach((v) => {
       const num = Number(v);
       if (Number.isFinite(num)) {
@@ -120,14 +111,6 @@ function renderNormalizedChart() {
     });
 
     const rawValues = Array.isArray(s.raw_values) ? s.raw_values : null;
-    const deltaArray = values.map((v, i) => {
-      const d = Number(v) - 100;
-      const absTxt = Math.abs(d).toLocaleString("id-ID", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1
-      });
-      return d > 0 ? "+" + absTxt + "%" : (d < 0 ? "-" + absTxt + "%" : "0,0%");
-    });
     const customDataArray = values.map((v, i) => {
       const d = Number(v) - 100;
       const absTxt = Math.abs(d).toLocaleString("id-ID", {
@@ -154,7 +137,7 @@ function renderNormalizedChart() {
         smoothing: 0.65
       },
       hovertemplate: rawValues != null
-        ? "<b>Rp %{customdata[1]:,.0f}</b><br>Indeks: %{y:,.1f}<br>Delta: %{customdata[0]}<extra>" + s.name + "</extra>"
+        ? (s.is_kurs ? "<b>Rp %{customdata[1]:,.2f}</b><br>Indeks: %{y:,.1f}<br>Delta: %{customdata[0]}<extra>" + s.name + "</extra>" : "<b>Rp %{customdata[1]:,.0f}</b><br>Indeks: %{y:,.1f}<br>Delta: %{customdata[0]}<extra>" + s.name + "</extra>")
         : "<b>%{y:,.1f}</b><br>Delta: %{customdata[0]}<extra>" + s.name + "</extra>"
     });
 
@@ -295,7 +278,7 @@ function renderNormalizedChart() {
       initialXRange: payload.dual_axis && payload.dual_axis.axis_start && payload.dual_axis.axis_end ? [payload.dual_axis.axis_start, payload.dual_axis.axis_end] : null,
       initialYRange: null,
       dates: normDates,
-      seriesY: normSeriesY.length > 0 ? normSeriesY[0] : [],
+      seriesY: normSeriesY.length > 0 ? normSeriesY : [],
       seriesY2: [],
       baseTickvals: payload.dual_axis && Array.isArray(payload.dual_axis.x_tickvals) ? payload.dual_axis.x_tickvals : [],
       baseTicktext: payload.dual_axis && Array.isArray(payload.dual_axis.x_ticktext) ? payload.dual_axis.x_ticktext : []
@@ -665,15 +648,25 @@ function renderScatterChart(mode) {
   const scatterCfg = { responsive: true, displayModeBar: false, scrollZoom: true, doubleClick: false };
   Plotly.newPlot("chart-scatter", traces, scatterLayout, scatterCfg).then(() => {
     const scatterTraces = traces.filter((t) => t.mode === "markers");
-    const scatterX = scatterTraces.length > 0 ? scatterTraces[0].x : [];
-    const scatterY = scatterTraces.length > 0 ? scatterTraces[0].y : [];
+    let scatterX = [];
+    let scatterY = [];
+    scatterTraces.forEach((t) => {
+      if (Array.isArray(t.x)) {
+        scatterX = scatterX.concat(t.x);
+      }
+      if (Array.isArray(t.y)) {
+        scatterY = scatterY.concat(t.y);
+      }
+    });
+    const allX = scatterX.filter((v) => Number.isFinite(Number(v))).map(Number);
+    const allY = scatterY.filter((v) => Number.isFinite(Number(v))).map(Number);
     attachScrollZoom("chart-scatter", {
       isDateAxis: false,
       isDualAxis: false,
-      initialXRange: scatterX.length > 0 ? [Math.min(...scatterX), Math.max(...scatterX)] : null,
-      initialYRange: scatterY.length > 0 ? [Math.min(...scatterY), Math.max(...scatterY)] : null,
+      initialXRange: allX.length > 0 ? [Math.min(...allX), Math.max(...allX)] : null,
+      initialYRange: allY.length > 0 ? [Math.min(...allY), Math.max(...allY)] : null,
       dates: [],
-      seriesY: scatterY,
+      seriesY: allY,
       seriesY2: [],
       baseTickvals: [],
       baseTicktext: []

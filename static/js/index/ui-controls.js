@@ -271,3 +271,31 @@ window.addEventListener("resize", () => {
 document.querySelectorAll("[data-bg]").forEach((el) => {
   el.style.backgroundColor = el.dataset.bg;
 });
+
+function openZoomModal(chartId) {
+  const el = document.getElementById(chartId);
+  const title = el ? el.getAttribute("data-modal-title") || "Detail Grafik" : "Detail Grafik";
+  const subtitle = el ? el.getAttribute("data-modal-subtitle") || "" : "";
+  if (typeof openChartModal === "function" && el) {
+    openChartModal(chartId, title, subtitle);
+  }
+}
+
+function setLoading(el, isLoading) {
+  if (!el) return;
+  if (isLoading) {
+    el.classList.add("mk-loading");
+    el.setAttribute("aria-busy", "true");
+  } else {
+    el.classList.remove("mk-loading");
+    el.setAttribute("aria-busy", "false");
+  }
+}
+
+const uploadForm = document.getElementById("upload-csv-form");
+if (uploadForm) {
+  uploadForm.addEventListener("submit", () => {
+    const btn = document.getElementById("btn-upload-csv");
+    setLoading(btn, true);
+  });
+}

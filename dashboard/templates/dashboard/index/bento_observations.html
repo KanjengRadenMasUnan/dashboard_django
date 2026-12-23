@@ -1,11 +1,10 @@
 {% load static %}
-      <div class="bento-card p-4 lg:col-span-4 flex flex-col justify-between">
+      <div class="mk-bento-card p-4 lg:col-span-4 flex flex-col justify-between">
         <div>
           <div class="flex items-center justify-between gap-2 mb-3">
             <h2 class="text-sm sm:text-base font-extrabold text-[#0F172A]">Observasi Pasar</h2>
             <a href="{% url 'export_csv' %}{% if filters.start_date %}?start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
-               class="px-3 py-1 rounded-full text-white text-[11px] font-bold inline-flex items-center gap-1.5 transition"
-               style="background-color: #121418;">
+               class="px-3 py-1 rounded-full text-white text-[11px] font-bold inline-flex items-center gap-1.5 transition bg-[#121418]">
               <span>Unduh CSV</span>
               <span class="w-3.5 h-3.5 rounded-full bg-white/20 flex items-center justify-center text-[9px]">›</span>
             </a>

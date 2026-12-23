@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import requests
 import yfinance as yf
 from dashboard.models import BeritaKomoditas
 from dashboard.services.market_common import COMMODITIES, fetch_latest_kurs_fallback
@@ -130,7 +131,7 @@ def sync_latest_market_and_news() -> dict:
     for ticker, komoditas in NEWS_TICKERS.items():
         try:
             raw_news = yf.Ticker(ticker).news or []
-        except (ValueError, TypeError, KeyError, OSError, AttributeError):
+        except (ValueError, TypeError, KeyError, OSError, AttributeError, requests.RequestException):
             continue
 
         for item in raw_news:

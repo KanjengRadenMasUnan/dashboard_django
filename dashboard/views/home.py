@@ -38,12 +38,10 @@ def index_view(request):
         range_key=filter_ctx["range_key"],
         axis_start_dt=axis_start_dt,
         axis_end_dt=axis_end_dt,
-        kategori=filter_ctx["kategori"],
+        kategori=        filter_ctx["kategori"],
         tahun=filter_ctx["tahun"],
         as_of_dt=as_of_dt,
     )
-    # build_charts_payload already returns a complete empty payload when df is empty,
-    # so no fallback dict is needed here.
     bento = compute_bento_summary(df_window, df)
     active_meta = get_commodity_meta(filter_ctx["komoditas"])
 
@@ -140,7 +138,7 @@ def sync_latest_view(request):
             f"{res.get('news_saved', 0)} berita baru disimpan. "
             f"Tanggal terbaru: {latest_date_display}.{extra_note}",
         )
-    except (DatabaseError, ValueError, OSError):
+    except (DatabaseError, ValueError, TypeError, KeyError, RuntimeError, OSError, pd.errors.ParserError):
         logger.exception("Gagal menyinkronkan data harga dan berita terbaru.")
         messages.error(request, "Gagal menyinkronkan data dan berita terbaru. Periksa koneksi atau log server.")
 

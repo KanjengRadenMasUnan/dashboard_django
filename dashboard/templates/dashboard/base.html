@@ -13,38 +13,37 @@
 </head>
 <body class="bg-[#F1F5F9] text-[#0F172A] w-full min-h-screen flex flex-col">
 
-  <header class="navbar-dark-full sticky top-0 z-30" style="background-color: #121418; color: #f8fafc;">
+  <header class="navbar-dark-full sticky top-0 z-30">
     <div class="w-full px-4 lg:px-8 h-14 flex items-center justify-between gap-4">
 
       <a href="{% url 'index' %}" class="flex items-center gap-2.5 shrink-0">
-        <div class="w-8 h-8 rounded-xl bg-white text-[#121418] flex items-center justify-center font-extrabold text-sm tracking-tight"
-             style="background-color: #ffffff; color: #121418;">
+          <div class="w-8 h-8 rounded-xl bg-white text-[#121418] flex items-center justify-center font-extrabold text-sm tracking-tight">
           M
         </div>
         <span class="text-base font-extrabold tracking-tight text-white">
-          Macro<span class="text-[#38BDF8]" style="color: #38bdf8;">Kurs</span>
+          Macro<span class="text-[#38BDF8]">Kurs</span>
         </span>
       </a>
 
       <nav aria-label="Navigasi utama" class="hidden md:flex items-center gap-1.5">
         <a href="{% url 'index' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
            class="px-4 py-1.5 rounded-full text-xs font-bold transition {% if active_page == 'dashboard' %}bg-white text-[#121418] shadow-xs{% else %}text-slate-400 hover:text-white{% endif %}"
-           {% if active_page == 'dashboard' %}aria-current="page" style="background-color: #ffffff; color: #121418;"{% endif %}>
+           {% if active_page == 'dashboard' %}aria-current="page"{% endif %}>
           Dashboard
         </a>
         <a href="{% url 'eda' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
            class="px-4 py-1.5 rounded-full text-xs font-bold transition {% if active_page == 'eda' %}bg-white text-[#121418] shadow-xs{% else %}text-slate-400 hover:text-white{% endif %}"
-           {% if active_page == 'eda' %}aria-current="page" style="background-color: #ffffff; color: #121418;"{% endif %}>
+           {% if active_page == 'eda' %}aria-current="page"{% endif %}>
           Analisis EDA
         </a>
         <a href="{% url 'insight' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
            class="px-4 py-1.5 rounded-full text-xs font-bold transition {% if active_page == 'insight' %}bg-white text-[#121418] shadow-xs{% else %}text-slate-400 hover:text-white{% endif %}"
-           {% if active_page == 'insight' %}aria-current="page" style="background-color: #ffffff; color: #121418;"{% endif %}>
+           {% if active_page == 'insight' %}aria-current="page"{% endif %}>
           Insight
         </a>
         <a href="{% url 'about' %}"
            class="px-4 py-1.5 rounded-full text-xs font-bold transition {% if active_page == 'about' %}bg-white text-[#121418] shadow-xs{% else %}text-slate-400 hover:text-white{% endif %}"
-           {% if active_page == 'about' %}aria-current="page" style="background-color: #ffffff; color: #121418;"{% endif %}>
+           {% if active_page == 'about' %}aria-current="page"{% endif %}>
           Tentang Data
         </a>
       </nav>
@@ -52,14 +51,11 @@
       <div class="flex items-center gap-2 shrink-0">
         <a href="{% url 'export_pdf' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
            title="Unduh Laporan PDF"
-           class="px-3 py-1.5 rounded-full border border-[#2A2F3B] text-slate-200 hover:text-white text-xs font-bold transition"
-           style="background-color: #1b1f27; border-color: #2a2f3b;">
+           class="px-3 py-1.5 rounded-full border border-[#2A2F3B] text-slate-200 hover:text-white text-xs font-bold transition bg-[#1b1f27] border-[#2a2f3b]">
           PDF
         </a>
-        <div class="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full border border-[#2A2F3B]"
-             style="background-color: #1b1f27; border-color: #2a2f3b;">
-          <div class="w-6 h-6 rounded-full text-white text-[11px] font-extrabold flex items-center justify-center uppercase"
-               style="background-color: #0072b2;">
+        <div class="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full border border-[#2A2F3B] bg-[#1b1f27] border-[#2a2f3b]">
+          <div class="w-6 h-6 rounded-full text-white text-[11px] font-extrabold flex items-center justify-center uppercase bg-[#0072b2]">
             {{ request.user.username|slice:":1" }}
           </div>
           <span class="text-xs font-bold text-slate-200 hidden sm:inline">{{ request.user.username }}</span>
@@ -67,42 +63,40 @@
         <form method="post" action="{% url 'logout' %}" class="inline-flex">
           {% csrf_token %}
           <button type="submit" title="Keluar"
-                  class="px-3 py-1.5 rounded-full border border-[#2A2F3B] text-xs font-bold text-slate-300 hover:text-rose-200 transition cursor-pointer"
-                  style="background-color: #1b1f27; border-color: #2a2f3b;">
+                  class="px-3 py-1.5 rounded-full border border-[#2A2F3B] text-xs font-bold text-slate-300 hover:text-rose-200 transition cursor-pointer bg-[#1b1f27] border-[#2a2f3b]">
             Keluar
           </button>
         </form>
       </div>
     </div>
 
-    <nav aria-label="Navigasi mobile"
-         class="flex md:hidden items-center gap-1.5 overflow-x-auto px-4 py-2 border-t border-[#222630]"
-         style="background-color: #161920; border-color: #222630;">
+     <nav aria-label="Navigasi mobile"
+          class="flex md:hidden items-center gap-1.5 overflow-x-auto px-4 py-2 border-t border-[#222630] bg-[#161920] border-[#222630]">
       <a href="{% url 'index' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
-         class="px-3.5 py-1 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'dashboard' %}bg-white text-[#121418]{% else %}text-slate-300{% endif %}"
-         {% if active_page == 'dashboard' %}aria-current="page" style="background-color: #ffffff; color: #121418;"{% else %}style="background-color: #1b1f27;"{% endif %}>
+          class="px-3.5 py-1 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'dashboard' %}bg-white text-[#121418]{% else %}bg-[#1b1f27] text-slate-300{% endif %}"
+          {% if active_page == 'dashboard' %}aria-current="page"{% endif %}>
         Dashboard
       </a>
       <a href="{% url 'eda' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
-         class="px-3.5 py-1 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'eda' %}bg-white text-[#121418]{% else %}text-slate-300{% endif %}"
-         {% if active_page == 'eda' %}aria-current="page" style="background-color: #ffffff; color: #121418;"{% else %}style="background-color: #1b1f27;"{% endif %}>
+          class="px-3.5 py-1 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'eda' %}bg-white text-[#121418]{% else %}bg-[#1b1f27] text-slate-300{% endif %}"
+          {% if active_page == 'eda' %}aria-current="page"{% endif %}>
         Analisis EDA
       </a>
       <a href="{% url 'insight' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
-         class="px-3.5 py-1 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'insight' %}bg-white text-[#121418]{% else %}text-slate-300{% endif %}"
-         {% if active_page == 'insight' %}aria-current="page" style="background-color: #ffffff; color: #121418;"{% else %}style="background-color: #1b1f27;"{% endif %}>
+          class="px-3.5 py-1 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'insight' %}bg-white text-[#121418]{% else %}bg-[#1b1f27] text-slate-300{% endif %}"
+          {% if active_page == 'insight' %}aria-current="page"{% endif %}>
         Insight
       </a>
       <a href="{% url 'about' %}"
-         class="px-3.5 py-1 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'about' %}bg-white text-[#121418]{% else %}text-slate-300{% endif %}"
-         {% if active_page == 'about' %}aria-current="page" style="background-color: #ffffff; color: #121418;"{% else %}style="background-color: #1b1f27;"{% endif %}>
+         class="px-3.5 py-1 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'about' %}bg-white text-[#121418]{% else %}bg-[#1b1f27] text-slate-300{% endif %}"
+         {% if active_page == 'about' %}aria-current="page"{% endif %}>
         Tentang Data
       </a>
     </nav>
   </header>
 
   {% if messages %}
-    <div class="w-full px-4 lg:px-8 pt-3 space-y-2" style="background-color: #121418;">
+    <div class="w-full px-4 lg:px-8 pt-3 space-y-2 bg-[#121418]">
       {% for message in messages %}
         <div role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}"
              class="px-4 py-2.5 rounded-xl text-xs font-semibold border {% if 'error' in message.tags %}bg-rose-950/80 border-rose-500/40 text-rose-200{% else %}bg-[#0072B2]/20 border-[#38BDF8]/40 text-[#BAE6FD]{% endif %}">
