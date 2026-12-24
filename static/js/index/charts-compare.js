@@ -1,10 +1,12 @@
-function renderChartEmptyState(elId, message) {
+function renderChartEmptyState(elId, message, retryFn) {
+  if (window.ChartUX) {
+    ChartUX.showEmptyState(elId, message, retryFn);
+    return;
+  }
   const el = document.getElementById(elId);
   if (!el) return;
   if (el.data) Plotly.purge(el);
-  while (el.firstChild) {
-    el.removeChild(el.firstChild);
-  }
+  while (el.firstChild) el.removeChild(el.firstChild);
   const box = document.createElement("div");
   box.className = "h-full flex items-center justify-center text-xs font-medium text-slate-500 text-center px-4";
   box.textContent = message || "Tidak ada data untuk ditampilkan.";
@@ -132,7 +134,7 @@ function renderNormalizedChart() {
         color: lineColor,
         width: s.is_kurs ? 1.8 : 2.1,
         dash: dashStyle,
-        shape: "linear"
+        shape: "spline"
       },
       hovertemplate: rawValues != null
         ? (s.is_kurs ? "<b>Rp %{customdata[1]:,.2f}</b><br>Indeks: %{y:,.1f}<br>Delta: %{customdata[0]}<extra>" + s.name + "</extra>" : "<b>Rp %{customdata[1]:,.0f}</b><br>Indeks: %{y:,.1f}<br>Delta: %{customdata[0]}<extra>" + s.name + "</extra>")
@@ -268,22 +270,44 @@ function renderNormalizedChart() {
     }
   };
   const normCfg = { responsive: true, displayModeBar: false, scrollZoom: true, doubleClick: false };
-  Plotly.newPlot("chart-normalized", normTraces, normLayout, normCfg).then(() => {
-    const normLineTraces = normTraces.filter((t) => t.mode === "lines");
-    const normSeriesY = normLineTraces.map((t) => t.y);
-    const normDates = normLineTraces.length > 0 ? normLineTraces[0].x : [];
-    attachScrollZoom("chart-normalized", {
-      isDateAxis: true,
-      isDualAxis: false,
-      initialXRange: payload.dual_axis && payload.dual_axis.axis_start && payload.dual_axis.axis_end ? [payload.dual_axis.axis_start, payload.dual_axis.axis_end] : null,
-      initialYRange: null,
-      dates: normDates,
-      seriesY: normSeriesY.length > 0 ? normSeriesY : [],
-      seriesY2: [],
-      baseTickvals: payload.dual_axis && Array.isArray(payload.dual_axis.x_tickvals) ? payload.dual_axis.x_tickvals : [],
-      baseTicktext: payload.dual_axis && Array.isArray(payload.dual_axis.x_ticktext) ? payload.dual_axis.x_ticktext : []
+  if (window.ChartUX) {
+    ChartUX.withChartLoading("chart-normalized", () => {
+      return Plotly.newPlot("chart-normalized", normTraces, normLayout, normCfg).then(() => {
+        const normLineTraces = normTraces.filter((t) => t.mode === "lines");
+        const normSeriesY = normLineTraces.map((t) => t.y);
+        const normDates = normLineTraces.length > 0 ? normLineTraces[0].x : [];
+        attachScrollZoom("chart-normalized", {
+          isDateAxis: true,
+          isDualAxis: false,
+          initialXRange: payload.dual_axis && payload.dual_axis.axis_start && payload.dual_axis.axis_end ? [payload.dual_axis.axis_start, payload.dual_axis.axis_end] : null,
+          initialYRange: null,
+          dates: normDates,
+          seriesY: normSeriesY.length > 0 ? normSeriesY : [],
+          seriesY2: [],
+          baseTickvals: payload.dual_axis && Array.isArray(payload.dual_axis.x_tickvals) ? payload.dual_axis.x_tickvals : [],
+          baseTicktext: payload.dual_axis && Array.isArray(payload.dual_axis.x_ticktext) ? payload.dual_axis.x_ticktext : []
+        });
+      });
     });
-  });
+    ChartUX.annotateChart("chart-normalized", "Grafik indeks normalisasi komoditas vs kurs", "Indeks awal = 100, garis komoditas dan kurs USD/IDR dalam satu skala banding.");
+  } else {
+    Plotly.newPlot("chart-normalized", normTraces, normLayout, normCfg).then(() => {
+      const normLineTraces = normTraces.filter((t) => t.mode === "lines");
+      const normSeriesY = normLineTraces.map((t) => t.y);
+      const normDates = normLineTraces.length > 0 ? normLineTraces[0].x : [];
+      attachScrollZoom("chart-normalized", {
+        isDateAxis: true,
+        isDualAxis: false,
+        initialXRange: payload.dual_axis && payload.dual_axis.axis_start && payload.dual_axis.axis_end ? [payload.dual_axis.axis_start, payload.dual_axis.axis_end] : null,
+        initialYRange: null,
+        dates: normDates,
+        seriesY: normSeriesY.length > 0 ? normSeriesY : [],
+        seriesY2: [],
+        baseTickvals: payload.dual_axis && Array.isArray(payload.dual_axis.x_tickvals) ? payload.dual_axis.x_tickvals : [],
+        baseTicktext: payload.dual_axis && Array.isArray(payload.dual_axis.x_ticktext) ? payload.dual_axis.x_ticktext : []
+      });
+    });
+  }
 }
 
 renderNormalizedChart();
@@ -360,40 +384,81 @@ function renderYoyChart() {
   const yLow = yMin < 0 ? yMin - pad : Math.min(0, yMin);
   const yHigh = yMax > 0 ? yMax + pad : Math.max(1, yMax + pad * 0.5);
 
-  Plotly.newPlot("chart-bar-yoy", traces, {
-    margin: { t: 32, r: 24, b: 64, l: 56 },
-    paper_bgcolor: "rgba(0,0,0,0)",
-    plot_bgcolor: "rgba(0,0,0,0)",
-    font: sharedFont,
-    separators: ",.",
-    barmode: "group",
-    bargap: isSinglePeriod ? 0.42 : 0.24,
-    bargroupgap: isSinglePeriod ? 0.14 : 0.08,
-    hoverlabel: floatingTooltip,
-    legend: { orientation: "h", y: -0.22, font: { size: 11.5, color: "#111827" } },
-    shapes: [
-      {
-        type: "line",
-        xref: "paper",
-        x0: 0,
-        x1: 1,
-        yref: "y",
-        y0: 0,
-        y1: 0,
-        line: { color: "#475569", width: 1.5 }
+  const yoyCfg = { responsive: true, displayModeBar: false, scrollZoom: false, doubleClick: "reset" };
+  if (window.ChartUX) {
+    ChartUX.withChartLoading("chart-bar-yoy", () => {
+      return Plotly.newPlot("chart-bar-yoy", traces, {
+        margin: { t: 32, r: 24, b: 64, l: 56 },
+        paper_bgcolor: "rgba(0,0,0,0)",
+        plot_bgcolor: "rgba(0,0,0,0)",
+        font: sharedFont,
+        separators: ",.",
+        barmode: "group",
+        bargap: isSinglePeriod ? 0.42 : 0.24,
+        bargroupgap: isSinglePeriod ? 0.14 : 0.08,
+        hoverlabel: floatingTooltip,
+        legend: { orientation: "h", y: -0.22, font: { size: 11.5, color: "#111827" } },
+        shapes: [
+          {
+            type: "line",
+            xref: "paper",
+            x0: 0,
+            x1: 1,
+            yref: "y",
+            y0: 0,
+            y1: 0,
+            line: { color: "#475569", width: 1.5 }
+          }
+        ],
+        xaxis: { showgrid: false, tickfont: { size: 11, color: "#1E293B" } },
+        yaxis: {
+          gridcolor: "#E2E8F0",
+          zeroline: true,
+          zerolinewidth: 1.5,
+          zerolinecolor: "#475569",
+          ticksuffix: "%",
+          range: [yLow, yHigh],
+          tickfont: { size: 11, color: "#1E293B" }
+        }
+      }, yoyCfg);
+    });
+    ChartUX.annotateChart("chart-bar-yoy", "Grafik batang pertumbuhan YoY komoditas", "Perbandingan pertumbuhan rata-rata komoditas terhadap tahun pembanding sebelumnya.");
+  } else {
+    Plotly.newPlot("chart-bar-yoy", traces, {
+      margin: { t: 32, r: 24, b: 64, l: 56 },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "rgba(0,0,0,0)",
+      font: sharedFont,
+      separators: ",.",
+      barmode: "group",
+      bargap: isSinglePeriod ? 0.42 : 0.24,
+      bargroupgap: isSinglePeriod ? 0.14 : 0.08,
+      hoverlabel: floatingTooltip,
+      legend: { orientation: "h", y: -0.22, font: { size: 11.5, color: "#111827" } },
+      shapes: [
+        {
+          type: "line",
+          xref: "paper",
+          x0: 0,
+          x1: 1,
+          yref: "y",
+          y0: 0,
+          y1: 0,
+          line: { color: "#475569", width: 1.5 }
+        }
+      ],
+      xaxis: { showgrid: false, tickfont: { size: 11, color: "#1E293B" } },
+      yaxis: {
+        gridcolor: "#E2E8F0",
+        zeroline: true,
+        zerolinewidth: 1.5,
+        zerolinecolor: "#475569",
+        ticksuffix: "%",
+        range: [yLow, yHigh],
+        tickfont: { size: 11, color: "#1E293B" }
       }
-    ],
-    xaxis: { showgrid: false, tickfont: { size: 11, color: "#1E293B" } },
-    yaxis: {
-      gridcolor: "#E2E8F0",
-      zeroline: true,
-      zerolinewidth: 1.5,
-      zerolinecolor: "#475569",
-      ticksuffix: "%",
-      range: [yLow, yHigh],
-      tickfont: { size: 11, color: "#1E293B" }
-    }
-  }, { responsive: true, displayModeBar: false, scrollZoom: false, doubleClick: "reset" });
+    }, yoyCfg);
+  }
 }
 
 renderYoyChart();

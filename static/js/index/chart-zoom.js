@@ -753,6 +753,11 @@ function attachScrollZoom(chartId, options) {
     if (!Number.isFinite(curStart) || !Number.isFinite(curEnd)) {
       return;
     }
+    const fullSpan = state.maxBoundX - state.minBoundX;
+    const curSpan = curEnd - curStart;
+    if (factor > 1 && fullSpan > 0 && curSpan >= fullSpan * 0.999) {
+      return;
+    }
     const rect = el.getBoundingClientRect();
     const xa = el._fullLayout && el._fullLayout.xaxis ? el._fullLayout.xaxis : (el.layout && el.layout.xaxis ? el.layout.xaxis : null);
     const xOffset = xa && xa._offset != null ? xa._offset : 0;
@@ -854,7 +859,7 @@ function attachScrollZoom(chartId, options) {
         targetMode = "lines";
       } else {
         ticks = buildAdaptiveDateTicks(startVal, endVal, 8);
-        targetMode = (endVal - startVal) / 86400000 <= 45 ? "lines+markers" : "lines";
+        targetMode = "lines";
       }
       const visibleFlags = getVisibleLineFlags(el, state);
       const yFlags = state.isDualAxis ? visibleFlags[0] : visibleFlags;
@@ -907,6 +912,41 @@ function attachScrollZoom(chartId, options) {
   el.on("plotly_restyle", onRestyle);
   el.on("plotly_doubleclick", onDoubleClick);
   el.addEventListener("wheel", onWheel, { passive: false, capture: true });
+
+  let pinchStartDist = null;
+  let pinchStartRange = null;
+  function touchDist(t) {
+    const dx = t[0].clientX - t[1].clientX;
+    const dy = t[0].clientY - t[1].clientY;
+    return Math.hypot(dx, dy);
+  }
+  el.addEventListener("touchstart", (e) => {
+    if (e.touches.length === 2) {
+      pinchStartDist = touchDist(e.touches);
+      const xa = el._fullLayout && el._fullLayout.xaxis;
+      pinchStartRange = xa && Array.isArray(xa.range) ? [xa.range[0], xa.range[1]] : null;
+    }
+  }, { passive: true });
+  el.addEventListener("touchmove", (e) => {
+    if (e.touches.length !== 2 || !pinchStartDist || !pinchStartRange) return;
+    e.preventDefault();
+    const dist = touchDist(e.touches);
+    if (!Number.isFinite(dist) || dist <= 0) return;
+    const scale = dist / pinchStartDist;
+    const center = (pinchStartRange[0] + pinchStartRange[1]) / 2;
+    const half = ((pinchStartRange[1] - pinchStartRange[0]) / 2) / scale;
+    let start = center - half;
+    let end = center + half;
+    if (state.isDateAxis && Number.isFinite(state.minBoundX) && Number.isFinite(state.maxBoundX)) {
+      start = Math.max(state.minBoundX, start);
+      end = Math.min(state.maxBoundX, end);
+    }
+    if (end > start) updateForRange(start, end);
+  }, { passive: false });
+  el.addEventListener("touchend", () => {
+    pinchStartDist = null;
+    pinchStartRange = null;
+  });
 }
 
 function resetChartZoom(chartId) {

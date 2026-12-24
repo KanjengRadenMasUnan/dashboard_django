@@ -1,4 +1,5 @@
-<div class="mk-bento-card p-5">
+{% load filter_tags %}
+<div class="mk-card p-5">
   <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 mb-4 border-b border-[#E6EBF0]">
     <div class="min-w-0">
       <h2 class="text-base font-extrabold text-[#111827]">Eksplorasi Grafik Perbandingan & Distribusi</h2>
@@ -16,7 +17,7 @@
           {% if charts_payload.chart_meta %}{{ charts_payload.chart_meta.trading_days }} hari data{% else %}0 hari data{% endif %}
         </span>
         {% if filters.komoditas != 'Semua' %}
-          <a href="{% if filters.range_key == 'YEAR' %}?tahun={{ filters.tahun|urlencode }}&kategori=Semua&komoditas=Semua{% elif filters.range_key != 'CUSTOM' %}?range={{ filters.range_key|urlencode }}&kategori=Semua&komoditas=Semua{% else %}?start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}&kategori=Semua&komoditas=Semua{% endif %}" class="font-bold text-[#0F9D6B] hover:text-[#0B7A53] hover:underline">
+          <a href="{% filter_query filters kategori='Semua' komoditas='Semua' %}" class="font-bold text-[#0F9D6B] hover:text-[#0B7A53] hover:underline">
             Bandingkan semua komoditas pada periode ini
           </a>
         {% endif %}

@@ -183,4 +183,34 @@
       closeMobileSidebar();
     }
   });
+
+  const themeBtn = document.getElementById("theme-toggle");
+  const themeIconSun = document.getElementById("theme-icon-sun");
+  const themeIconMoon = document.getElementById("theme-icon-moon");
+
+  function applyTheme(dark) {
+    if (dark) {
+      document.documentElement.classList.add("dark");
+      if (themeIconSun) themeIconSun.style.opacity = "0";
+      if (themeIconMoon) themeIconMoon.style.opacity = "1";
+    } else {
+      document.documentElement.classList.remove("dark");
+      if (themeIconSun) themeIconSun.style.opacity = "1";
+      if (themeIconMoon) themeIconMoon.style.opacity = "0";
+    }
+  }
+
+  if (themeBtn) {
+    themeBtn.addEventListener("click", function () {
+      const isDark = document.documentElement.classList.toggle("dark");
+      applyTheme(isDark);
+      try { localStorage.setItem("macrokurs_theme", isDark ? "dark" : "light"); } catch (e) {}
+    });
+  }
+
+  const saved = localStorage.getItem("macrokurs_theme");
+  if (saved === "dark" || (!saved && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+    applyTheme(true);
+  }
+
 })();

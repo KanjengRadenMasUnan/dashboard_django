@@ -1,4 +1,5 @@
-<div class="mk-bento-card p-5">
+{% load filter_tags %}
+<div class="mk-card p-5">
   <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#E6EBF0]">
     <div>
       <h2 class="text-sm sm:text-base font-extrabold text-[#111827]">Ringkasan & Alokasi Sektor</h2>
@@ -13,7 +14,7 @@
           + Impor CSV
         </button>
       {% endif %}
-      <a href="{% url 'eda' %}{% if filters.start_date %}?start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}" class="h-9 px-3.5 rounded-xl border border-[#D5DCE4] bg-white hover:bg-[#F3F5F8] text-[#111827] text-xs font-bold inline-flex items-center transition">
+      <a href="{% url 'eda' %}{% filter_query filters %}" class="h-9 px-3.5 rounded-xl border border-[#D5DCE4] bg-white hover:bg-[#F3F5F8] text-[#111827] text-xs font-bold inline-flex items-center transition">
         Kelola Analisis EDA
       </a>
     </div>

@@ -16,6 +16,10 @@ function openChartModal(chartId, title, subtitle) {
 
   modalEl.classList.remove("hidden");
   document.body.classList.add("overflow-hidden");
+  if (window.ChartUX) {
+    modalEl._closeFn = closeChartModal;
+    ChartUX.trapFocus(modalEl);
+  }
 
   cleanupModalZoomState();
   Plotly.purge(canvasEl);
@@ -273,6 +277,7 @@ function closeChartModal() {
   cleanupModalZoomState();
   if (canvasEl) Plotly.purge(canvasEl);
   if (resetBtn) resetBtn.classList.add("hidden");
+  if (window.ChartUX) ChartUX.releaseFocus();
 }
 
 document.addEventListener("keydown", function (e) {

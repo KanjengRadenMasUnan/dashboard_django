@@ -25,6 +25,10 @@ function openEdaChartModal(chartId, title, subtitle) {
 
   modalEl.classList.remove("hidden");
   document.body.classList.add("overflow-hidden");
+  if (window.ChartUX) {
+    modalEl._closeFn = closeEdaChartModal;
+    ChartUX.trapFocus(modalEl);
+  }
 
   const clonedData = JSON.parse(JSON.stringify(sourceEl.data));
   const clonedLayout = JSON.parse(JSON.stringify(sourceEl.layout || {}));
@@ -47,6 +51,7 @@ function closeEdaChartModal() {
   const canvasEl = document.getElementById("eda-fullscreen-canvas");
   if (modalEl) modalEl.classList.add("hidden");
   document.body.classList.remove("overflow-hidden");
+  if (window.ChartUX) ChartUX.releaseFocus();
   if (canvasEl) Plotly.purge(canvasEl);
 }
 

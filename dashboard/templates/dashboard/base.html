@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="{% static 'css/output.css' %}" />
   <script src="{% static 'js/plotly.min.js' %}"></script>
 </head>
-<body class="w-full min-h-screen flex bg-[#F4F6F9] text-[#111827]">
+<body class="w-full min-h-screen flex bg-[#F4F6F9] text-[#111827] transition-colors duration-700">
 
   <div id="sidebar-backdrop" class="hidden fixed inset-0 z-40 bg-[#111827]/40 lg:hidden" aria-hidden="true"></div>
 
@@ -208,7 +208,14 @@
         </div>
       </div>
 
-      <div class="flex items-center gap-2 shrink-0">
+        <button id="theme-toggle" type="button" aria-label="Ganti mode gelap/terang" class="w-10 h-10 rounded-xl border border-[#E6EBF0] bg-white hover:bg-[#F3F5F8] text-[#111827] flex items-center justify-center transition relative overflow-hidden" title="Mode Gelap">
+          <span id="theme-icon-sun" class="absolute inset-0 flex items-center justify-center opacity-100 transition-opacity duration-300">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"></path></svg>
+          </span>
+          <span id="theme-icon-moon" class="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-300">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79"></path></svg>
+          </span>
+        </button>
         <a href="{% url 'export_pdf' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}" aria-label="Unduh Laporan PDF" title="Unduh Laporan PDF" class="w-10 h-10 rounded-xl border border-[#E6EBF0] bg-white hover:bg-[#F3F5F8] text-[#111827] flex items-center justify-center transition">
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>

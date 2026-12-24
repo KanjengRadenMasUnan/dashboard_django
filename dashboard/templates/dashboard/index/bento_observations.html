@@ -1,9 +1,10 @@
 {% load static %}
-<div class="mk-bento-card p-5 flex-1 flex flex-col justify-between">
+{% load filter_tags %}
+<div class="mk-card p-5 flex-1 flex flex-col justify-between">
   <div>
     <div class="flex items-center justify-between gap-2 mb-3.5">
       <h2 class="text-sm sm:text-base font-extrabold text-[#111827]">Observasi Pasar</h2>
-      <a href="{% url 'export_csv' %}{% if filters.start_date %}?start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}" title="Unduh dataset CSV terfilter" class="px-2.5 py-1 rounded-lg border border-[#E6EBF0] bg-[#F8FAFC] hover:bg-[#EAEFF4] text-[11px] font-bold text-[#111827] inline-flex items-center gap-1 transition">
+      <a href="{% url 'export_csv' %}{% filter_query filters %}" title="Unduh dataset CSV terfilter" class="px-2.5 py-1 rounded-lg border border-[#E6EBF0] bg-[#F8FAFC] hover:bg-[#EAEFF4] text-[11px] font-bold text-[#111827] inline-flex items-center gap-1 transition">
         <span>Unduh CSV</span>
       </a>
     </div>
@@ -78,7 +79,7 @@
 
   <div class="mt-4 pt-3 border-t border-[#E6EBF0] flex items-center justify-between text-[11px]">
     <span class="font-medium text-[#5B6675]">Klik baris untuk analisis berita</span>
-    <a href="{% url 'insight' %}{% if filters.start_date %}?start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}" class="font-bold text-[#0F9D6B] hover:text-[#0B7A53] hover:underline">
+    <a href="{% url 'insight' %}{% filter_query filters %}" class="font-bold text-[#0F9D6B] hover:text-[#0B7A53] hover:underline">
       Lihat Insight
     </a>
   </div>

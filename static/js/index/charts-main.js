@@ -41,18 +41,9 @@ function computeDynamicLeftMargin(labelText) {
 }
 
 if (!payload.dual_axis || !Array.isArray(payload.dual_axis.dates) || payload.dual_axis.dates.length === 0) {
-  const el = document.getElementById("chart-overview-main");
-  if (el) {
-    if (el.data) Plotly.purge(el);
-    while (el.firstChild) {
-      el.removeChild(el.firstChild);
-    }
-    const box = document.createElement("div");
-    box.className = "h-full flex items-center justify-center text-xs font-medium text-[#5B6675] text-center px-4";
-    box.textContent = "Tidak ada data perdagangan pada rentang filter ini.";
-    el.appendChild(box);
-  }
+  if (window.ChartUX) ChartUX.showEmptyState("chart-overview-main", "Tidak ada data perdagangan pada rentang filter ini.");
 } else {
+  if (window.ChartUX) ChartUX.annotateChart("chart-overview-main", "Grafik pergerakan harga komoditas vs kurs USD/IDR", "Grafik garis ganda menampilkan harga komoditas (kanan) dan kurs USD/IDR (kiri) dengan volatilitas harian di bawah.");
   const da = payload.dual_axis;
   const totalPoints = da.dates.length || 1;
   const secXFrac = da.peak_sec_idx / totalPoints;
@@ -80,7 +71,7 @@ if (!payload.dual_axis || !Array.isArray(payload.dual_axis.dates) || payload.dua
       name: da.secondary_title,
       type: "scatter",
       mode: "lines",
-      line: { color: "#0F9D6B", width: 1.9, shape: "linear" },
+      line: { color: "#0F9D6B", width: 1.9, shape: "spline" },
       fill: "tozeroy",
       fillcolor: "rgba(15, 157, 107, 0.055)",
       customdata: da.is_single_commodity
@@ -97,7 +88,7 @@ if (!payload.dual_axis || !Array.isArray(payload.dual_axis.dates) || payload.dua
       yaxis: "y2",
       type: "scatter",
       mode: "lines",
-      line: { color: "#2563EB", width: 1.5, shape: "linear", dash: "4px,3px" },
+      line: { color: "#2563EB", width: 1.5, shape: "spline", dash: "4px,3px" },
       customdata: da.kurs_return_pct.map((r) => [fmtPctIdNoNegZero(r)]),
       hovertemplate: "<b>Rp %{y:,.2f}</b><br>Return Kurs: %{customdata[0]}<extra>Kurs USD/IDR</extra>"
     },
