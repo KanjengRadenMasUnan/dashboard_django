@@ -20,6 +20,33 @@ def _allocate_int_percentages(values: list[float], target_sum: int = 100) -> lis
     return floors
 
 
+def _build_sparkline_svg(values: list[float], width: int = 84, height: int = 28) -> tuple[str, str]:
+    clean = [float(v) for v in values if v is not None and np.isfinite(float(v))]
+    if len(clean) < 2:
+        mid = round(height / 2, 1)
+        return f"M0,{mid} L{width},{mid}", f"M0,{mid} L{width},{mid} L{width},{height} L0,{height} Z"
+    if len(clean) > 28:
+        idx = np.unique(np.round(np.linspace(0, len(clean) - 1, num=28)).astype(int))
+        clean = [clean[int(i)] for i in idx]
+    vmin = min(clean)
+    vmax = max(clean)
+    pad_y = 3.0
+    usable_h = height - (pad_y * 2)
+    step_x = width / (len(clean) - 1)
+    pts = []
+    for i, val in enumerate(clean):
+        x = round(i * step_x, 1)
+        if vmax == vmin:
+            y = round(height / 2, 1)
+        else:
+            norm = (val - vmin) / (vmax - vmin)
+            y = round(pad_y + (1.0 - norm) * usable_h, 1)
+        pts.append((x, y))
+    line_d = "M" + " L".join(f"{x},{y}" for x, y in pts)
+    area_d = f"{line_d} L{pts[-1][0]},{height} L{pts[0][0]},{height} Z"
+    return line_d, area_d
+
+
 def compute_bento_summary(df_all: pd.DataFrame, df_active: pd.DataFrame) -> dict:
     source_cards_df = df_all if (df_all is not None and not df_all.empty) else df_active
     if source_cards_df is None or source_cards_df.empty:
@@ -53,9 +80,21 @@ def compute_bento_summary(df_all: pd.DataFrame, df_active: pd.DataFrame) -> dict
             if float(first_row["harga_idr"]) > 0
             else 0.0
         )
+        spark_line, spark_area = _build_sparkline_svg(grp["harga_idr"].tolist())
+        if round(period_ret, 2) > 0:
+            spark_color = "#0F9D6B"
+            spark_fill = "rgba(15, 157, 107, 0.14)"
+        elif round(period_ret, 2) < 0:
+            spark_color = "#D63B4D"
+            spark_fill = "rgba(214, 59, 77, 0.12)"
+        else:
+            spark_color = "#64748B"
+            spark_fill = "rgba(100, 116, 139, 0.10)"
         commodity_cards.append(
             {
                 "nama": kom,
+                "short_name": meta.get("short_name", kom),
+                "symbol": meta.get("symbol", meta["ticker"][:2]),
                 "ticker": meta["ticker"],
                 "exchange": meta["exchange"],
                 "image": meta["image"],
@@ -66,14 +105,19 @@ def compute_bento_summary(df_all: pd.DataFrame, df_active: pd.DataFrame) -> dict
                 "return_pct_fmt": fmt_id_signed(period_ret, 2),
                 "badge_bg": meta["badge_bg"],
                 "badge_text": meta["badge_text"],
+                "accent": meta["accent"],
+                "spark_line": spark_line,
+                "spark_area": spark_area,
+                "spark_color": spark_color,
+                "spark_fill": spark_fill,
             }
         )
 
     sector_palette = [
-        {"dot_class": "bg-[#0072B2]", "bar_color": "#0072B2"},
-        {"dot_class": "bg-[#D55E00]", "bar_color": "#D55E00"},
-        {"dot_class": "bg-[#009E73]", "bar_color": "#009E73"},
-        {"dot_class": "bg-[#CC79A7]", "bar_color": "#CC79A7"},
+        {"dot_class": "bg-[#0F9D6B]", "bar_color": "#0F9D6B"},
+        {"dot_class": "bg-[#2563EB]", "bar_color": "#2563EB"},
+        {"dot_class": "bg-[#D97706]", "bar_color": "#D97706"},
+        {"dot_class": "bg-[#14191F]", "bar_color": "#14191F"},
     ]
     sector_counts = source_cards_df.groupby("kategori")["harga_idr"].agg(["count", "mean"])
     counts_list = [int(v) for v in sector_counts["count"].tolist()]
@@ -95,6 +139,7 @@ def compute_bento_summary(df_all: pd.DataFrame, df_active: pd.DataFrame) -> dict
             {
                 "kategori": kat,
                 "count": fmt_id(cnt, 0),
+                "count_num": cnt,
                 "avg_idr": fmt_id(float(row["mean"]), 0),
                 "pct": fmt_id(pct_ints[idx], 0),
                 "pct_num": pct_num,

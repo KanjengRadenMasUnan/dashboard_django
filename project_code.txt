@@ -3906,6 +3906,7 @@ FILE: dashboard/templates/dashboard/base.html
 </body>
 </html>
 
+
 ================================================================================
 FILE: dashboard/templates/dashboard/eda.html
 ================================================================================
@@ -4167,9 +4168,62 @@ FILE: dashboard/templates/dashboard/index.html
 
   {% include "dashboard/index/hero.html" %}
 
-  <section class="w-full px-4 lg:px-8 py-4 space-y-4">
+  <section class="w-full px-4 lg:px-8 py-4">
 
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+    <!-- Grafik utama lebar penuh dalam card terang -->
+    <div class="mk-bento-card p-4 sm:p-5 mb-4">
+      <div id="chart-overview-main"
+           role="button"
+           tabindex="0"
+           aria-label="Perbesar grafik utama ke layar penuh"
+           onclick="if (!event.target.closest('.legend') && !shouldSuppressChartModalClick('chart-overview-main')) openChartModal('chart-overview-main', heroModalTitle, heroModalSubtitle)"
+           onkeydown="if ((event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openChartModal('chart-overview-main', heroModalTitle, heroModalSubtitle); }"
+           title="Klik grafik untuk memperbesar layar penuh"
+           class="w-full h-[360px] sm:h-[420px] lg:h-[460px] cursor-zoom-in"></div>
+    </div>
+
+    <!-- Bar KPI horizontal di bawah grafik -->
+    <div class="mk-bento-card p-4 sm:p-5 mb-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 tabular-nums">
+      <div class="mk-bento-card-compact p-3.5">
+        {% if kpis.is_multi_commodity %}
+          <p class="text-[11px] font-bold text-slate-500 truncate">Indeks Terakhir ({{ filters.komoditas }})</p>
+          <p class="text-sm sm:text-base font-extrabold text-[#0F172A] mt-1">{{ kpis.latest_norm_index_fmt }}</p>
+        {% else %}
+          <p class="text-[11px] font-bold text-slate-500 truncate">Harga Terakhir ({{ filters.komoditas }})</p>
+          <p class="text-sm sm:text-base font-extrabold text-[#0F172A] mt-1">Rp {{ kpis.latest_harga_idr_fmt }}</p>
+        {% endif %}
+      </div>
+      <div class="mk-bento-card-compact p-3.5">
+        <p class="text-[11px] font-bold text-slate-500">Rata-rata Harga IDR</p>
+        <p class="text-sm sm:text-base font-extrabold text-[#0F172A] mt-1">Rp {{ kpis.avg_harga_idr_fmt }}</p>
+      </div>
+      <div class="mk-bento-card-compact p-3.5">
+        <p class="text-[11px] font-bold text-slate-500">Rata-rata Kurs</p>
+        <p class="text-sm sm:text-base font-extrabold text-[#0F172A] mt-1">Rp {{ kpis.avg_kurs_fmt }}</p>
+      </div>
+      <div class="mk-bento-card-compact p-3.5">
+        <p class="text-[11px] font-bold text-slate-500">Volatilitas Puncak</p>
+        <div class="flex items-center gap-1.5 mt-1">
+          <span class="text-sm sm:text-base font-extrabold text-[#0F172A]">{{ kpis.max_volatility_pct_fmt }}%</span>
+          <span class="px-1.5 py-0.5 rounded bg-[#FFEDD5] text-[#9A3412] text-[10px] font-extrabold">/ hari</span>
+        </div>
+      </div>
+      <div class="mk-bento-card-compact p-3.5">
+        <p class="text-[11px] font-bold text-slate-500">Perubahan Kurs</p>
+        <p class="text-sm sm:text-base font-extrabold mt-1 {% if kpis.kurs_change_pct > 0 %}text-[#15803d]{% elif kpis.kurs_change_pct < 0 %}text-[#dc2626]{% else %}text-slate-600{% endif %}">
+          {{ kpis.kurs_change_pct_fmt }}%
+        </p>
+      </div>
+      <div class="mk-bento-card-compact p-3.5">
+        <p class="text-[11px] font-bold text-slate-500">Korelasi Kurs (Level / Return)</p>
+        <p class="text-sm sm:text-base font-extrabold text-[#0072B2] mt-1">
+          {{ kpis.corr_pearson_fmt }}
+          <span class="text-xs font-bold text-slate-500">/ {{ kpis.corr_return_pearson_fmt }}</span>
+        </p>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start">
 
       {% include "dashboard/index/bento_commodities.html" %}
 
@@ -4444,7 +4498,7 @@ FILE: dashboard/templates/dashboard/index/bento_commodities.html
 ================================================================================
 
 {% load static %}
-      <div class="mk-bento-card p-4 lg:col-span-4 flex flex-col justify-between">
+      <div class="mk-bento-card p-4 lg:col-span-5 flex flex-col">
         <div>
           <div class="flex items-center justify-between gap-2 mb-3">
             <h2 class="text-sm sm:text-base font-extrabold text-[#0F172A]">Komoditas Terpantau</h2>
@@ -4455,7 +4509,7 @@ FILE: dashboard/templates/dashboard/index/bento_commodities.html
             </a>
           </div>
 
-          <div class="grid grid-cols-2 gap-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {% for item in bento.commodity_cards %}
              <div class="group rounded-2xl overflow-hidden border transition flex flex-col justify-between {% if filters.komoditas == item.nama %}bg-[#121418] text-white border-[#0072B2] ring-2 ring-[#0072B2]/25{% else %}border-slate-200 bg-slate-50/80 hover:bg-white hover:border-slate-300 text-[#0F172A]{% endif %}">
               <a href="?range={{ filters.range_key }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun|urlencode }}{% elif filters.range_key == 'CUSTOM' %}&start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ item.kategori|urlencode }}&komoditas={{ item.nama|urlencode }}"
@@ -4519,7 +4573,7 @@ FILE: dashboard/templates/dashboard/index/bento_observations.html
 ================================================================================
 
 {% load static %}
-      <div class="mk-bento-card p-4 lg:col-span-4 flex flex-col justify-between">
+      <div class="mk-bento-card p-4 lg:col-span-3 flex flex-col">
         <div>
           <div class="flex items-center justify-between gap-2 mb-3">
             <h2 class="text-sm sm:text-base font-extrabold text-[#0F172A]">Observasi Pasar</h2>
@@ -4619,7 +4673,7 @@ FILE: dashboard/templates/dashboard/index/bento_summary.html
 
 <div class="lg:col-span-4 flex flex-col gap-3">
 
-        <div class="mk-bento-card p-4 flex-1 flex flex-col justify-between">
+        <div class="mk-bento-card p-4 flex-1 flex flex-col">
           <div>
             <div class="flex items-center justify-between gap-2 mb-3">
               <h2 class="text-sm sm:text-base font-extrabold text-[#0F172A]">Ringkasan & Alokasi Sektor</h2>
@@ -4637,7 +4691,7 @@ FILE: dashboard/templates/dashboard/index/bento_summary.html
                   <p class="text-2xl sm:text-3xl font-extrabold text-[#0F172A] tracking-tight">
                     Rp {{ kpis.avg_kurs_fmt }}
                   </p>
-                  <span class="px-2 py-0.5 rounded-md font-extrabold {% if kpis.kurs_change_pct > 0 %}bg-[#FFEDD5] text-[#9A3412]{% elif kpis.kurs_change_pct < 0 %}bg-[#E0F2FE] text-[#0369A1]{% else %}bg-slate-100 text-slate-600{% endif %}">
+                  <span class="px-2 py-0.5 rounded-md font-extrabold {% if kpis.kurs_change_pct > 0 %}bg-[#FFEDD5] text-[#9A3412]{% elif kpis.kurs_change_pct < 0 %}bg-[#E0F2FE] text-[#0369A1]{% else %}bg-slate-100 text-slate-600{% endif %} whitespace-nowrap">
                     {% if kpis.kurs_change_pct > 0 %}▲ {% elif kpis.kurs_change_pct < 0 %}▼ {% endif %}{{ kpis.kurs_change_pct_fmt }}%
                   </span>
                 </div>
@@ -4679,7 +4733,7 @@ FILE: dashboard/templates/dashboard/index/bento_summary.html
           </div>
         </div>
 
-        <div class="grid grid-cols-2 gap-3 tabular-nums">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 tabular-nums">
           <div class="mk-bento-card-compact p-3.5">
             {% if kpis.is_multi_commodity %}
               <p class="text-[11px] font-bold text-slate-500 truncate">Indeks Terakhir ({{ filters.komoditas }})</p>
@@ -4782,7 +4836,7 @@ FILE: dashboard/templates/dashboard/index/explorer.html
     </div>
     <p id="norm-summary-text" class="text-xs font-semibold text-[#0F172A] mb-1.5">{% if charts_payload.norm_summary.summary_text %}{{ charts_payload.norm_summary.summary_text }}{% endif %}</p>
     <p class="text-[11px] font-medium text-slate-500 mb-2">Cara baca: garis di atas 100 berarti naik dibanding awal periode, di bawah 100 berarti turun; scroll pada grafik untuk zoom hingga detail harian, geser untuk pan, klik 2x untuk reset; klik nama di legenda untuk menyembunyikan atau menampilkan seri.</p>
-    <div id="chart-normalized" role="button" tabindex="0" aria-label="Perbesar grafik perbandingan indeks Base=100 ke layar penuh" data-modal-title="Perbandingan Kenaikan Lintas Komoditas (Indeks Awal = 100)" data-modal-subtitle="Semua aset dimulai dari indeks 100 agar persentase kenaikannya mudah dibandingkan." onclick="if (!event.target.closest('.legend')) openZoomModal('chart-normalized')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openZoomModal('chart-normalized'); }" class="w-full h-72 cursor-zoom-in"></div>
+    <div id="chart-normalized" role="button" tabindex="0" aria-label="Perbesar grafik perbandingan indeks Base=100 ke layar penuh" data-modal-title="Perbandingan Kenaikan Lintas Komoditas (Indeks Awal = 100)" data-modal-subtitle="Semua aset dimulai dari indeks 100 agar persentase kenaikannya mudah dibandingkan." onclick="if (!event.target.closest('.legend')) openZoomModal('chart-normalized')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openZoomModal('chart-normalized'); }" class="w-full h-64 cursor-zoom-in"></div>
   </div>
 
   <div id="tab-panel-yoy" role="tabpanel" aria-labelledby="tab-btn-yoy" class="hidden">
@@ -4797,7 +4851,7 @@ FILE: dashboard/templates/dashboard/index/explorer.html
     </div>
     <p id="yoy-comparison-note" class="text-xs font-semibold text-[#0F172A] mb-1.5">{% if charts_payload.yoy_meta.comparison_note %}{{ charts_payload.yoy_meta.comparison_note }}{% endif %}</p>
     <p class="text-[11px] font-medium text-slate-500 mb-2">Cara baca: batang di atas 0% berarti rata-rata lebih tinggi dari pembanding, sedangkan di bawah 0% berarti lebih rendah.</p>
-    <div id="chart-bar-yoy" role="button" tabindex="0" aria-label="Perbesar grafik pertumbuhan YoY ke layar penuh" data-modal-title="Pertumbuhan Harga (YoY %)" data-modal-subtitle="Perbandingan rata-rata harga konversi Rupiah terhadap tahun sebelumnya atau periode tanggal yang sama tahun lalu." onclick="if (!event.target.closest('.legend')) openZoomModal('chart-bar-yoy')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openZoomModal('chart-bar-yoy'); }" class="w-full h-72 cursor-zoom-in"></div>
+    <div id="chart-bar-yoy" role="button" tabindex="0" aria-label="Perbesar grafik pertumbuhan YoY ke layar penuh" data-modal-title="Pertumbuhan Harga (YoY %)" data-modal-subtitle="Perbandingan rata-rata harga konversi Rupiah terhadap tahun sebelumnya atau periode tanggal yang sama tahun lalu." onclick="if (!event.target.closest('.legend')) openZoomModal('chart-bar-yoy')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openZoomModal('chart-bar-yoy'); }" class="w-full h-64 cursor-zoom-in"></div>
   </div>
 
   <div id="tab-panel-scatter" role="tabpanel" aria-labelledby="tab-btn-scatter" class="hidden">
@@ -4825,7 +4879,7 @@ FILE: dashboard/templates/dashboard/index/explorer.html
     </div>
     <p id="scatter-summary-text" class="text-xs font-semibold text-[#0F172A] mb-1.5"></p>
     <p class="text-[11px] font-medium text-slate-500 mb-2">Cara baca: pola menanjak ke kanan atas berarti cenderung searah dengan kurs, menurun berarti berlawanan arah; scroll pada grafik untuk zoom hingga detail harian, geser untuk pan, klik 2x untuk reset; arahkan kursor untuk melihat tanggal observasi.</p>
-    <div id="chart-scatter" role="button" tabindex="0" aria-label="Perbesar grafik scatter kurs vs harga ke layar penuh" data-modal-title="Hubungan Kurs USD/IDR vs. Pergerakan Komoditas (Scatter Plot)" data-modal-subtitle="Pola sebaran titik harian antara nilai tukar Dolar dan pergerakan komoditas beserta garis tren linear." onclick="if (!event.target.closest('.legend')) openZoomModal('chart-scatter')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openZoomModal('chart-scatter'); }" class="w-full h-72 cursor-zoom-in"></div>
+    <div id="chart-scatter" role="button" tabindex="0" aria-label="Perbesar grafik scatter kurs vs harga ke layar penuh" data-modal-title="Hubungan Kurs USD/IDR vs. Pergerakan Komoditas (Scatter Plot)" data-modal-subtitle="Pola sebaran titik harian antara nilai tukar Dolar dan pergerakan komoditas beserta garis tren linear." onclick="if (!event.target.closest('.legend')) openZoomModal('chart-scatter')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openZoomModal('chart-scatter'); }" class="w-full h-64 cursor-zoom-in"></div>
   </div>
 
 <div id="tab-panel-dist" role="tabpanel" aria-labelledby="tab-btn-dist" class="hidden">
@@ -4843,8 +4897,8 @@ FILE: dashboard/templates/dashboard/index/explorer.html
     </div>
     <p id="dist-summary-text" class="text-xs font-semibold text-[#0F172A] mb-1.5">{% if charts_payload.dist_meta.summary_text %}{{ charts_payload.dist_meta.summary_text }}{% endif %}</p>
     <p class="text-[11px] font-medium text-slate-500 mb-2">Cara baca: kotak atau sebaran yang lebih lebar menandakan naik-turun harga harian yang lebih besar; garis putus-putus di 0% adalah hari tanpa perubahan.</p>
-    <div id="chart-boxplot" role="button" tabindex="0" aria-label="Perbesar grafik boxplot fluktuasi harian ke layar penuh" data-modal-title="Fluktuasi Harga Harian — Boxplot (Daily Return %)" data-modal-subtitle="Sebaran kuartil dan lonjakan ekstrem harian antar komoditas." onclick="if (!event.target.closest('.legend')) openZoomModal('chart-boxplot')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openZoomModal('chart-boxplot'); }" class="w-full h-72 cursor-zoom-in"></div>
-    <div id="chart-histogram" role="button" tabindex="0" aria-label="Perbesar grafik histogram fluktuasi harian ke layar penuh" data-modal-title="Fluktuasi Harga Harian — Histogram (Daily Return %)" data-modal-subtitle="Frekuensi perubahan persentase harga harian antar komoditas." onclick="if (!event.target.closest('.legend')) openZoomModal('chart-histogram')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openZoomModal('chart-histogram'); }" class="w-full h-72 hidden cursor-zoom-in"></div>
+    <div id="chart-boxplot" role="button" tabindex="0" aria-label="Perbesar grafik boxplot fluktuasi harian ke layar penuh" data-modal-title="Fluktuasi Harga Harian — Boxplot (Daily Return %)" data-modal-subtitle="Sebaran kuartil dan lonjakan ekstrem harian antar komoditas." onclick="if (!event.target.closest('.legend')) openZoomModal('chart-boxplot')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openZoomModal('chart-boxplot'); }" class="w-full h-64 cursor-zoom-in"></div>
+    <div id="chart-histogram" role="button" tabindex="0" aria-label="Perbesar grafik histogram fluktuasi harian ke layar penuh" data-modal-title="Fluktuasi Harga Harian — Histogram (Daily Return %)" data-modal-subtitle="Frekuensi perubahan persentase harga harian antar komoditas." onclick="if (!event.target.closest('.legend')) openZoomModal('chart-histogram')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openZoomModal('chart-histogram'); }" class="w-full h-64 hidden cursor-zoom-in"></div>
   </div>
 </div>
 
@@ -4853,103 +4907,104 @@ FILE: dashboard/templates/dashboard/index/hero.html
 ================================================================================
 
 {% load static %}
-  <section class="hero-dark-full">
+  <section class="w-full bg-white border-b border-slate-200">
 
-    <div class="w-full px-4 lg:px-8 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#242934]">
+    <div class="w-full px-4 lg:px-8 py-3">
+      <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
 
-      <div class="flex flex-wrap items-center gap-2.5">
-        {% if active_meta.image %}
-          <img src="{% static active_meta.image %}" alt="{{ filters.komoditas }}"
-               class="w-7 h-7 rounded-lg object-cover border border-[#2e3440]" />
-        {% else %}
-           <div class="w-7 h-7 rounded-lg border flex items-center justify-center font-extrabold text-[10px] shrink-0 bg-[#191c22] border-[#38bdf8] text-[#38bdf8]">
-            {{ active_meta.ticker }}
-          </div>
-        {% endif %}
-        <span class="text-sm sm:text-base font-extrabold text-white tracking-tight">
-          {% if filters.komoditas == 'Semua' %}Semua Komoditas Global{% else %}{{ filters.komoditas }} ({{ active_meta.ticker }}){% endif %}
-        </span>
-        <span class="text-slate-600">•</span>
-         <span class="inline-flex items-center gap-1.5 text-xs font-bold text-[#38bdf8]">
-           <span class="w-2 h-2 rounded-full bg-[#38bdf8]"></span>
-          {{ active_meta.exchange }} • {{ filters.kategori }}
-        </span>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="flex items-center gap-1 p-1 rounded-xl border text-xs font-bold bg-[#191c22] border-[#262a33]">
-          <a href="?range=1M&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}"
-             class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == '1M' %}bg-[#2a303c] text-white{% else %}text-slate-400 hover:text-white{% endif %}">1B</a>
-          <a href="?range=3M&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}"
-             class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == '3M' %}bg-[#2a303c] text-white{% else %}text-slate-400 hover:text-white{% endif %}">3B</a>
-          <a href="?range=6M&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}"
-             class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == '6M' %}bg-[#2a303c] text-white{% else %}text-slate-400 hover:text-white{% endif %}">6B</a>
-          <a href="?range=1Y&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}"
-             class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == '1Y' %}bg-[#2a303c] text-white{% else %}text-slate-400 hover:text-white{% endif %}">1T</a>
-          <a href="?range=3Y&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}"
-             class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == '3Y' %}bg-[#2a303c] text-white{% else %}text-slate-400 hover:text-white{% endif %}">3T</a>
-          <a href="?range=ALL&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}"
-             class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == 'ALL' %}bg-[#2a303c] text-white{% else %}text-slate-400 hover:text-white{% endif %}">Semua</a>
+        <div class="flex flex-wrap items-center gap-2.5">
+          {% if active_meta.image %}
+            <img src="{% static active_meta.image %}" alt="{{ filters.komoditas }}"
+                 class="w-8 h-8 rounded-lg object-cover border border-slate-200" />
+          {% else %}
+             <div class="w-8 h-8 rounded-lg border flex items-center justify-center font-extrabold text-xs shrink-0 bg-slate-50 border-[#0072B2] text-[#0072B2]">
+              {{ active_meta.ticker }}
+            </div>
+          {% endif %}
+          <span class="text-base sm:text-lg font-extrabold text-[#0F172A] tracking-tight">
+            {% if filters.komoditas == 'Semua' %}Semua Komoditas Global{% else %}{{ filters.komoditas }} ({{ active_meta.ticker }}){% endif %}
+          </span>
+          <span class="text-slate-300">•</span>
+           <span class="inline-flex items-center gap-1.5 text-xs font-bold text-[#0369A1]">
+             <span class="w-2 h-2 rounded-full bg-[#0369A1]"></span>
+            {{ active_meta.exchange }} • {{ filters.kategori }}
+          </span>
         </div>
 
-        <form method="get" class="inline-flex items-center">
-          <input type="hidden" name="kategori" value="{{ filters.kategori }}" />
-          <input type="hidden" name="komoditas" value="{{ filters.komoditas }}" />
-          <select name="tahun"
-                  aria-label="Pilih filter tahun"
-                  onchange="this.form.submit()"
-                  class="px-2.5 py-1.5 rounded-xl border text-xs font-bold text-white cursor-pointer bg-[#191c22] {% if filters.range_key == 'YEAR' %}border-[#38bdf8]{% else %}border-[#262a33]{% endif %}">
-            <option value="Semua" {% if filters.range_key != 'YEAR' %}selected{% endif %}>Semua Tahun</option>
-            {% for th in filters.tahun_list %}
-              <option value="{{ th }}" {% if filters.tahun == th %}selected{% endif %}>Tahun {{ th }}</option>
-            {% endfor %}
-          </select>
-        </form>
+        <div class="mt-3 lg:mt-0 flex flex-wrap items-center gap-2 lg:gap-2.5">
+          <div class="flex items-center gap-1 p-1 rounded-xl border text-xs font-bold bg-slate-50 border-slate-200">
+            <a href="?range=1M&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}"
+               class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == '1M' %}bg-[#0072B2] text-white{% else %}text-slate-600 hover:text-[#0F172A]{% endif %}">1 Bulan</a>
+            <a href="?range=3M&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}"
+               class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == '3M' %}bg-[#0072B2] text-white{% else %}text-slate-600 hover:text-[#0F172A]{% endif %}">3 Bulan</a>
+            <a href="?range=6M&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}"
+               class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == '6M' %}bg-[#0072B2] text-white{% else %}text-slate-600 hover:text-[#0F172A]{% endif %}">6 Bulan</a>
+            <a href="?range=1Y&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}"
+               class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == '1Y' %}bg-[#0072B2] text-white{% else %}text-slate-600 hover:text-[#0F172A]{% endif %}">1 Tahun</a>
+            <a href="?range=3Y&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}"
+               class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == '3Y' %}bg-[#0072B2] text-white{% else %}text-slate-600 hover:text-[#0F172A]{% endif %}">3 Tahun</a>
+            <a href="?range=ALL&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}"
+               class="px-2.5 py-1 rounded-lg transition {% if filters.range_key == 'ALL' %}bg-[#0072B2] text-white{% else %}text-slate-600 hover:text-[#0F172A]{% endif %}">Semua</a>
+          </div>
 
-        <form method="post" action="{% url 'sync_latest' %}" class="sync-latest-form" id="sync-latest-form">
-          {% csrf_token %}
-          <button type="submit"
-                  class="px-3 py-1.5 rounded-xl border text-xs font-bold text-white transition cursor-pointer bg-[#0072b2] border-[#38bdf8]"
-                  id="btn-sync-latest">
-            Sinkronkan Data
+          <form method="get" class="inline-flex items-center">
+            <input type="hidden" name="kategori" value="{{ filters.kategori }}" />
+            <input type="hidden" name="komoditas" value="{{ filters.komoditas }}" />
+            <select name="tahun"
+                    aria-label="Pilih filter tahun"
+                    onchange="this.form.submit()"
+                    class="px-2.5 py-1.5 rounded-xl border text-xs font-bold text-[#0F172A] cursor-pointer bg-white border-slate-200">
+              <option value="Semua" {% if filters.range_key != 'YEAR' %}selected{% endif %}>Semua Tahun</option>
+              {% for th in filters.tahun_list %}
+                <option value="{{ th }}" {% if filters.tahun == th %}selected{% endif %}>Tahun {{ th }}</option>
+              {% endfor %}
+            </select>
+          </form>
+
+          <form method="post" action="{% url 'sync_latest' %}" class="sync-latest-form" id="sync-latest-form">
+            {% csrf_token %}
+            <button type="submit"
+                    class="px-3 py-1.5 rounded-xl border text-xs font-bold text-white transition cursor-pointer bg-[#0072B2] border-[#0072B2]">
+              Sinkronkan Data
+            </button>
+          </form>
+
+          <button type="button"
+                  onclick="openChartModal('chart-overview-main', heroModalTitle, heroModalSubtitle)"
+                  class="px-3 py-1.5 rounded-xl border text-xs font-bold text-slate-600 hover:text-[#0F172A] transition cursor-pointer bg-white border-slate-200">
+            Layar Penuh ⛶
           </button>
-        </form>
+          <button type="button"
+                  id="btn-reset-zoom-main"
+                  onclick="resetChartZoom('chart-overview-main')"
+                  class="hidden px-3 py-1.5 rounded-xl border text-xs font-bold text-slate-600 hover:text-[#0F172A] transition cursor-pointer bg-white border-slate-200">
+            Reset Zoom
+          </button>
 
-        <button type="button"
-                onclick="openChartModal('chart-overview-main', heroModalTitle, heroModalSubtitle)"
-                class="px-3 py-1.5 rounded-xl border text-xs font-bold text-slate-200 hover:text-white transition cursor-pointer bg-[#191c22] border-[#262a33]">
-          Layar Penuh ⛶
-        </button>
-        <button type="button"
-                id="btn-reset-zoom-main"
-                onclick="resetChartZoom('chart-overview-main')"
-                class="hidden px-3 py-1.5 rounded-xl border text-xs font-bold text-slate-200 hover:text-white transition cursor-pointer bg-[#191c22] border-[#262a33]">
-          Reset Zoom
-        </button>
-
-        <button type="button" onclick="toggleFilterDrawer()"
-                class="px-3 py-1.5 rounded-xl border text-xs font-bold text-white flex items-center gap-1.5 transition cursor-pointer bg-[#191c22] border-[#262a33]">
-          <span>Filter</span>
-          <span class="text-slate-400">▾</span>
-        </button>
+          <button type="button" onclick="toggleFilterDrawer()"
+                  class="px-3 py-1.5 rounded-xl border text-xs font-bold text-[#0F172A] flex items-center gap-1.5 transition cursor-pointer bg-white border-slate-200">
+            <span>Filter</span>
+            <span class="text-slate-400">▾</span>
+          </button>
+        </div>
       </div>
     </div>
 
-    <div id="filter-drawer" class="hidden w-full px-4 lg:px-8 py-3 border-b border-[#262a33] bg-[#181b22]">
+    <div id="filter-drawer" class="hidden w-full px-4 lg:px-8 py-3 border-t border-slate-200 bg-slate-50">
       <form method="get" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
         <div class="lg:col-span-2">
-          <label for="filter-start-date" class="block text-[11px] font-bold text-slate-400 mb-1">Dari Tanggal</label>
+          <label for="filter-start-date" class="block text-[11px] font-bold text-slate-500 mb-1">Dari Tanggal</label>
          <input id="filter-start-date" type="date" name="start_date" value="{{ filters.start_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
-                 class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-white bg-[#121418] border-[#2e3440]" />
+                 class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-[#0F172A] bg-white border-slate-200" />
         </div>
         <div class="lg:col-span-2">
-          <label for="filter-end-date" class="block text-[11px] font-bold text-slate-400 mb-1">Sampai Tanggal</label>
+          <label for="filter-end-date" class="block text-[11px] font-bold text-slate-500 mb-1">Sampai Tanggal</label>
          <input id="filter-end-date" type="date" name="end_date" value="{{ filters.end_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
-                 class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-white bg-[#121418] border-[#2e3440]" />
+                 class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-[#0F172A] bg-white border-slate-200" />
         </div>
         <div class="lg:col-span-2">
-          <label for="filter-tahun" class="block text-[11px] font-bold text-slate-400 mb-1">Tahun</label>
-          <select id="filter-tahun" name="tahun" class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-white bg-[#121418] border-[#2e3440]">
+          <label for="filter-tahun" class="block text-[11px] font-bold text-slate-500 mb-1">Tahun</label>
+          <select id="filter-tahun" name="tahun" class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-[#0F172A] bg-white border-slate-200">
             <option value="Semua" {% if filters.tahun == 'Semua' %}selected{% endif %}>Semua Tahun</option>
             {% for th in filters.tahun_list %}
               <option value="{{ th }}" {% if filters.tahun == th %}selected{% endif %}>{{ th }}</option>
@@ -4957,8 +5012,8 @@ FILE: dashboard/templates/dashboard/index/hero.html
           </select>
         </div>
         <div class="lg:col-span-2">
-          <label for="filter-kategori" class="block text-[11px] font-bold text-slate-400 mb-1">Sektor</label>
-          <select id="filter-kategori" name="kategori" class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-white bg-[#121418] border-[#2e3440]">
+          <label for="filter-kategori" class="block text-[11px] font-bold text-slate-500 mb-1">Sektor</label>
+          <select id="filter-kategori" name="kategori" class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-[#0F172A] bg-white border-slate-200">
             <option value="Semua" {% if filters.kategori == 'Semua' %}selected{% endif %}>Semua Sektor</option>
             {% for kat in filters.kategori_list %}
               <option value="{{ kat }}" {% if filters.kategori == kat %}selected{% endif %}>{{ kat }}</option>
@@ -4966,8 +5021,8 @@ FILE: dashboard/templates/dashboard/index/hero.html
           </select>
         </div>
         <div class="lg:col-span-2">
-          <label for="filter-komoditas" class="block text-[11px] font-bold text-slate-400 mb-1">Komoditas</label>
-          <select id="filter-komoditas" name="komoditas" class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-white bg-[#121418] border-[#2e3440]">
+          <label for="filter-komoditas" class="block text-[11px] font-bold text-slate-500 mb-1">Komoditas</label>
+          <select id="filter-komoditas" name="komoditas" class="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold text-[#0F172A] bg-white border-slate-200">
             <option value="Semua" {% if filters.komoditas == 'Semua' %}selected{% endif %}>Semua Komoditas</option>
             {% for kom in filters.komoditas_list %}
               <option value="{{ kom }}" {% if filters.komoditas == kom %}selected{% endif %}>{{ kom }}</option>
@@ -4975,96 +5030,17 @@ FILE: dashboard/templates/dashboard/index/hero.html
           </select>
         </div>
         <div class="lg:col-span-2 flex items-center gap-2">
-          <button type="submit" class="flex-1 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-200 text-[#121418] text-xs font-extrabold transition cursor-pointer">
+          <button type="submit" class="flex-1 px-3 py-1.5 rounded-xl bg-[#0072B2] hover:bg-[#0060A0] text-white text-xs font-extrabold transition cursor-pointer">
             Terapkan
           </button>
-          <a href="{% url 'index' %}" class="px-3 py-1.5 rounded-xl border text-xs font-bold text-slate-300 hover:text-white transition border-[#2e3440]">
+          <a href="{% url 'index' %}" class="px-3 py-1.5 rounded-xl border text-xs font-bold text-slate-600 hover:text-[#0F172A] transition border-slate-200">
             Reset
           </a>
         </div>
       </form>
     </div>
-
-    <div class="w-full px-4 lg:px-8 py-3.5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-
-      <div class="hero-stat-panel lg:col-span-3 p-3.5 flex flex-col justify-between tabular-nums">
-        <div class="space-y-2 text-xs">
-          {% if kpis.is_multi_commodity %}
-          <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-[#242934]">
-            <span class="text-slate-400 font-medium">Indeks Gabungan</span>
-            <span class="text-white font-extrabold">{{ kpis.latest_norm_index_fmt }}</span>
-          </div>
-          <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-[#242934]">
-            <span class="text-slate-400 font-medium">Rata-rata Indeks</span>
-            <span class="text-white font-bold">{{ kpis.avg_norm_index_fmt }}</span>
-          </div>
-          {% else %}
-          <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-[#242934]">
-            <span class="text-slate-400 font-medium">Harga Konversi IDR</span>
-            <span class="text-white font-extrabold">Rp {{ kpis.latest_harga_idr_fmt }}</span>
-          </div>
-          <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-[#242934]">
-            <span class="text-slate-400 font-medium">Harga Global (USD)</span>
-            <span class="text-white font-bold">${{ kpis.latest_harga_usd_fmt }}</span>
-          </div>
-          {% endif %}
-          <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-[#242934]">
-            <span class="text-slate-400 font-medium">Rata-rata Kurs</span>
-            <span class="text-white font-bold">Rp {{ kpis.avg_kurs_fmt }}</span>
-          </div>
-          <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-[#242934]">
-            <span class="text-slate-400 font-medium">Perubahan Kurs</span>
-            <span class="font-extrabold {% if kpis.kurs_change_pct > 0 %}text-[#fb923c]{% elif kpis.kurs_change_pct < 0 %}text-[#38bdf8]{% else %}text-slate-300{% endif %}">
-              {{ kpis.kurs_change_pct_fmt }}%
-            </span>
-          </div>
-          <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-[#242934]">
-            <span class="text-slate-400 font-medium">Volatilitas Puncak</span>
-            <span class="text-white font-bold">{{ kpis.max_volatility_pct_fmt }}%</span>
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-slate-400 font-medium">r Level / Return</span>
-            <span class="font-extrabold text-[#38bdf8]">{{ kpis.corr_pearson_fmt }} <span class="text-slate-400 font-bold">/ {{ kpis.corr_return_pearson_fmt }}</span></span>
-          </div>
-        </div>
-
-        <div class="mt-3 pt-2.5 border-t border-[#242934] space-y-1.5">
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-semibold">
-            <span class="inline-flex items-center gap-1.5 text-[#38bdf8]">
-              <span class="w-3.5 h-0.5 border-t-2 border-dashed inline-block border-[#38bdf8]"></span>
-              Kurs USD/IDR (Kiri)
-            </span>
-            <span class="inline-flex items-center gap-1.5 text-slate-100">
-              <span class="w-3.5 h-0.5 inline-block bg-[#f8fafc]"></span>
-              Harga/Indeks (Kanan)
-            </span>
-          </div>
-          <p class="text-[11px] font-medium text-slate-400">
-            Periode: <span class="text-slate-200 font-semibold">{{ filters.start_date }} – {{ filters.end_date }}</span>
-          </p>
-          <p class="text-[11px] font-medium text-slate-400">
-            Berita Tersimpan: <span class="text-slate-200 font-semibold">{{ total_news_count }} artikel</span>
-          </p>
-          <p class="text-[11px] font-medium text-slate-400">
-            Scroll pada grafik untuk zoom hingga per hari • Geser untuk pan • Klik 2x untuk reset
-          </p>
-        </div>
-      </div>
-
-      <div class="lg:col-span-9 flex flex-col justify-center">
-        <div id="chart-overview-main"
-             role="button"
-             tabindex="0"
-             aria-label="Perbesar grafik utama ke layar penuh"
-             onclick="if (!event.target.closest('.legend') && !shouldSuppressChartModalClick('chart-overview-main')) openChartModal('chart-overview-main', heroModalTitle, heroModalSubtitle)"
-             onkeydown="if ((event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openChartModal('chart-overview-main', heroModalTitle, heroModalSubtitle); }"
-             title="Klik grafik untuk memperbesar layar penuh"
-             class="w-full h-60 sm:h-64 xl:h-[260px] cursor-zoom-in"></div>
-      </div>
-
-    </div>
-
   </section>
+
 
 ================================================================================
 FILE: dashboard/templates/dashboard/index/modals.html
@@ -6777,6 +6753,10 @@ if (corr && corr.z) {
 FILE: static/js/index/chart-modal.js
 ================================================================================
 
+function cloneRange(r) {
+  return [r[0], r[1]];
+}
+
 function openChartModal(chartId, title, subtitle) {
   if (typeof shouldSuppressChartModalClick === "function" && shouldSuppressChartModalClick(chartId)) return;
   const sourceEl = document.getElementById(chartId);
@@ -6791,6 +6771,9 @@ function openChartModal(chartId, title, subtitle) {
 
   modalEl.classList.remove("hidden");
   document.body.classList.add("overflow-hidden");
+
+  cleanupModalZoomState();
+  Plotly.purge(canvasEl);
 
   const clonedData = JSON.parse(JSON.stringify(sourceEl.data));
   const clonedLayout = JSON.parse(JSON.stringify(sourceEl.layout || {}));
@@ -6808,8 +6791,14 @@ function openChartModal(chartId, title, subtitle) {
       clonedData[0].line.color = "#0F172A";
       clonedData[0].fillcolor = "rgba(15, 23, 42, 0.06)";
     }
+    if (clonedData[0] && clonedData[0].marker) {
+      clonedData[0].marker.color = "#0F172A";
+    }
     if (clonedData[1] && clonedData[1].line) {
       clonedData[1].line.color = "#0072B2";
+    }
+    if (clonedData[1] && clonedData[1].marker) {
+      clonedData[1].marker.color = "#0072B2";
     }
     if (clonedData[3]) {
       if (clonedData[3].marker) {
@@ -6911,8 +6900,13 @@ function openChartModal(chartId, title, subtitle) {
     itemdoubleclick: "toggleothers"
   };
 
-  Plotly.purge(canvasEl);
   const zoomableModal = chartId === "chart-overview-main" || chartId === "chart-normalized" || chartId === "chart-scatter";
+  const modalBaseAnnotations = Array.isArray(clonedLayout.annotations) ? clonedLayout.annotations.map((ann) => {
+    const copy = Object.assign({}, ann);
+    copy.opacity = 1;
+    return copy;
+  }) : [];
+
   Plotly.newPlot(canvasEl, clonedData, clonedLayout, {
     responsive: true,
     displayModeBar: false,
@@ -6923,15 +6917,17 @@ function openChartModal(chartId, title, subtitle) {
       let dates = [];
       let seriesY = [];
       let seriesY2 = [];
-      let initialXRange = clonedLayout.xaxis && clonedLayout.xaxis.range ? clonedLayout.xaxis.range : null;
-      let initialYRange = clonedLayout.yaxis && clonedLayout.yaxis.range ? clonedLayout.yaxis.range : null;
-      let initialY2Range = clonedLayout.yaxis2 && clonedLayout.yaxis2.range ? clonedLayout.yaxis2.range : null;
+      let computedXRange = null;
+      let computedYRange = null;
+      let initialXRange = clonedLayout.xaxis && clonedLayout.xaxis.range ? cloneRange(clonedLayout.xaxis.range) : null;
+      let initialYRange = clonedLayout.yaxis && clonedLayout.yaxis.range ? cloneRange(clonedLayout.yaxis.range) : null;
+      let initialY2Range = clonedLayout.yaxis2 && clonedLayout.yaxis2.range ? cloneRange(clonedLayout.yaxis2.range) : null;
       if (chartId === "chart-overview-main") {
         dates = clonedData[0] && Array.isArray(clonedData[0].x) ? clonedData[0].x : [];
         seriesY = clonedData[0] && Array.isArray(clonedData[0].y) ? [clonedData[0].y] : [];
         seriesY2 = clonedData[1] && Array.isArray(clonedData[1].y) ? [clonedData[1].y] : [];
       } else if (chartId === "chart-normalized") {
-        const lineTraces = clonedData.filter((t) => t && t.type === "scatter" && typeof t.mode === "string" && t.mode.indexOf("lines") !== -1);
+        const lineTraces = clonedData.filter((t) => t && t.type === "scatter" && typeof t.mode === "string" && t.mode.indexOf("lines") !== -1 && t.showlegend !== false);
         dates = lineTraces.length > 0 && Array.isArray(lineTraces[0].x) ? lineTraces[0].x : [];
         seriesY = lineTraces.map((t) => Array.isArray(t.y) ? t.y : []);
       } else if (chartId === "chart-scatter") {
@@ -6974,23 +6970,21 @@ function openChartModal(chartId, title, subtitle) {
             maxY = allY[i];
           }
         }
-        initialXRange = allX.length > 0 ? [minX, maxX] : null;
-        initialYRange = allY.length > 0 ? [minY, maxY] : null;
-        const computedXRange = initialXRange;
-        const computedYRange = initialYRange;
+        computedXRange = allX.length > 0 ? [minX, maxX] : null;
+        computedYRange = allY.length > 0 ? [minY, maxY] : null;
         dates = [];
         seriesY = [];
         seriesY2 = [];
       }
       const inherited = chartZoomState.get(chartId);
       if (chartId === "chart-scatter") {
-        initialXRange = (inherited && inherited.initialXRange) ? inherited.initialXRange : computedXRange;
-        initialYRange = (inherited && inherited.initialYRange) ? inherited.initialYRange : computedYRange;
+        initialXRange = (inherited && inherited.initialXRangeMs) ? cloneRange(inherited.initialXRangeMs) : computedXRange;
+        initialYRange = (inherited && inherited.initialYRangeNum) ? cloneRange(inherited.initialYRangeNum) : computedYRange;
       } else {
-        initialXRange = (inherited && inherited.initialXRange) ? inherited.initialXRange : (clonedLayout.xaxis && clonedLayout.xaxis.range ? clonedLayout.xaxis.range : null);
-        initialYRange = (inherited && inherited.initialYRange) ? inherited.initialYRange : (clonedLayout.yaxis && clonedLayout.yaxis.range ? clonedLayout.yaxis.range : null);
+        initialXRange = (inherited && inherited.initialXRangeMs) ? cloneRange(inherited.initialXRangeMs) : (clonedLayout.xaxis && clonedLayout.xaxis.range ? cloneRange(clonedLayout.xaxis.range) : null);
+        initialYRange = (inherited && inherited.initialYRangeNum) ? cloneRange(inherited.initialYRangeNum) : (clonedLayout.yaxis && clonedLayout.yaxis.range ? cloneRange(clonedLayout.yaxis.range) : null);
       }
-      initialY2Range = (inherited && inherited.initialY2Range) ? inherited.initialY2Range : (clonedLayout.yaxis2 && clonedLayout.yaxis2.range ? clonedLayout.yaxis2.range : null);
+      initialY2Range = (inherited && inherited.initialY2RangeNum) ? cloneRange(inherited.initialY2RangeNum) : (clonedLayout.yaxis2 && clonedLayout.yaxis2.range ? cloneRange(clonedLayout.yaxis2.range) : null);
       const initialIsZoomed = !!(inherited && inherited.isZoomed);
       attachScrollZoom("fullscreen-chart-canvas", {
         isDateAxis: chartId === "chart-overview-main" || chartId === "chart-normalized",
@@ -7001,12 +6995,24 @@ function openChartModal(chartId, title, subtitle) {
         dates: dates,
         seriesY: seriesY,
         seriesY2: seriesY2,
-        baseTickvals: (inherited && inherited.baseTickvals && inherited.baseTickvals.length > 0) ? inherited.baseTickvals : (clonedLayout.xaxis && clonedLayout.xaxis.tickvals ? clonedLayout.xaxis.tickvals : []),
-        baseTicktext: (inherited && inherited.baseTicktext && inherited.baseTicktext.length > 0) ? inherited.baseTicktext : (clonedLayout.xaxis && clonedLayout.xaxis.ticktext ? clonedLayout.xaxis.ticktext : []),
+        baseTickvals: (inherited && inherited.baseTickvals && inherited.baseTickvals.length > 0) ? inherited.baseTickvals.slice() : (clonedLayout.xaxis && clonedLayout.xaxis.tickvals ? clonedLayout.xaxis.tickvals.slice() : []),
+        baseTicktext: (inherited && inherited.baseTicktext && inherited.baseTicktext.length > 0) ? inherited.baseTicktext.slice() : (clonedLayout.xaxis && clonedLayout.xaxis.ticktext ? clonedLayout.xaxis.ticktext.slice() : []),
+        baseAnnotations: modalBaseAnnotations,
         initialIsZoomed: initialIsZoomed
       });
     }
   });
+}
+
+function cleanupModalZoomState() {
+  const canvasEl = document.getElementById("fullscreen-chart-canvas");
+  if (canvasEl && chartZoomState.has("fullscreen-chart-canvas")) {
+    const state = chartZoomState.get("fullscreen-chart-canvas");
+    if (state && typeof state.cleanupFn === "function") {
+      state.cleanupFn();
+      chartZoomState.delete("fullscreen-chart-canvas");
+    }
+  }
 }
 
 function closeChartModal() {
@@ -7015,13 +7021,7 @@ function closeChartModal() {
   const resetBtn = document.getElementById("btn-reset-zoom-modal");
   if (modalEl) modalEl.classList.add("hidden");
   document.body.classList.remove("overflow-hidden");
-  if (canvasEl && chartZoomState.has("fullscreen-chart-canvas")) {
-    const state = chartZoomState.get("fullscreen-chart-canvas");
-    if (state && typeof state.cleanupFn === "function") {
-      state.cleanupFn();
-      chartZoomState.delete("fullscreen-chart-canvas");
-    }
-  }
+  cleanupModalZoomState();
   if (canvasEl) Plotly.purge(canvasEl);
   if (resetBtn) resetBtn.classList.add("hidden");
 }
@@ -7094,6 +7094,27 @@ function parseDateMs(value) {
   return null;
 }
 
+function parseFiniteNum(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function parseEventAxisRange(eventData, prefix, isDate) {
+  let val = eventData[prefix + ".range"];
+  if (!Array.isArray(val)) {
+    val = [eventData[prefix + ".range[0]"], eventData[prefix + ".range[1]"]];
+  }
+  if (!Array.isArray(val) || val.length < 2) {
+    return null;
+  }
+  const a = isDate ? parseDateMs(val[0]) : parseFiniteNum(val[0]);
+  const b = isDate ? parseDateMs(val[1]) : parseFiniteNum(val[1]);
+  if (a === null || b === null || b <= a) {
+    return null;
+  }
+  return [a, b];
+}
+
 function clampRange(start, end, minBound, maxBound, minSpan) {
   if (!Number.isFinite(minBound) || !Number.isFinite(maxBound)) {
     return [start, end];
@@ -7129,9 +7150,25 @@ function clampRange(start, end, minBound, maxBound, minSpan) {
   return [start, end];
 }
 
+function dedupeTicks(tickvals, ticktext) {
+  const seen = new Set();
+  const outVals = [];
+  const outTexts = [];
+  for (let i = 0; i < tickvals.length; i++) {
+    const v = tickvals[i];
+    if (seen.has(v)) {
+      continue;
+    }
+    seen.add(v);
+    outVals.push(v);
+    outTexts.push(ticktext[i]);
+  }
+  return { tickvals: outVals, ticktext: outTexts };
+}
+
 function buildAdaptiveDateTicks(startMs, endMs, maxTicks) {
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
-    return { tickvals: [], ticktext: [] };
+    return dedupeTicks([], []);
   }
   if (startMs > endMs) {
     const tmp = startMs;
@@ -7169,9 +7206,9 @@ function buildAdaptiveDateTicks(startMs, endMs, maxTicks) {
       if (sampled.length === 0 || sampled[sampled.length - 1].t !== endMs) {
         sampled.push({ t: endMs, x: formatDateIdFromMs(endMs) });
       }
-      return { tickvals: sampled.map(s => s.t), ticktext: sampled.map(s => s.x) };
+      return dedupeTicks(sampled.map(s => s.t), sampled.map(s => s.x));
     }
-    return { tickvals: ticks, ticktext: texts };
+    return dedupeTicks(ticks, texts);
   }
   if (spanDays > 540) {
     let cursor = new Date(Date.UTC(start.getUTCFullYear(), Math.floor(start.getUTCMonth() / 3) * 3, 1));
@@ -7189,29 +7226,33 @@ function buildAdaptiveDateTicks(startMs, endMs, maxTicks) {
       for (let i = 0; i < ticks.length; i += step) {
         sampled.push({ t: ticks[i], x: texts[i] });
       }
-      return { tickvals: sampled.map(s => s.t), ticktext: sampled.map(s => s.x) };
+      return dedupeTicks(sampled.map(s => s.t), sampled.map(s => s.x));
     }
-    return { tickvals: ticks, ticktext: texts };
+    return dedupeTicks(ticks, texts);
   }
   if (spanDays > 180) {
-    let cursor = new Date(Date.UTC(start.getUTCFullYear(), Math.floor(start.getUTCMonth() / 3) * 3, 1));
+    let step = 1;
+    if ((spanDays / 30) / 2 > maxTicks) {
+      step = 2;
+    }
+    let cursor = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
     if (cursor.getTime() < startMs) {
-      cursor.setUTCMonth(cursor.getUTCMonth() + 3);
+      cursor.setUTCMonth(cursor.getUTCMonth() + step);
     }
     while (cursor.getTime() <= endMs) {
       ticks.push(cursor.getTime());
       texts.push(ZOOM_MONTHS_ID[cursor.getUTCMonth()] + " " + cursor.getUTCFullYear());
-      cursor.setUTCMonth(cursor.getUTCMonth() + 3);
+      cursor.setUTCMonth(cursor.getUTCMonth() + step);
     }
     if (ticks.length > maxTicks) {
-      const step = Math.ceil(ticks.length / maxTicks);
+      const s = Math.ceil(ticks.length / maxTicks);
       const sampled = [];
-      for (let i = 0; i < ticks.length; i += step) {
+      for (let i = 0; i < ticks.length; i += s) {
         sampled.push({ t: ticks[i], x: texts[i] });
       }
-      return { tickvals: sampled.map(s => s.t), ticktext: sampled.map(s => s.x) };
+      return dedupeTicks(sampled.map(s2 => s2.t), sampled.map(s2 => s2.x));
     }
-    return { tickvals: ticks, ticktext: texts };
+    return dedupeTicks(ticks, texts);
   }
   if (spanDays > 45) {
     const stepDays = spanDays > 90 ? 14 : 7;
@@ -7228,9 +7269,12 @@ function buildAdaptiveDateTicks(startMs, endMs, maxTicks) {
       for (let i = 0; i < ticks.length; i += step) {
         sampled.push({ t: ticks[i], x: texts[i] });
       }
-      return { tickvals: sampled.map(s => s.t), ticktext: sampled.map(s => s.x) };
+      if (sampled.length === 0 || sampled[sampled.length - 1].t !== endMs) {
+        sampled.push({ t: endMs, x: formatDateIdFromMs(endMs) });
+      }
+      return dedupeTicks(sampled.map(s => s.t), sampled.map(s => s.x));
     }
-    return { tickvals: ticks, ticktext: texts };
+    return dedupeTicks(ticks, texts);
   }
   let cursor = new Date(startMs);
   cursor.setUTCHours(0, 0, 0, 0);
@@ -7250,9 +7294,9 @@ function buildAdaptiveDateTicks(startMs, endMs, maxTicks) {
     if (sampled.length === 0 || sampled[sampled.length - 1].t !== endDay.getTime()) {
       sampled.push({ t: endDay.getTime(), x: formatDateIdFromMs(endDay.getTime()) });
     }
-    return { tickvals: sampled.map(s => s.t), ticktext: sampled.map(s => s.x) };
+    return dedupeTicks(sampled.map(s => s.t), sampled.map(s => s.x));
   }
-  return { tickvals: ticks, ticktext: texts };
+  return dedupeTicks(ticks, texts);
 }
 
 function computeVisibleYRange(seriesArrays, datesMs, startMs, endMs, padRatio, visibleFlags) {
@@ -7270,10 +7314,17 @@ function computeVisibleYRange(seriesArrays, datesMs, startMs, endMs, padRatio, v
       continue;
     }
     for (let s = 0; s < seriesArrays.length; s++) {
+      if (!Array.isArray(seriesArrays[s]) || i >= seriesArrays[s].length) {
+        continue;
+      }
       if (Array.isArray(visibleFlags) && visibleFlags[s] === false) {
         continue;
       }
-      const v = Number(seriesArrays[s][i]);
+      const raw = seriesArrays[s][i];
+      if (raw === null || raw === undefined || raw === "") {
+        continue;
+      }
+      const v = Number(raw);
       if (!Number.isFinite(v)) {
         continue;
       }
@@ -7357,7 +7408,7 @@ function buildAnnotationsForRange(baseAnnotations, isZoomedFlag, yRange, y2Range
     if (!Number.isFinite(origOpacity)) {
       origOpacity = 1;
     }
-    if (copy.yref === "y" && Array.isArray(yRange)) {
+    if (copy.yref === "y" && Array.isArray(yRange) && yRange.length === 2) {
       const annY = Number(copy.y);
       if (Number.isFinite(annY) && annY >= yRange[0] && annY <= yRange[1]) {
         copy.opacity = origOpacity;
@@ -7365,7 +7416,7 @@ function buildAnnotationsForRange(baseAnnotations, isZoomedFlag, yRange, y2Range
         copy.opacity = 0;
       }
     }
-    if (copy.yref === "y2" && Array.isArray(y2Range)) {
+    if (copy.yref === "y2" && Array.isArray(y2Range) && y2Range.length === 2) {
       const annY = Number(copy.y);
       if (Number.isFinite(annY) && annY >= y2Range[0] && annY <= y2Range[1]) {
         copy.opacity = origOpacity;
@@ -7391,6 +7442,21 @@ function updateZoomResetButton(chartId, isZoomed) {
   } else {
     btn.classList.add("hidden");
   }
+}
+
+function detachPlotlyEvent(el, eventName, handler) {
+  if (el.removeListener) {
+    el.removeListener(eventName, handler);
+  } else if (el.off) {
+    el.off(eventName, handler);
+  }
+}
+
+function normalizeSeries2D(input) {
+  if (!Array.isArray(input) || input.length === 0) {
+    return [];
+  }
+  return Array.isArray(input[0]) ? input : [input];
 }
 
 function attachScrollZoom(chartId, options) {
@@ -7442,8 +7508,8 @@ function attachScrollZoom(chartId, options) {
     }
   }
   const dates = options.dates || [];
-  const seriesY = Array.isArray(options.seriesY) && options.seriesY.length > 0 && Array.isArray(options.seriesY[0]) ? options.seriesY : (Array.isArray(options.seriesY) ? [options.seriesY] : []);
-  const seriesY2 = Array.isArray(options.seriesY2) && options.seriesY2.length > 0 && Array.isArray(options.seriesY2[0]) ? options.seriesY2 : (Array.isArray(options.seriesY2) ? [options.seriesY2] : []);
+  const seriesY = normalizeSeries2D(options.seriesY);
+  const seriesY2 = normalizeSeries2D(options.seriesY2);
   const datesMs = dates.map(parseDateMs);
   let firstValidMs = null;
   let lastValidMs = null;
@@ -7512,7 +7578,7 @@ function attachScrollZoom(chartId, options) {
     maxBoundY = null;
     minSpanY = 1e-4;
   }
-  const baseAnnotations = Array.isArray(el.layout && el.layout.annotations) ? JSON.parse(JSON.stringify(el.layout.annotations)) : [];
+  const baseAnnotations = Array.isArray(options.baseAnnotations) ? options.baseAnnotations.map(ann => Object.assign({}, ann)) : (Array.isArray(el.layout && el.layout.annotations) ? JSON.parse(JSON.stringify(el.layout.annotations)) : []);
   const state = {
     chartId: chartId,
     isDateAxis: isDateAxis,
@@ -7549,30 +7615,52 @@ function attachScrollZoom(chartId, options) {
   };
   state.isZoomed = state.initialIsZoomed;
   updateZoomResetButton(chartId, state.isZoomed);
-  function applyRange(xRange, yRange, y2Range, tickvals, ticktext, isZoomedFlag) {
+  function applyRange(xRange, yRange, y2Range, tickvals, ticktext, isZoomedFlag, annotations, forceAutorangeY) {
     state.isRelayouting = true;
     const layout = {};
     if (Array.isArray(xRange) && xRange.length === 2) {
       layout["xaxis.range"] = xRange;
-      if (tickvals && ticktext) {
+      if (Array.isArray(tickvals) && Array.isArray(ticktext) && tickvals.length > 0 && ticktext.length > 0) {
         layout["xaxis.tickmode"] = "array";
         layout["xaxis.tickvals"] = tickvals;
         layout["xaxis.ticktext"] = ticktext;
+      } else if (!isZoomedFlag && state.isDateAxis) {
+        layout["xaxis.tickmode"] = "auto";
       }
     }
     if (Array.isArray(yRange) && yRange.length === 2) {
       layout["yaxis.range"] = yRange;
       layout["yaxis.autorange"] = false;
+    } else if (forceAutorangeY === true) {
+      layout["yaxis.autorange"] = true;
     }
     if (Array.isArray(y2Range) && y2Range.length === 2 && state.isDualAxis) {
       layout["yaxis2.range"] = y2Range;
       layout["yaxis2.autorange"] = false;
     }
-    window.Plotly.relayout(el, layout).finally(() => {
+    if (Array.isArray(annotations)) {
+      layout["annotations"] = annotations;
+    }
+    const keys = Object.keys(layout);
+    if (keys.length === 0) {
       state.isRelayouting = false;
-    });
+      return Promise.resolve();
+    }
     state.isZoomed = isZoomedFlag;
     updateZoomResetButton(chartId, isZoomedFlag);
+    return Promise.resolve(window.Plotly.relayout(el, layout));
+  }
+  function releaseRelayoutAndFlush() {
+    state.isRelayouting = false;
+    if (state.rafId === null && (state.pendingX != null || state.pendingY != null)) {
+      const x = state.pendingX;
+      const y = state.pendingY;
+      state.pendingX = null;
+      state.pendingY = null;
+      if (x != null && x.length === 2) {
+        updateForRange(x[0], x[1], y && y.length === 2 ? y : undefined);
+      }
+    }
   }
   function resetZoom() {
     if (state.rafId !== null) {
@@ -7581,11 +7669,14 @@ function attachScrollZoom(chartId, options) {
     }
     state.pendingX = null;
     state.pendingY = null;
+    state.isRelayouting = true;
+    const force = state.initialYRangeNum === null;
     if (state.isDateAxis) {
-      setLineTraceModes(el, "lines");
-      applyRange(state.initialXRangeMs, state.initialYRangeNum, state.initialY2RangeNum, state.baseTickvals, state.baseTicktext, false);
+      setLineTraceModes(el, "lines").then(() => {
+        applyRange(state.initialXRangeMs, state.initialYRangeNum, state.initialY2RangeNum, state.baseTickvals, state.baseTicktext, false, state.baseAnnotations, force).finally(releaseRelayoutAndFlush);
+      });
     } else {
-      applyRange(state.initialXRangeMs, state.initialYRangeNum, state.initialY2RangeNum, null, null, false);
+      applyRange(state.initialXRangeMs, state.initialYRangeNum, state.initialY2RangeNum, null, null, false, state.baseAnnotations, force).finally(releaseRelayoutAndFlush);
     }
     state.isZoomed = false;
     updateZoomResetButton(chartId, false);
@@ -7595,9 +7686,9 @@ function attachScrollZoom(chartId, options) {
     el.removeEventListener("wheel", onWheel, { capture: true });
     el.removeEventListener("mousedown", onMouseDown);
     el.removeEventListener("mouseup", onMouseUp);
-    el.off("plotly_relayout", onRelayout);
-    el.off("plotly_restyle", onRestyle);
-    el.off("plotly_doubleclick", onDoubleClick);
+    detachPlotlyEvent(el, "plotly_relayout", onRelayout);
+    detachPlotlyEvent(el, "plotly_restyle", onRestyle);
+    detachPlotlyEvent(el, "plotly_doubleclick", onDoubleClick);
     if (state.rafId !== null) {
       cancelAnimationFrame(state.rafId);
       state.rafId = null;
@@ -7621,33 +7712,18 @@ function attachScrollZoom(chartId, options) {
     if (chartZoomState.get(chartId) !== state || state.isRelayouting) {
       return;
     }
-    if (eventData["xaxis.autorange"] === true) {
+    if (eventData["xaxis.autorange"] === true || (!state.isDateAxis && eventData["yaxis.autorange"] === true)) {
       resetZoom();
       return;
     }
-    let xrange = eventData["xaxis.range"];
-    if (!xrange || !Array.isArray(xrange)) {
-      xrange = [eventData["xaxis.range[0]"], eventData["xaxis.range[1]"]];
-    }
-    if (!xrange || !Array.isArray(xrange) || xrange.length < 2) {
+    const pr = parseEventAxisRange(eventData, "xaxis", state.isDateAxis);
+    if (!pr) {
       return;
     }
-    const startVal = parseDateMs(xrange[0]);
-    const endVal = parseDateMs(xrange[1]);
-    if (!Number.isFinite(startVal) || !Number.isFinite(endVal) || endVal <= startVal) {
-      return;
-    }
-    const [clampedStart, clampedEnd] = clampRange(startVal, endVal, state.minBoundX, state.maxBoundX, state.minSpanX);
+    const [clampedStart, clampedEnd] = clampRange(pr[0], pr[1], state.minBoundX, state.maxBoundX, state.minSpanX);
     if (!state.isDateAxis) {
-      let yRange = undefined;
-      if (eventData["yaxis.range"] && Array.isArray(eventData["yaxis.range"]) && eventData["yaxis.range"].length === 2) {
-        const y0 = Number(eventData["yaxis.range"][0]);
-        const y1 = Number(eventData["yaxis.range"][1]);
-        if (Number.isFinite(y0) && Number.isFinite(y1) && y1 > y0) {
-          yRange = clampRange(y0, y1, state.minBoundY, state.maxBoundY, state.minSpanY);
-        }
-      }
-      updateForRange(clampedStart, clampedEnd, yRange);
+      const yr = parseEventAxisRange(eventData, "yaxis", false);
+      updateForRange(clampedStart, clampedEnd, yr ? yr : undefined);
       return;
     }
     updateForRange(clampedStart, clampedEnd, undefined);
@@ -7666,7 +7742,8 @@ function attachScrollZoom(chartId, options) {
     if (!Number.isFinite(startVal) || !Number.isFinite(endVal) || endVal <= startVal) {
       return;
     }
-    updateForRange(startVal, endVal, undefined);
+    const [clampedStart, clampedEnd] = clampRange(startVal, endVal, state.minBoundX, state.maxBoundX, state.minSpanX);
+    updateForRange(clampedStart, clampedEnd, undefined);
   }
   function onDoubleClick() {
     if (chartZoomState.get(chartId) !== state) {
@@ -7696,7 +7773,10 @@ function attachScrollZoom(chartId, options) {
     const factor = Math.max(0.82, Math.min(1.22, Math.exp(dy * 0.002)));
     let curStart;
     let curEnd;
-    if (state.isDateAxis) {
+    if (state.pendingX != null && state.pendingX.length === 2) {
+      curStart = state.pendingX[0];
+      curEnd = state.pendingX[1];
+    } else if (state.isDateAxis) {
       const xa = el._fullLayout && el._fullLayout.xaxis ? el._fullLayout.xaxis : (el.layout && el.layout.xaxis ? el.layout.xaxis : null);
       const r = xa && xa.range ? xa.range : null;
       if (Array.isArray(r) && r.length === 2) {
@@ -7728,6 +7808,9 @@ function attachScrollZoom(chartId, options) {
     const xa = el._fullLayout && el._fullLayout.xaxis ? el._fullLayout.xaxis : (el.layout && el.layout.xaxis ? el.layout.xaxis : null);
     const xOffset = xa && xa._offset != null ? xa._offset : 0;
     const xLength = xa && xa._length != null ? xa._length : rect.width;
+    if (!Number.isFinite(xLength) || xLength <= 0) {
+      return;
+    }
     let xRatio = (ev.clientX - rect.left - xOffset) / xLength;
     xRatio = Math.max(0, Math.min(1, xRatio));
     if (!Number.isFinite(xRatio)) {
@@ -7738,39 +7821,47 @@ function attachScrollZoom(chartId, options) {
     const rawStart = cursorVal - xRatio * nextSpan;
     const rawEnd = rawStart + nextSpan;
     const [nextStart, nextEnd] = clampRange(rawStart, rawEnd, state.minBoundX, state.maxBoundX, state.minSpanX);
+    let curYStart;
+    let curYEnd;
     if (!state.isDateAxis && state.minBoundY != null && state.maxBoundY != null) {
-      const ya = el._fullLayout && el._fullLayout.yaxis ? el._fullLayout.yaxis : (el.layout && el.layout.yaxis ? el.layout.yaxis : null);
-      const yOffset = ya && ya._offset != null ? ya._offset : 0;
-      const yLength = ya && ya._length != null ? ya._length : rect.height;
-      let yRatio = 1 - (ev.clientY - rect.top - yOffset) / yLength;
-      yRatio = Math.max(0, Math.min(1, yRatio));
-      if (!Number.isFinite(yRatio)) {
-        yRatio = 0.5;
-      }
-      const yr = ya && ya.range ? ya.range : (el.layout && el.layout.yaxis && el.layout.yaxis.range ? el.layout.yaxis.range : null);
-      let curYStart;
-      let curYEnd;
-      if (Array.isArray(yr) && yr.length === 2) {
-        curYStart = Number(yr[0]);
-        curYEnd = Number(yr[1]);
-      } else if (state.initialYRangeNum) {
-        curYStart = state.initialYRangeNum[0];
-        curYEnd = state.initialYRangeNum[1];
+      if (state.pendingY != null && state.pendingY.length === 2) {
+        curYStart = state.pendingY[0];
+        curYEnd = state.pendingY[1];
       } else {
-        curYStart = curStart;
-        curYEnd = curEnd;
+        const ya = el._fullLayout && el._fullLayout.yaxis ? el._fullLayout.yaxis : (el.layout && el.layout.yaxis ? el.layout.yaxis : null);
+        const yOffset = ya && ya._offset != null ? ya._offset : 0;
+        const yLength = ya && ya._length != null ? ya._length : rect.height;
+        if (!Number.isFinite(yLength) || yLength <= 0) {
+          return;
+        }
+        let yRatio = 1 - (ev.clientY - rect.top - yOffset) / yLength;
+        yRatio = Math.max(0, Math.min(1, yRatio));
+        if (!Number.isFinite(yRatio)) {
+          yRatio = 0.5;
+        }
+        const yr = ya && ya.range ? ya.range : (el.layout && el.layout.yaxis && el.layout.yaxis.range ? el.layout.yaxis.range : null);
+        if (Array.isArray(yr) && yr.length === 2) {
+          curYStart = Number(yr[0]);
+          curYEnd = Number(yr[1]);
+        } else if (state.initialYRangeNum) {
+          curYStart = state.initialYRangeNum[0];
+          curYEnd = state.initialYRangeNum[1];
+        } else {
+          curYStart = curStart;
+          curYEnd = curEnd;
+        }
+        if (!Number.isFinite(curYStart) || !Number.isFinite(curYEnd)) {
+          curYStart = curStart;
+          curYEnd = curEnd;
+        }
+        const cursorYVal = curYStart + yRatio * (curYEnd - curYStart);
+        const ySpan = (curYEnd - curYStart) * factor;
+        const rawYStart = cursorYVal - yRatio * ySpan;
+        const rawYEnd = rawYStart + ySpan;
+        const [nextYStart, nextYEnd] = clampRange(rawYStart, rawYEnd, state.minBoundY, state.maxBoundY, state.minSpanY);
+        state.pendingX = [nextStart, nextEnd];
+        state.pendingY = [nextYStart, nextYEnd];
       }
-      if (!Number.isFinite(curYStart) || !Number.isFinite(curYEnd)) {
-        curYStart = curStart;
-        curYEnd = curEnd;
-      }
-      const cursorYVal = curYStart + (1 - yRatio) * (curYEnd - curYStart);
-      const ySpan = (curYEnd - curYStart) * factor;
-      const rawYStart = cursorYVal - (1 - yRatio) * ySpan;
-      const rawYEnd = rawYStart + ySpan;
-      const [nextYStart, nextYEnd] = clampRange(rawYStart, rawYEnd, state.minBoundY, state.maxBoundY, state.minSpanY);
-      state.pendingX = [nextStart, nextEnd];
-      state.pendingY = [nextYStart, nextYEnd];
     } else {
       state.pendingX = [nextStart, nextEnd];
       state.pendingY = null;
@@ -7779,6 +7870,10 @@ function attachScrollZoom(chartId, options) {
       cancelAnimationFrame(state.rafId);
     }
     state.rafId = requestAnimationFrame(() => {
+      if (state.isRelayouting === true) {
+        state.rafId = null;
+        return;
+      }
       state.rafId = null;
       if (chartZoomState.get(chartId) !== state) {
         return;
@@ -7813,14 +7908,24 @@ function attachScrollZoom(chartId, options) {
         targetMode = (endVal - startVal) / 86400000 <= 45 ? "lines+markers" : "lines";
       }
       const visibleFlags = getVisibleLineFlags(el, state);
-      const visibleY = computeVisibleYRange(state.seriesY, state.datesMs, startVal, endVal, 0.14, visibleFlags);
-      const visibleY2 = state.isDualAxis ? computeVisibleYRange(state.seriesY2, state.datesMs, startVal, endVal, 0.14, visibleFlags) : null;
+      const yFlags = state.isDualAxis ? visibleFlags[0] : visibleFlags;
+      const y2Flags = state.isDualAxis ? visibleFlags[1] : null;
+      const visibleY = computeVisibleYRange(state.seriesY, state.datesMs, startVal, endVal, 0.14, yFlags);
+      const visibleY2 = state.isDualAxis ? computeVisibleYRange(state.seriesY2, state.datesMs, startVal, endVal, 0.14, y2Flags) : null;
       const nextAnnotations = buildAnnotationsForRange(state.baseAnnotations, isZoomedFlag, visibleY, visibleY2);
+      let applyY = visibleY;
+      let applyY2 = visibleY2;
+      let applyAnn = nextAnnotations;
+      let force = false;
+      if (!isZoomedFlag) {
+        applyY = state.initialYRangeNum;
+        applyY2 = state.initialY2RangeNum;
+        applyAnn = state.baseAnnotations;
+        force = state.initialYRangeNum === null;
+      }
       state.isRelayouting = true;
       setLineTraceModes(el, targetMode).then(() => {
-        applyRange([startVal, endVal], visibleY, visibleY2, ticks.tickvals, ticks.ticktext, isZoomedFlag);
-      }).finally(() => {
-        state.isRelayouting = false;
+        applyRange([startVal, endVal], applyY, applyY2, ticks.tickvals, ticks.ticktext, isZoomedFlag, applyAnn, force).finally(releaseRelayoutAndFlush);
       });
     } else {
       const tolX = Math.max(1e-6, (state.maxBoundX - state.minBoundX) * 0.005);
@@ -7831,10 +7936,20 @@ function attachScrollZoom(chartId, options) {
       } else {
         isZoomedFlag = true;
       }
+      let activeYRange = explicitYRange;
+      if (activeYRange === undefined) {
+        const ya = el._fullLayout && el._fullLayout.yaxis ? el._fullLayout.yaxis : (el.layout && el.layout.yaxis ? el.layout.yaxis : null);
+        const yr = ya && ya.range ? ya.range : null;
+        if (Array.isArray(yr) && yr.length === 2) {
+          const y0 = Number(yr[0]);
+          const y1 = Number(yr[1]);
+          if (Number.isFinite(y0) && Number.isFinite(y1) && y1 > y0) {
+            activeYRange = [y0, y1];
+          }
+        }
+      }
       state.isRelayouting = true;
-      applyRange([startVal, endVal], explicitYRange, explicitY2Range, null, null, isZoomedFlag).finally(() => {
-        state.isRelayouting = false;
-      });
+      applyRange([startVal, endVal], activeYRange, explicitY2Range, null, null, isZoomedFlag, state.baseAnnotations, false).finally(releaseRelayoutAndFlush);
     }
   }
   el.addEventListener("mousedown", onMouseDown);
@@ -8766,9 +8881,9 @@ if (!payload.dual_axis || !Array.isArray(payload.dual_axis.dates) || payload.dua
       name: payload.dual_axis.secondary_title,
       type: "scatter",
       mode: "lines",
-      line: { color: "#F8FAFC", width: 2.3, shape: "spline", smoothing: 0.7 },
+      line: { color: "#0F172A", width: 2.3, shape: "spline", smoothing: 0.7 },
       fill: "tozeroy",
-      fillcolor: "rgba(248, 250, 252, 0.05)",
+      fillcolor: "rgba(15, 23, 42, 0.06)",
       customdata: payload.dual_axis.is_single_commodity
         ? payload.dual_axis.sec_return_pct.map((r, i) => [fmtPctIdNoNegZero(r), payload.dual_axis.harga_usd[i] != null ? payload.dual_axis.harga_usd[i] : null])
         : payload.dual_axis.sec_return_pct.map((r) => [fmtPctIdNoNegZero(r), null]),
@@ -8806,8 +8921,8 @@ if (!payload.dual_axis || !Array.isArray(payload.dual_axis.dates) || payload.dua
       cliponaxis: false,
       text: ["▲ Puncak: " + payload.dual_axis.peak_sec_fmt],
       textposition: secPeakPos,
-      textfont: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#F8FAFC" },
-      marker: { color: "#F8FAFC", size: 7, line: { color: "#121418", width: 1.5 } },
+      textfont: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#0F172A" },
+      marker: { color: "#0F172A", size: 7, line: { color: "#FFFFFF", width: 1.5 } },
       hoverinfo: "skip"
     },
     {
@@ -8821,24 +8936,24 @@ if (!payload.dual_axis || !Array.isArray(payload.dual_axis.dates) || payload.dua
       cliponaxis: false,
       text: ["▲ Puncak Kurs: " + payload.dual_axis.peak_kurs_fmt],
       textposition: kursPeakPos,
-      textfont: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#38BDF8" },
-      marker: { color: "#38BDF8", size: 7, symbol: "diamond", line: { color: "#121418", width: 1.5 } },
+      textfont: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#0072B2" },
+      marker: { color: "#0072B2", size: 7, symbol: "diamond", line: { color: "#FFFFFF", width: 1.5 } },
       hoverinfo: "skip"
     }
   ], {
-    margin: { t: 18, r: 78, b: 36, l: 64 },
-    paper_bgcolor: "rgba(0,0,0,0)",
-    plot_bgcolor: "rgba(0,0,0,0)",
-    font: { family: "Plus Jakarta Sans, Inter, sans-serif", size: 11, color: "#94A3B8" },
+    margin: { t: 30, r: 92, b: 52, l: 72 },
+    paper_bgcolor: "#FFFFFF",
+    plot_bgcolor: "#FFFFFF",
+    font: { family: "Plus Jakarta Sans, Inter, sans-serif", size: 11, color: "#1E293B" },
     separators: ",.",
     showlegend: false,
     bargap: 0.35,
     dragmode: "pan",
     hovermode: "x unified",
     hoverlabel: {
-      bgcolor: "#1E222B",
-      bordercolor: "#334155",
-      font: { family: "Plus Jakarta Sans, sans-serif", size: 12, color: "#F8FAFC" }
+      bgcolor: "#FFFFFF",
+      bordercolor: "#CBD5E1",
+      font: { family: "Plus Jakarta Sans, sans-serif", size: 12, color: "#0F172A" }
     },
     annotations: [
       {
@@ -8849,10 +8964,10 @@ if (!payload.dual_axis || !Array.isArray(payload.dual_axis.dates) || payload.dua
         y: payload.dual_axis.last_secondary,
         text: " " + payload.dual_axis.last_secondary_fmt + " ",
         showarrow: false,
-        bgcolor: "#F8FAFC",
-        bordercolor: "#F8FAFC",
+        bgcolor: "#0F172A",
+        bordercolor: "#0F172A",
         borderpad: 3,
-        font: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#121418", weight: "bold" }
+        font: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#FFFFFF", weight: "bold" }
       },
       {
         xref: "paper",
@@ -8862,10 +8977,10 @@ if (!payload.dual_axis || !Array.isArray(payload.dual_axis.dates) || payload.dua
         y: payload.dual_axis.last_kurs,
         text: " " + payload.dual_axis.last_kurs_fmt + " ",
         showarrow: false,
-        bgcolor: "#38BDF8",
-        bordercolor: "#38BDF8",
+        bgcolor: "#0072B2",
+        bordercolor: "#0072B2",
         borderpad: 3,
-        font: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#121418", weight: "bold" }
+        font: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#FFFFFF", weight: "bold" }
       }
     ],
     xaxis: {
@@ -8878,15 +8993,15 @@ if (!payload.dual_axis || !Array.isArray(payload.dual_axis.dates) || payload.dua
       tickvals: payload.dual_axis.x_tickvals,
       ticktext: payload.dual_axis.x_ticktext,
       hoverformat: "%d/%m/%Y",
-      tickfont: { size: 11, color: "#CBD5E1" }
+      tickfont: { size: 11, color: "#64748B" }
     },
     yaxis: {
       range: payload.dual_axis.secondary_range,
       side: "right",
-      gridcolor: "rgba(148, 163, 184, 0.08)",
+      gridcolor: "#E2E8F0",
       zeroline: false,
       tickformat: ",.0f",
-      tickfont: { size: 10, color: "#CBD5E1" }
+      tickfont: { size: 10, color: "#64748B" }
     },
     yaxis2: {
       range: payload.dual_axis.kurs_range,

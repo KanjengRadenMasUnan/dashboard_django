@@ -87,7 +87,6 @@ function renderNormalizedChart() {
     return;
   }
 
-  const cleanDashPatterns = ["solid", "8px,4px", "14px,4px,3px,4px", "4px,4px"];
   const normTraces = [];
   const labelItems = [];
   let yMin = 100;
@@ -96,8 +95,8 @@ function renderNormalizedChart() {
 
   normSeries.forEach((s) => {
     const styleIdx = s.is_kurs ? 0 : commodityIdx++;
-    const lineColor = s.is_kurs ? "#0F172A" : okabeItoColors[styleIdx % okabeItoColors.length];
-    const dashStyle = s.is_kurs ? "10px,5px" : cleanDashPatterns[styleIdx % cleanDashPatterns.length];
+    const lineColor = s.is_kurs ? "#14191F" : okabeItoColors[styleIdx % okabeItoColors.length];
+    const dashStyle = s.is_kurs ? "5px,4px" : "solid";
     const symbolType = s.is_kurs ? "diamond" : markerSymbols[styleIdx % markerSymbols.length];
     const values = Array.isArray(s.values) ? s.values : [];
     const lastDate = s.last_date || (s.dates && s.dates[s.dates.length - 1]);
@@ -131,10 +130,9 @@ function renderNormalizedChart() {
       mode: "lines",
       line: {
         color: lineColor,
-        width: s.is_kurs ? 2.8 : 2.3,
+        width: s.is_kurs ? 1.8 : 2.1,
         dash: dashStyle,
-        shape: "spline",
-        smoothing: 0.65
+        shape: "linear"
       },
       hovertemplate: rawValues != null
         ? (s.is_kurs ? "<b>Rp %{customdata[1]:,.2f}</b><br>Indeks: %{y:,.1f}<br>Delta: %{customdata[0]}<extra>" + s.name + "</extra>" : "<b>Rp %{customdata[1]:,.0f}</b><br>Indeks: %{y:,.1f}<br>Delta: %{customdata[0]}<extra>" + s.name + "</extra>")
@@ -208,10 +206,11 @@ function renderNormalizedChart() {
 
   const normXaxis = {
     type: "date",
-    showgrid: false,
+    showgrid: true,
+    gridcolor: "#F1F4F7",
     zeroline: false,
     hoverformat: "%d/%m/%Y",
-    tickfont: { size: 11, color: "#1E293B" }
+    tickfont: { size: 10.5, color: "#64748B" }
   };
   if (payload.dual_axis && payload.dual_axis.axis_start && payload.dual_axis.axis_end) {
     normXaxis.range = [payload.dual_axis.axis_start, payload.dual_axis.axis_end];
@@ -230,7 +229,7 @@ function renderNormalizedChart() {
   }
 
   const normLayout = {
-    margin: { t: 16, r: 118, b: 64, l: 60 },
+    margin: { t: 18, r: 146, b: 64, l: 60 },
     paper_bgcolor: "rgba(0,0,0,0)",
     plot_bgcolor: "rgba(0,0,0,0)",
     font: sharedFont,
@@ -241,7 +240,7 @@ function renderNormalizedChart() {
     legend: {
       orientation: "h",
       y: -0.24,
-      font: { size: 12, color: "#0F172A" },
+      font: { size: 11.5, color: "#111827" },
       itemclick: "toggle",
       itemdoubleclick: "toggleothers"
     },
@@ -260,7 +259,8 @@ function renderNormalizedChart() {
     annotations,
     xaxis: normXaxis,
     yaxis: {
-      gridcolor: "#E2E8F0",
+      fixedrange: true,
+      gridcolor: "#EEF1F5",
       zeroline: false,
       tickformat: ",.0f",
       tickfont: { size: 11, color: "#1E293B" },
@@ -320,17 +320,21 @@ function renderYoyChart() {
   let yMin = 0;
   let yMax = 0;
   const labelsSet = new Set();
+  barSeries.forEach((s) => {
+    (Array.isArray(s.years) ? s.years : []).forEach((lbl) => labelsSet.add(lbl));
+  });
+  const totalBars = barSeries.length * Math.max(1, labelsSet.size);
+  const labelDecimals = totalBars > 15 ? 0 : 1;
   const traces = barSeries.map((s, idx) => {
     const years = Array.isArray(s.years) ? s.years : [];
     const values = Array.isArray(s.values) ? s.values : [];
-    years.forEach((lbl) => labelsSet.add(lbl));
     const texts = values.map((v) => {
       const n = Number(v);
       if (Number.isFinite(n)) {
         if (n < yMin) yMin = n;
         if (n > yMax) yMax = n;
       }
-      return formatSignedPctId(n, 1);
+      return formatSignedPctId(n, labelDecimals);
     });
     return {
       x: years,
@@ -338,12 +342,13 @@ function renderYoyChart() {
       text: texts,
       textposition: "outside",
       cliponaxis: false,
-      textfont: { family: "Plus Jakarta Sans, sans-serif", size: 10, color: "#1E293B" },
+      constraintext: "both",
+      textfont: { family: "Plus Jakarta Sans, sans-serif", size: totalBars > 15 ? 9 : 10, color: "#111827" },
       name: s.name,
       type: "bar",
       marker: {
         color: okabeItoColors[idx % okabeItoColors.length],
-        line: { color: "#FFFFFF", width: 1 }
+        line: { color: "#FFFFFF", width: 0.8 }
       },
       hovertemplate: "%{x}<br>Perubahan rata-rata: <b>%{text}</b><extra>%{fullData.name}</extra>"
     };
@@ -351,21 +356,21 @@ function renderYoyChart() {
 
   const isSinglePeriod = labelsSet.size <= 1;
   const span = Math.max(4, yMax - yMin);
-  const pad = span * 0.2;
+  const pad = span * 0.25;
   const yLow = yMin < 0 ? yMin - pad : Math.min(0, yMin);
   const yHigh = yMax > 0 ? yMax + pad : Math.max(1, yMax + pad * 0.5);
 
   Plotly.newPlot("chart-bar-yoy", traces, {
-    margin: { t: 28, r: 24, b: 60, l: 56 },
+    margin: { t: 32, r: 24, b: 64, l: 56 },
     paper_bgcolor: "rgba(0,0,0,0)",
     plot_bgcolor: "rgba(0,0,0,0)",
     font: sharedFont,
     separators: ",.",
     barmode: "group",
-    bargap: isSinglePeriod ? 0.45 : 0.25,
+    bargap: isSinglePeriod ? 0.42 : 0.24,
     bargroupgap: isSinglePeriod ? 0.14 : 0.08,
     hoverlabel: floatingTooltip,
-    legend: { orientation: "h", y: -0.22, font: { size: 12, color: "#0F172A" } },
+    legend: { orientation: "h", y: -0.22, font: { size: 11.5, color: "#111827" } },
     shapes: [
       {
         type: "line",
@@ -463,9 +468,9 @@ function updateScatterModeButtons(effectiveMode) {
     const btn = document.getElementById(map[k]);
     if (!btn) return;
     if (k === activeKey) {
-      btn.className = "px-2.5 py-0.5 rounded-full bg-white text-[#0F172A] shadow-2xs cursor-pointer";
+      btn.className = "px-2.5 py-0.5 rounded-lg bg-white text-[#111827] shadow-2xs cursor-pointer";
     } else {
-      btn.className = "px-2.5 py-0.5 rounded-full text-slate-600 cursor-pointer";
+      btn.className = "px-2.5 py-0.5 rounded-lg text-[#5B6675] cursor-pointer";
     }
   });
 }
@@ -530,9 +535,9 @@ function renderScatterChart(mode) {
       marker: {
         color,
         symbol,
-        size: 6,
-        opacity: 0.78,
-        line: { color: "#FFFFFF", width: 0.5 }
+        size: 5,
+        opacity: 0.52,
+        line: { width: 0 }
       },
       hovertemplate: mCfg.hover
     });
@@ -708,7 +713,8 @@ function renderDistCharts() {
   const boxTraces = distSeries.map((s, idx) => {
     const rets = Array.isArray(s.returns) ? s.returns : [];
     const nVal = (s.stats && typeof s.stats.n === "number") ? s.stats.n : rets.length;
-    const xLabel = s.name + " (n=" + nVal + ")";
+    const shortName = String(s.name || "").replace(/\s*\([^)]*\)\s*/g, "").trim() || s.name;
+    const xLabel = shortName + " (n=" + nVal + ")";
     if (showVolatileBadge && s.name === distMeta.most_volatile_name && rets.length > 0) {
       let maxRet = -Infinity;
       rets.forEach((v) => {
@@ -742,13 +748,14 @@ function renderDistCharts() {
       marker: {
         color: okabeItoColors[idx % okabeItoColors.length],
         symbol: markerSymbols[idx % markerSymbols.length],
-        size: 5
+        size: 4.5,
+        opacity: 0.7
       }
     };
   });
 
   Plotly.newPlot("chart-boxplot", boxTraces, {
-    margin: { t: 28, r: 20, b: 54, l: 60 },
+    margin: { t: 38, r: 20, b: 56, l: 60 },
     paper_bgcolor: "rgba(0,0,0,0)",
     plot_bgcolor: "rgba(0,0,0,0)",
     font: sharedFont,
@@ -780,7 +787,7 @@ function renderDistCharts() {
   }, { responsive: true, displayModeBar: false, scrollZoom: false, doubleClick: "reset" });
 
   const histNbins = (distMeta && typeof distMeta.nbins === "number" && distMeta.nbins >= 2) ? distMeta.nbins : 15;
-  const histOpacity = distSeries.length >= 2 ? 0.42 : 0.78;
+  const histOpacity = distSeries.length >= 2 ? 0.45 : 0.80;
 
   const histTraces = distSeries.map((s, idx) => ({
     x: Array.isArray(s.returns) ? s.returns : [],
@@ -791,7 +798,7 @@ function renderDistCharts() {
     hovertemplate: "Rentang: %{x}%<br>Frekuensi: %{y} hari<extra>%{fullData.name}</extra>",
     marker: {
       color: okabeItoColors[idx % okabeItoColors.length],
-      line: { color: "#FFFFFF", width: 0.6 }
+      line: { color: "#FFFFFF", width: 0.8 }
     }
   }));
 

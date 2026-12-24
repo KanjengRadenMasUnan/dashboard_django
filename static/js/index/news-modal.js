@@ -43,7 +43,7 @@ function openNewsAnalysisModal(komoditas, tanggalIso) {
       return data;
     })
     .then((data) => {
-      titleEl.textContent = data.komoditas + " — " + data.arah_label;
+      titleEl.textContent = data.komoditas + ": " + data.arah_label;
       subEl.textContent =
         data.tanggal +
         " • Rp " + data.harga_idr +

@@ -33,40 +33,40 @@ function openChartModal(chartId, title, subtitle) {
 
   if (chartId === "chart-overview-main") {
     if (clonedData[0] && clonedData[0].line) {
-      clonedData[0].line.color = "#0F172A";
-      clonedData[0].fillcolor = "rgba(15, 23, 42, 0.06)";
+      clonedData[0].line.color = "#0F9D6B";
+      clonedData[0].fillcolor = "rgba(15, 157, 107, 0.08)";
     }
     if (clonedData[0] && clonedData[0].marker) {
-      clonedData[0].marker.color = "#0F172A";
+      clonedData[0].marker.color = "#0F9D6B";
     }
     if (clonedData[1] && clonedData[1].line) {
-      clonedData[1].line.color = "#0072B2";
+      clonedData[1].line.color = "#2563EB";
     }
     if (clonedData[1] && clonedData[1].marker) {
-      clonedData[1].marker.color = "#0072B2";
+      clonedData[1].marker.color = "#2563EB";
     }
     if (clonedData[3]) {
       if (clonedData[3].marker) {
-        clonedData[3].marker.color = "#0F172A";
+        clonedData[3].marker.color = "#0F9D6B";
         clonedData[3].marker.line = { color: "#FFFFFF", width: 1.5 };
       }
       if (clonedData[3].textfont) {
-        clonedData[3].textfont.color = "#0F172A";
+        clonedData[3].textfont.color = "#0B7A53";
       }
     }
     if (clonedData[4]) {
       if (clonedData[4].marker) {
-        clonedData[4].marker.color = "#0072B2";
+        clonedData[4].marker.color = "#2563EB";
         clonedData[4].marker.line = { color: "#FFFFFF", width: 1.5 };
       }
       if (clonedData[4].textfont) {
-        clonedData[4].textfont.color = "#0072B2";
+        clonedData[4].textfont.color = "#2563EB";
       }
     }
     if (Array.isArray(clonedLayout.annotations)) {
       if (clonedLayout.annotations[0]) {
-        clonedLayout.annotations[0].bgcolor = "#0F172A";
-        clonedLayout.annotations[0].bordercolor = "#0F172A";
+        clonedLayout.annotations[0].bgcolor = "#14191F";
+        clonedLayout.annotations[0].bordercolor = "#14191F";
         clonedLayout.annotations[0].font = {
           family: "Plus Jakarta Sans, sans-serif",
           size: 11,
@@ -75,8 +75,8 @@ function openChartModal(chartId, title, subtitle) {
         };
       }
       if (clonedLayout.annotations[1]) {
-        clonedLayout.annotations[1].bgcolor = "#0072B2";
-        clonedLayout.annotations[1].bordercolor = "#0072B2";
+        clonedLayout.annotations[1].bgcolor = "#2563EB";
+        clonedLayout.annotations[1].bordercolor = "#2563EB";
         clonedLayout.annotations[1].font = {
           family: "Plus Jakarta Sans, sans-serif",
           size: 11,
@@ -86,9 +86,9 @@ function openChartModal(chartId, title, subtitle) {
       }
     }
     clonedLayout.hoverlabel = {
-      bgcolor: "#FFFFFF",
-      bordercolor: "#CBD5E1",
-      font: { family: "Plus Jakarta Sans, sans-serif", size: 12, color: "#0F172A" }
+      bgcolor: "#14191F",
+      bordercolor: "#14191F",
+      font: { family: "Plus Jakarta Sans, sans-serif", size: 12, color: "#FFFFFF" }
     };
   } else if (Array.isArray(clonedLayout.annotations)) {
     clonedLayout.annotations = clonedLayout.annotations.map((ann) => {
@@ -101,31 +101,35 @@ function openChartModal(chartId, title, subtitle) {
     });
   }
 
+  const isDateZoomable = chartId === "chart-overview-main" || chartId === "chart-normalized";
   if (clonedLayout.xaxis) {
-    clonedLayout.xaxis.fixedrange = (chartId === "chart-overview-main" || chartId === "chart-normalized" || chartId === "chart-scatter") ? false : true;
+    clonedLayout.xaxis.fixedrange = (isDateZoomable || chartId === "chart-scatter") ? false : true;
     clonedLayout.xaxis.tickfont = { size: 12, color: "#1E293B" };
-    clonedLayout.xaxis.gridcolor = "#E2E8F0";
+    clonedLayout.xaxis.gridcolor = "#EEF1F5";
   }
   if (clonedLayout.yaxis) {
-    clonedLayout.yaxis.fixedrange = (chartId === "chart-overview-main" || chartId === "chart-normalized" || chartId === "chart-scatter") ? false : true;
+    clonedLayout.yaxis.fixedrange = (chartId === "chart-scatter") ? false : true;
     clonedLayout.yaxis.tickfont = {
       size: 12,
-      color: chartId === "chart-overview-main" ? "#0F172A" : "#1E293B"
+      color: chartId === "chart-overview-main" ? "#0B7A53" : "#111827"
     };
-    clonedLayout.yaxis.gridcolor = "#E2E8F0";
+    clonedLayout.yaxis.gridcolor = "#ECEFF3";
   }
   if (clonedLayout.yaxis2) {
-    clonedLayout.yaxis2.fixedrange = (chartId === "chart-overview-main" || chartId === "chart-normalized" || chartId === "chart-scatter") ? false : true;
+    clonedLayout.yaxis2.fixedrange = true;
     clonedLayout.yaxis2.showticklabels = true;
-    clonedLayout.yaxis2.tickfont = { size: 12, color: "#0369A1" };
+    clonedLayout.yaxis2.tickfont = { size: 12, color: "#2563EB" };
+  }
+  if (clonedLayout.yaxis3) {
+    clonedLayout.yaxis3.fixedrange = true;
   }
 
   const marginMap = {
-    "chart-overview-main": { t: 36, r: 88, b: 72, l: 76 },
-    "chart-normalized": { t: 36, r: 132, b: 84, l: 72 },
+    "chart-overview-main": { t: 40, r: 112, b: 68, l: 84 },
+    "chart-normalized": { t: 36, r: 162, b: 84, l: 72 },
     "chart-bar-yoy": { t: 44, r: 48, b: 84, l: 72 },
     "chart-scatter": { t: 36, r: 48, b: 88, l: 84 },
-    "chart-boxplot": { t: 44, r: 48, b: 76, l: 72 },
+    "chart-boxplot": { t: 48, r: 48, b: 76, l: 72 },
     "chart-histogram": { t: 36, r: 48, b: 84, l: 72 }
   };
   const legendY = (chartId === "chart-scatter" || chartId === "chart-histogram") ? -0.2 : -0.15;

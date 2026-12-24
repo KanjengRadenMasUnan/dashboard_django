@@ -63,11 +63,13 @@ def _get_filtered_dataframe(
     range_key = (request.GET.get("range") or "").strip().upper()
     tahun_param = (request.GET.get("tahun") or "").strip().replace(".", "").replace(",", "")
     range_days_map = {
+        "1W": 7,
         "1M": 30,
         "3M": 90,
         "6M": 180,
         "1Y": 365,
         "3Y": 1095,
+        "5Y": 1825,
     }
 
     if tahun_param in valid_years_str:

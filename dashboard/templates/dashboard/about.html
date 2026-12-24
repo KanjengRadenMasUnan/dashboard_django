@@ -1,149 +1,139 @@
 {% extends "dashboard/base.html" %}
 {% load static %}
-{% block title %}Tentang Data — MacroKurs Analitik{% endblock %}
+{% block title %}Tentang Data: MacroKurs Analitik{% endblock %}
 
 {% block content %}
-<div class="w-full flex-1 flex flex-col">
+<div class="w-full flex-1 px-4 sm:px-6 lg:px-7 py-5 space-y-5">
 
-  
-  <section class="hero-dark-full py-5">
-    <div class="w-full px-4 lg:px-8">
-      <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0072B2]/20 border border-[#38BDF8]/30 text-[#38BDF8] text-xs font-bold mb-2">
-        Dokumentasi Sumber Data & Metodologi
-      </span>
-      <h1 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-        Dataset Nilai Tukar USD/IDR & Komoditas Global
-      </h1>
-      <p class="text-xs sm:text-sm font-medium text-slate-400 mt-1">
-        Sumber historis 5 tahun dari Yahoo Finance (<code class="text-slate-200">yfinance</code>) yang diproses melalui pipeline Pandas ke SQLite.
-      </p>
-    </div>
-  </section>
+  <div>
+    <h1 class="text-lg sm:text-xl font-extrabold text-[#111827] tracking-tight">
+      Dataset Nilai Tukar USD/IDR & Komoditas Global
+    </h1>
+    <p class="text-xs font-medium text-[#5B6675] mt-0.5">
+      Sumber historis 5 tahun dari Yahoo Finance (<code class="font-bold text-[#111827]">yfinance</code>) yang diproses melalui pipeline Pandas ke SQLite.
+    </p>
+  </div>
 
-  
-  <section class="w-full px-4 lg:px-8 py-5 flex-1">
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
 
-      <div class="lg:col-span-8 space-y-4">
-        <div class="mk-bento-card p-5">
-          <h2 class="text-base font-extrabold text-[#0F172A] mb-2">Cakupan Ticker Pasar Global</h2>
-<p class="text-xs sm:text-sm font-medium text-slate-600 leading-relaxed">
-            Data historis harian ditarik menggunakan skrip <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-bold">fetch_data.py</code> dan disimpan ke <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-bold">data/komoditas_kurs_2021_2026.csv</code> serta database SQLite lokal.
-          </p>
-          <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-3">
-              <div class="w-11 h-11 rounded-xl bg-[#121418] text-white flex items-center justify-center font-extrabold text-xs shrink-0">FX</div>
-              <div>
-                <p class="text-xs font-extrabold text-[#0F172A]">IDR=X — Kurs Spot USD/IDR</p>
-                <p class="text-xs font-medium text-slate-600">Acuan nilai tukar Dolar AS ke Rupiah</p>
-              </div>
-            </div>
-
-            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-3">
-              <img src="{% static 'img/komoditas-minyak.svg' %}" alt="Minyak Mentah WTI" class="w-11 h-11 rounded-xl object-cover border border-slate-200 shrink-0" />
-              <div>
-                <p class="text-xs font-extrabold text-[#0F172A]">CL=F — Minyak Mentah WTI</p>
-                <p class="text-xs font-medium text-slate-600">Sektor Energi (Kontrak Berjangka NYMEX)</p>
-              </div>
-            </div>
-
-            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-3">
-              <img src="{% static 'img/komoditas-emas.svg' %}" alt="Emas" class="w-11 h-11 rounded-xl object-cover border border-slate-200 shrink-0" />
-              <div>
-                <p class="text-xs font-extrabold text-[#0F172A]">GC=F — Emas (Gold COMEX)</p>
-                <p class="text-xs font-medium text-slate-600">Sektor Logam Mulia & Aset Lindung Nilai</p>
-              </div>
-            </div>
-
-            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-3">
-              <img src="{% static 'img/komoditas-tembaga.svg' %}" alt="Tembaga" class="w-11 h-11 rounded-xl object-cover border border-slate-200 shrink-0" />
-              <div>
-                <p class="text-xs font-extrabold text-[#0F172A]">HG=F — Tembaga (Copper)</p>
-                <p class="text-xs font-medium text-slate-600">Sektor Logam Industri Manufaktur</p>
-              </div>
-            </div>
-
-            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-3 sm:col-span-2">
-              <img src="{% static 'img/komoditas-nabati.svg' %}" alt="Minyak Nabati" class="w-11 h-11 rounded-xl object-cover border border-slate-200 shrink-0" />
-              <div>
-                <p class="text-xs font-extrabold text-[#0F172A]">ZL=F — Minyak Nabati (Soybean Oil CBOT)</p>
-                <p class="text-xs font-medium text-slate-600">Sektor Pertanian & Pangan Global</p>
-              </div>
+    <div class="lg:col-span-8 space-y-5">
+      <div class="mk-bento-card p-5">
+        <h2 class="text-sm sm:text-base font-extrabold text-[#111827] mb-2">Cakupan Ticker Pasar Global</h2>
+        <p class="text-xs sm:text-sm font-medium text-[#5B6675] leading-relaxed">
+          Data historis harian ditarik menggunakan skrip <code class="px-1.5 py-0.5 rounded bg-[#F3F5F8] text-[#111827] font-bold">fetch_data.py</code> dan disimpan ke <code class="px-1.5 py-0.5 rounded bg-[#F3F5F8] text-[#111827] font-bold">data/komoditas_kurs_2021_2026.csv</code> serta database SQLite lokal.
+        </p>
+        <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#ECEFF3] flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-[#14191F] text-white flex items-center justify-center font-extrabold text-xs shrink-0">FX</div>
+            <div>
+              <p class="text-xs font-extrabold text-[#111827]">IDR=X: Kurs Spot USD/IDR</p>
+              <p class="text-[11px] font-medium text-[#5B6675]">Acuan nilai tukar Dolar AS ke Rupiah</p>
             </div>
           </div>
-        </div>
 
-        <div class="mk-bento-card p-5">
-          <h2 class="text-base font-extrabold text-[#0F172A] mb-4">Tahapan Pipeline Pembersihan & Transformasi Pandas</h2>
-   <div class="space-y-4">
-            <div class="flex items-start gap-3.5">
-              <div class="w-8 h-8 rounded-xl bg-[#F0F9FF] border border-[#BAE6FD] text-[#0369A1] font-extrabold text-xs flex items-center justify-center shrink-0">01</div>
-              <div>
-                <p class="text-xs sm:text-sm font-extrabold text-[#0F172A]">Penyelarasan Kalender & Forward Fill</p>
-                <p class="text-xs font-medium text-slate-600 mt-0.5 leading-relaxed">
-                  Mengonversi stempel waktu berzona ke <code class="text-slate-800 font-bold">Asia/Jakarta</code> sebelum menormalkan tanggal (<code class="text-slate-800 font-bold">tz_localize(None)</code>), lalu menerapkan <code class="text-slate-800 font-bold">ffill()</code> agar perbedaan hari libur pasar valuta asing dan bursa komoditas tetap sinkron tanpa menyalin balik kurs masa kini ke masa lalu.
-                </p>
-              </div>
+          <div class="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#ECEFF3] flex items-center gap-3">
+            <img src="{% static 'img/komoditas-minyak.svg' %}" alt="Minyak Mentah WTI" width="40" height="40" class="w-10 h-10 rounded-full object-cover border border-[#E6EBF0] shrink-0" />
+            <div>
+              <p class="text-xs font-extrabold text-[#111827]">CL=F: Minyak Mentah WTI</p>
+              <p class="text-[11px] font-medium text-[#5B6675]">Sektor Energi (Kontrak Berjangka NYMEX)</p>
             </div>
+          </div>
 
-            <div class="flex items-start gap-3.5">
-              <div class="w-8 h-8 rounded-xl bg-[#F0F9FF] border border-[#BAE6FD] text-[#0369A1] font-extrabold text-xs flex items-center justify-center shrink-0">02</div>
-              <div>
-                <p class="text-xs sm:text-sm font-extrabold text-[#0F172A]">Deduplikasi & Validasi Tipe Data</p>
-                <p class="text-xs font-medium text-slate-600 mt-0.5 leading-relaxed">
-                  Membersihkan karakter BOM (<code class="text-slate-800 font-bold">\ufeff</code>), membuang baris kosong, non-positif, dan non-finite (<code class="text-slate-800 font-bold">np.isfinite</code>), membatasi tanggal maksimal hari berjalan, menghapus duplikat <code class="text-slate-800 font-bold">(tanggal, komoditas)</code>, serta memastikan tipe <code class="text-slate-800 font-bold">datetime64</code> dan numerik.
-                </p>
-              </div>
+          <div class="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#ECEFF3] flex items-center gap-3">
+            <img src="{% static 'img/komoditas-emas.svg' %}" alt="Emas" width="40" height="40" class="w-10 h-10 rounded-full object-cover border border-[#E6EBF0] shrink-0" />
+            <div>
+              <p class="text-xs font-extrabold text-[#111827]">GC=F: Emas (Gold COMEX)</p>
+              <p class="text-[11px] font-medium text-[#5B6675]">Sektor Logam Mulia & Aset Lindung Nilai</p>
             </div>
+          </div>
 
-            <div class="flex items-start gap-3.5">
-              <div class="w-8 h-8 rounded-xl bg-[#F0F9FF] border border-[#BAE6FD] text-[#0369A1] font-extrabold text-xs flex items-center justify-center shrink-0">03</div>
-              <div>
-                <p class="text-xs sm:text-sm font-extrabold text-[#0F172A]">Konversi Kurs & Normalisasi Indeks Base = 100</p>
-                <p class="text-xs font-medium text-slate-600 mt-0.5 leading-relaxed">
-                  Menghitung nilai kontrak Rupiah (<code class="text-slate-800 font-bold">Harga_IDR</code>) dan perubahan persentase harian (<code class="text-slate-800 font-bold">Daily Return %</code>) dari riwayat penuh sebelum pemotongan filter, lalu menormalisasi indeks pertumbuhan relatif dari awal periode aktif.
-                </p>
-              </div>
+          <div class="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#ECEFF3] flex items-center gap-3">
+            <img src="{% static 'img/komoditas-tembaga.svg' %}" alt="Tembaga" width="40" height="40" class="w-10 h-10 rounded-full object-cover border border-[#E6EBF0] shrink-0" />
+            <div>
+              <p class="text-xs font-extrabold text-[#111827]">HG=F: Tembaga (Copper)</p>
+              <p class="text-[11px] font-medium text-[#5B6675]">Sektor Logam Industri Manufaktur</p>
+            </div>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#ECEFF3] flex items-center gap-3 sm:col-span-2">
+            <img src="{% static 'img/komoditas-nabati.svg' %}" alt="Minyak Nabati" width="40" height="40" class="w-10 h-10 rounded-full object-cover border border-[#E6EBF0] shrink-0" />
+            <div>
+              <p class="text-xs font-extrabold text-[#111827]">ZL=F: Minyak Nabati (Soybean Oil CBOT)</p>
+              <p class="text-[11px] font-medium text-[#5B6675]">Sektor Pertanian & Pangan Global</p>
             </div>
           </div>
         </div>
       </div>
 
-      <div class="lg:col-span-4 space-y-4">
-        <div class="bento-card-dark p-6">
-          <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Status Penyimpanan Lokal</p>
-          <p class="text-3xl font-extrabold text-white mt-2 tabular-nums">{{ total_records }}</p>
-          <p class="text-xs text-[#38BDF8] font-bold mt-1">Baris observasi aktif di SQLite</p>
+      <div class="mk-bento-card p-5">
+        <h2 class="text-sm sm:text-base font-extrabold text-[#111827] mb-4">Tahapan Pipeline Pembersihan & Transformasi Pandas</h2>
+        <div class="space-y-4">
+          <div class="flex items-start gap-3.5">
+            <div class="w-8 h-8 rounded-xl bg-[#E8F7F1] text-[#0B7A53] font-extrabold text-xs flex items-center justify-center shrink-0">01</div>
+            <div>
+              <p class="text-xs sm:text-sm font-extrabold text-[#111827]">Penyelarasan Kalender & Forward Fill</p>
+              <p class="text-xs font-medium text-[#5B6675] mt-0.5 leading-relaxed">
+                Mengonversi stempel waktu berzona ke <code class="text-[#111827] font-bold">Asia/Jakarta</code> sebelum menormalkan tanggal (<code class="text-[#111827] font-bold">tz_localize(None)</code>), lalu menerapkan <code class="text-[#111827] font-bold">ffill()</code> agar hari libur valuta asing dan bursa komoditas sinkron.
+              </p>
+            </div>
+          </div>
 
-          <div class="mt-5 pt-4 border-t border-[#262A33] space-y-2.5 text-xs">
-            <div class="flex justify-between gap-2">
-              <span class="text-slate-400 font-medium">Sumber CSV Lokal</span>
-              <span class="font-bold text-white text-right">data/komoditas_kurs_2021_2026.csv</span>
+          <div class="flex items-start gap-3.5">
+            <div class="w-8 h-8 rounded-xl bg-[#E8F7F1] text-[#0B7A53] font-extrabold text-xs flex items-center justify-center shrink-0">02</div>
+            <div>
+              <p class="text-xs sm:text-sm font-extrabold text-[#111827]">Deduplikasi & Validasi Tipe Data</p>
+              <p class="text-xs font-medium text-[#5B6675] mt-0.5 leading-relaxed">
+                Membersihkan karakter BOM (<code class="text-[#111827] font-bold">\ufeff</code>), membuang baris kosong/non-positif/non-finite (<code class="text-[#111827] font-bold">np.isfinite</code>), membatasi tanggal maksimal hari berjalan, dan menghapus duplikat <code class="text-[#111827] font-bold">(tanggal, komoditas)</code>.
+              </p>
             </div>
-            <div class="flex justify-between gap-2">
-              <span class="text-slate-400 font-medium">Mode Akses Web</span>
-              <span class="font-bold text-[#38BDF8] text-right">SQLite Lokal + Sinkronisasi Online</span>
-            </div>
-            <div class="flex justify-between gap-2">
-              <span class="text-slate-400 font-medium">Framework</span>
-              <span class="font-bold text-white">Django + Pandas + Plotly</span>
+          </div>
+
+          <div class="flex items-start gap-3.5">
+            <div class="w-8 h-8 rounded-xl bg-[#E8F7F1] text-[#0B7A53] font-extrabold text-xs flex items-center justify-center shrink-0">03</div>
+            <div>
+              <p class="text-xs sm:text-sm font-extrabold text-[#111827]">Konversi Kurs & Normalisasi Indeks Base = 100</p>
+              <p class="text-xs font-medium text-[#5B6675] mt-0.5 leading-relaxed">
+                Menghitung nilai kontrak Rupiah (<code class="text-[#111827] font-bold">Harga_IDR</code>) dan perubahan persentase harian dari riwayat penuh sebelum pemotongan filter, lalu menormalisasi indeks dari awal periode aktif.
+              </p>
             </div>
           </div>
         </div>
+      </div>
+    </div>
 
-        <div class="mk-bento-card p-6">
-          <h2 class="text-sm font-extrabold text-[#0F172A] mb-2.5">Formulasi Konversi Rupiah</h2>
-          <div class="p-3.5 rounded-xl bg-[#F0F9FF] border border-[#BAE6FD] text-xs font-mono font-bold text-[#0369A1]">
-            Harga_IDR = Harga_USD × Kurs_USD_IDR
+    <div class="lg:col-span-4 space-y-5">
+      <div class="mk-kurs-card p-6">
+        <p class="text-xs font-bold text-slate-400">Status Penyimpanan Lokal</p>
+        <p class="text-3xl font-extrabold text-white mt-2 tabular-nums">{{ total_records }}</p>
+        <p class="text-xs text-[#6EE7B7] font-bold mt-1">Baris observasi aktif di SQLite</p>
+
+        <div class="mt-5 pt-4 border-t border-white/10 space-y-2.5 text-xs">
+          <div class="flex justify-between gap-2">
+            <span class="text-slate-400 font-medium">Sumber CSV</span>
+            <span class="font-bold text-white text-right break-all">data/komoditas_kurs_2021_2026.csv</span>
           </div>
-          <p class="text-xs font-medium text-slate-600 mt-3 leading-relaxed">
-            Konversi ini merepresentasikan biaya ekuivalen Rupiah atas harga komoditas global sehingga dampak pelemahan maupun penguatan Rupiah dapat diukur langsung secara kuantitatif.
-          </p>
+          <div class="flex justify-between gap-2">
+            <span class="text-slate-400 font-medium">Mode Akses</span>
+            <span class="font-bold text-[#6EE7B7] text-right">SQLite + Sinkronisasi Online</span>
+          </div>
+          <div class="flex justify-between gap-2">
+            <span class="text-slate-400 font-medium">Framework</span>
+            <span class="font-bold text-white">Django + Pandas + Plotly</span>
+          </div>
         </div>
       </div>
 
+      <div class="mk-bento-card p-6">
+        <h2 class="text-sm font-extrabold text-[#111827] mb-2.5">Formulasi Konversi Rupiah</h2>
+        <div class="p-3.5 rounded-xl bg-[#E8F7F1] border border-[#B6E3D2] text-xs font-bold text-[#0B7A53]">
+          Harga_IDR = Harga_USD × Kurs_USD_IDR
+        </div>
+        <p class="text-xs font-medium text-[#5B6675] mt-3 leading-relaxed">
+          Konversi ini merepresentasikan biaya ekuivalen Rupiah atas harga komoditas global sehingga dampak pergerakan Rupiah dapat diukur secara kuantitatif.
+        </p>
+      </div>
     </div>
-  </section>
 
+  </div>
 </div>
 {% endblock %}

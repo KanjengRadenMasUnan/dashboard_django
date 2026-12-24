@@ -112,20 +112,20 @@ function switchObsTab(mode) {
   if (mode === "recent") {
     recentList.classList.remove("hidden");
     extremeList.classList.add("hidden");
-    btnRecent.className = "py-1 rounded-full bg-white text-[#0F172A] shadow-2xs transition cursor-pointer";
-    btnExtreme.className = "py-1 rounded-full text-slate-600 hover:text-[#0F172A] transition cursor-pointer";
+    btnRecent.className = "py-1.5 rounded-lg bg-white text-[#111827] shadow-2xs transition";
+    btnExtreme.className = "py-1.5 rounded-lg text-[#5B6675] hover:text-[#111827] transition";
   } else {
     extremeList.classList.remove("hidden");
     recentList.classList.add("hidden");
-    btnExtreme.className = "py-1 rounded-full bg-white text-[#0F172A] shadow-2xs transition cursor-pointer";
-    btnRecent.className = "py-1 rounded-full text-slate-600 hover:text-[#0F172A] transition cursor-pointer";
+    btnExtreme.className = "py-1.5 rounded-lg bg-white text-[#111827] shadow-2xs transition";
+    btnRecent.className = "py-1.5 rounded-lg text-[#5B6675] hover:text-[#111827] transition";
   }
 }
 
 function switchAnalysisTab(tabKey, options) {
   const activeKey = VALID_ANALYSIS_TABS.indexOf(tabKey) !== -1 ? tabKey : "norm";
-  const activeBtnClass = "px-3 py-1.5 rounded-xl bg-white text-[#0072B2] shadow-2xs text-xs font-bold transition cursor-pointer";
-  const inactiveBtnClass = "px-3 py-1.5 rounded-xl text-slate-700 hover:text-[#0F172A] text-xs font-bold transition cursor-pointer";
+  const activeBtnClass = "px-3 py-1.5 rounded-lg bg-[#14191F] text-white shadow-2xs text-xs font-bold transition";
+  const inactiveBtnClass = "px-3 py-1.5 rounded-lg text-[#5B6675] hover:text-[#111827] text-xs font-bold transition";
   const shouldPersist = !(options && options.persist === false);
 
   VALID_ANALYSIS_TABS.forEach((key) => {
@@ -181,15 +181,15 @@ function switchDistChart(mode, options) {
   if (activeMode === "box") {
     boxEl.classList.remove("hidden");
     histEl.classList.add("hidden");
-    btnBox.className = "px-3 py-0.5 rounded-full bg-white text-[#0F172A] shadow-2xs cursor-pointer";
-    btnHist.className = "px-3 py-0.5 rounded-full text-slate-600 cursor-pointer";
+    btnBox.className = "px-3 py-0.5 rounded-lg bg-white text-[#111827] shadow-2xs cursor-pointer";
+    btnHist.className = "px-3 py-0.5 rounded-lg text-[#5B6675] cursor-pointer";
     btnBox.setAttribute("aria-pressed", "true");
     btnHist.setAttribute("aria-pressed", "false");
   } else {
     histEl.classList.remove("hidden");
     boxEl.classList.add("hidden");
-    btnHist.className = "px-3 py-0.5 rounded-full bg-white text-[#0F172A] shadow-2xs cursor-pointer";
-    btnBox.className = "px-3 py-0.5 rounded-full text-slate-600 cursor-pointer";
+    btnHist.className = "px-3 py-0.5 rounded-lg bg-white text-[#111827] shadow-2xs cursor-pointer";
+    btnBox.className = "px-3 py-0.5 rounded-lg text-[#5B6675] cursor-pointer";
     btnHist.setAttribute("aria-pressed", "true");
     btnBox.setAttribute("aria-pressed", "false");
   }
@@ -210,13 +210,13 @@ function openActiveDistModal() {
   if (isHistVisible) {
     openChartModal(
       "chart-histogram",
-      "Fluktuasi Harga Harian — Histogram (Daily Return %)",
+      "Fluktuasi Harga Harian: Histogram (Daily Return %)",
       "Frekuensi perubahan persentase harga harian antar komoditas."
     );
   } else {
     openChartModal(
       "chart-boxplot",
-      "Fluktuasi Harga Harian — Boxplot (Daily Return %)",
+      "Fluktuasi Harga Harian: Boxplot (Daily Return %)",
       "Sebaran kuartil dan lonjakan ekstrem harian antar komoditas."
     );
   }

@@ -48,7 +48,11 @@ def index_view(request):
     recent_rows = []
     extreme_rows = []
     if not df.empty:
-        tail_df = df.sort_values(["tanggal", "komoditas"], ascending=[False, True]).head(5)
+        sorted_tail = df.sort_values(["tanggal", "komoditas"], ascending=[False, True])
+        if df["komoditas"].nunique() > 1:
+            tail_df = sorted_tail.drop_duplicates(subset=["komoditas"], keep="first").head(4)
+        else:
+            tail_df = sorted_tail.head(5)
         for _, r in tail_df.iterrows():
             raw_ret = r["daily_return_komoditas_pct"]
             ret_val = 0.0 if pd.isna(raw_ret) else float(raw_ret)
@@ -71,7 +75,7 @@ def index_view(request):
 
         vol_df = df.dropna(subset=["daily_return_komoditas_pct"]).copy()
         vol_df["abs_ret"] = vol_df["daily_return_komoditas_pct"].abs()
-        top_vol_df = vol_df.sort_values("abs_ret", ascending=False).head(5)
+        top_vol_df = vol_df.sort_values("abs_ret", ascending=False).head(4)
         for _, r in top_vol_df.iterrows():
             ret_val = float(r["daily_return_komoditas_pct"])
             meta = get_commodity_meta(r["komoditas"])
