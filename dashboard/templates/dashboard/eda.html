@@ -1,236 +1,169 @@
 {% extends "dashboard/base.html" %}
 {% load static %}
-{% block title %}Analisis EDA — MacroKurs Analitik{% endblock %}
+{% block title %}Analisis EDA: MacroKurs Analitik{% endblock %}
 
 {% block content %}
-<div class="w-full flex-1 flex flex-col">
+<div class="w-full flex-1 px-4 sm:px-6 lg:px-7 py-5 space-y-5">
 
-  <section class="hero-dark-full py-5">
-    <div class="w-full px-4 lg:px-8 space-y-4">
-      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0072B2]/20 border border-[#38BDF8]/30 text-[#38BDF8] text-xs font-bold mb-2">
-            Exploratory Data Analysis (EDA)
-          </span>
-          <h1 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-            Statistik Deskriptif, Deteksi Outlier IQR & Korelasi
-          </h1>
-          <p class="text-xs sm:text-sm font-medium text-slate-400 mt-1">
-            Periode aktif: <strong class="text-white">{{ filters.start_date }}</strong> s.d. <strong class="text-white">{{ filters.end_date }}</strong> • Sektor: <strong class="text-[#38BDF8]">{{ filters.kategori }}</strong> • Komoditas: <strong class="text-[#38BDF8]">{{ filters.komoditas }}</strong>
-          </p>
-        </div>
-      </div>
-
-      <form method="get" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end bg-[#191C22] p-3.5 rounded-2xl border border-[#262A33]">
-        <div class="lg:col-span-2">
-          <label for="eda-filter-start-date" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Dari Tanggal</label>
-          <input id="eda-filter-start-date" type="date" name="start_date" value="{{ filters.start_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
-                 class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white" />
-        </div>
-        <div class="lg:col-span-2">
-          <label for="eda-filter-end-date" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Sampai Tanggal</label>
-          <input id="eda-filter-end-date" type="date" name="end_date" value="{{ filters.end_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
-                 class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white" />
-        </div>
-        <div class="lg:col-span-2">
-          <label for="eda-filter-tahun" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Tahun</label>
-          <select id="eda-filter-tahun" name="tahun" class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white">
-            <option value="Semua" {% if filters.tahun == 'Semua' %}selected{% endif %}>Semua Tahun</option>
-            {% for th in filters.tahun_list %}
-              <option value="{{ th }}" {% if filters.tahun == th %}selected{% endif %}>{{ th }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="lg:col-span-2">
-          <label for="eda-filter-kategori" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Sektor</label>
-          <select id="eda-filter-kategori" name="kategori" class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white">
-            <option value="Semua" {% if filters.kategori == 'Semua' %}selected{% endif %}>Semua Sektor</option>
-            {% for kat in filters.kategori_list %}
-              <option value="{{ kat }}" {% if filters.kategori == kat %}selected{% endif %}>{{ kat }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="lg:col-span-2">
-          <label for="eda-filter-komoditas" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Komoditas</label>
-          <select id="eda-filter-komoditas" name="komoditas" class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white">
-            <option value="Semua" {% if filters.komoditas == 'Semua' %}selected{% endif %}>Semua Komoditas</option>
-            {% for kom in filters.komoditas_list %}
-              <option value="{{ kom }}" {% if filters.komoditas == kom %}selected{% endif %}>{{ kom }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="lg:col-span-2 flex items-center gap-2">
-          <button type="submit" class="flex-1 px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-200 text-[#121418] text-xs font-extrabold transition cursor-pointer">
-            Terapkan
-          </button>
-          <a href="{% url 'eda' %}" class="px-3 py-1.5 rounded-xl border border-[#2E3440] hover:bg-[#252B36] text-xs font-bold text-slate-300 transition">
-            Reset
-          </a>
-        </div>
-      </form>
+  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+    <div>
+      <h1 class="text-lg sm:text-xl font-extrabold text-[#111827] tracking-tight">
+        Statistik Deskriptif, Deteksi Outlier IQR & Korelasi
+      </h1>
+      <p class="text-xs font-medium text-[#5B6675] mt-0.5 tabular-nums">
+        Periode aktif: <strong class="text-[#111827]">{{ filters.start_date }}</strong> s.d. <strong class="text-[#111827]">{{ filters.end_date }}</strong> • Sektor: <strong class="text-[#0B7A53]">{{ filters.kategori }}</strong> • Komoditas: <strong class="text-[#0B7A53]">{{ filters.komoditas }}</strong>
+      </p>
     </div>
-  </section>
+  </div>
 
-  <section class="w-full px-4 lg:px-8 py-5 space-y-5">
+  <div class="mk-bento-card p-4">
+    {% include "dashboard/partials/filter_form.html" with filter_prefix="eda-filter" reset_url_name="eda" %}
+  </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      <div class="bento-card p-5 lg:col-span-7">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
-          <h2 class="text-base font-extrabold text-[#0F172A]">Matriks Korelasi Pearson (Heatmap)</h2>
-          <button type="button" onclick="openEdaChartModal('chart-corr-heatmap', 'Matriks Korelasi Pearson (Heatmap)', 'Skala divergen Okabe-Ito: Oranye (-1,0 berlawanan arah) hingga Biru (+1,0 searah kuat).')"
-                  class="px-3 py-1 rounded-full bg-[#121418] hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer">
-            Perbesar ⛶
-          </button>
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+    <div class="mk-bento-card p-5 lg:col-span-7">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+        <h2 class="text-sm sm:text-base font-extrabold text-[#111827]">Matriks Korelasi Pearson (Heatmap)</h2>
+        <button type="button" onclick="openEdaChartModal('chart-corr-heatmap', 'Matriks Korelasi Pearson (Heatmap)', 'Merah (-1,0 berlawanan arah) hingga Hijau Emerald (+1,0 searah kuat).')" class="px-3 py-1 rounded-lg bg-[#F3F5F8] hover:bg-[#E6EBF0] text-[#111827] text-xs font-bold transition">
+          Perbesar ⛶
+        </button>
+      </div>
+      <p class="text-xs font-medium text-[#5B6675] mb-3">
+        Klik matriks untuk layar penuh. Merah menunjukkan hubungan berlawanan arah, hijau menunjukkan hubungan searah kuat.
+      </p>
+      <div id="chart-corr-heatmap" role="button" tabindex="0" aria-label="Perbesar matriks korelasi Pearson ke layar penuh" onclick="openEdaChartModal('chart-corr-heatmap', 'Matriks Korelasi Pearson (Heatmap)', 'Merah (-1,0 berlawanan arah) hingga Hijau Emerald (+1,0 searah kuat).')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openEdaChartModal('chart-corr-heatmap', 'Matriks Korelasi Pearson (Heatmap)', 'Merah (-1,0 berlawanan arah) hingga Hijau Emerald (+1,0 searah kuat).'); }" class="w-full h-80 cursor-zoom-in"></div>
+    </div>
+
+    <div class="mk-bento-card p-5 lg:col-span-5 flex flex-col justify-between">
+      <div>
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <h2 class="text-sm sm:text-base font-extrabold text-[#111827]">Deteksi Outlier (Metode IQR)</h2>
+          <span class="px-2.5 py-0.5 rounded-lg bg-[#F3F5F8] text-[#111827] text-xs font-bold">1,5 × IQR</span>
         </div>
-        <p class="text-xs font-medium text-slate-600 mb-3">
-          Klik matriks untuk layar penuh. Oranye menunjukkan hubungan berlawanan arah, biru menunjukkan hubungan searah kuat.
+        <p class="text-xs font-medium text-[#5B6675] mb-4">
+          Batas kewajaran perubahan persentase harian sebelum dikategorikan sebagai lonjakan ekstrem.
         </p>
-        <div id="chart-corr-heatmap"
-             role="button"
-             tabindex="0"
-             aria-label="Perbesar matriks korelasi Pearson ke layar penuh"
-             onclick="openEdaChartModal('chart-corr-heatmap', 'Matriks Korelasi Pearson (Heatmap)', 'Skala divergen Okabe-Ito: Oranye (-1,0 berlawanan arah) hingga Biru (+1,0 searah kuat).')"
-             onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openEdaChartModal('chart-corr-heatmap', 'Matriks Korelasi Pearson (Heatmap)', 'Skala divergen Okabe-Ito: Oranye (-1,0 berlawanan arah) hingga Biru (+1,0 searah kuat).'); }"
-             class="w-full h-80 cursor-zoom-in"></div>
-      </div>
 
-      <div class="bento-card p-5 lg:col-span-5 flex flex-col justify-between">
-        <div>
-          <div class="flex items-center justify-between gap-2 mb-1">
-            <h2 class="text-base font-extrabold text-[#0F172A]">Deteksi Outlier (Metode IQR)</h2>
-            <span class="px-2.5 py-0.5 rounded-full bg-[#FFF7ED] border border-[#FED7AA] text-[#9A3412] text-xs font-bold">1,5 × IQR</span>
-          </div>
-          <p class="text-xs font-medium text-slate-600 mb-4">
-            Batas kewajaran perubahan persentase harian sebelum dikategorikan sebagai lonjakan ekstrem.
-          </p>
-
-          <div class="space-y-3">
-            {% for o in eda.outlier_summary %}
-            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
-              <div class="min-w-0">
-                <p class="text-sm font-extrabold text-[#0F172A] truncate">{{ o.komoditas }}</p>
-                <p class="text-xs font-medium text-slate-700 mt-0.5 tabular-nums">
-                  Batas normal: <span class="font-bold" style="color: #dc2626;">{{ o.lower_bound }}%</span> s.d. <span class="font-bold" style="color: #15803d;">{{ o.upper_bound }}%</span>
-                </p>
-              </div>
-              <div class="text-right shrink-0">
-                <span class="px-2.5 py-1 rounded-full bg-[#121418] text-white text-xs font-bold tabular-nums">
-                  {{ o.outlier_count }} hari
-                </span>
-                <p class="text-xs font-semibold text-slate-600 mt-1 tabular-nums">IQR: {{ o.iqr }}%</p>
-              </div>
+        <div class="space-y-2.5">
+          {% for o in eda.outlier_summary %}
+          <div class="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#ECEFF3] flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-xs sm:text-sm font-extrabold text-[#111827] truncate">{{ o.komoditas }}</p>
+              <p class="text-xs font-medium text-[#5B6675] mt-0.5 tabular-nums">
+                Batas normal: <span class="font-bold text-[#B42336]">{{ o.lower_bound }}%</span> s.d. <span class="font-bold text-[#0B7A53]">{{ o.upper_bound }}%</span>
+              </p>
             </div>
-            {% empty %}
-            <p class="text-xs font-medium text-slate-600 py-8 text-center">Data tidak tersedia untuk perhitungan IQR.</p>
-            {% endfor %}
+            <div class="text-right shrink-0">
+              <span class="px-2.5 py-1 rounded-lg bg-[#14191F] text-white text-xs font-bold tabular-nums">
+                {{ o.outlier_count }} hari
+              </span>
+              <p class="text-[11px] font-semibold text-[#5B6675] mt-1 tabular-nums">IQR: {{ o.iqr }}%</p>
+            </div>
           </div>
-        </div>
-
-        <div class="mt-4 pt-3 border-t border-slate-200 text-xs font-semibold text-slate-600 flex justify-between">
-          <span>Bawah: Q1 − 1,5×IQR</span>
-          <span>Atas: Q3 + 1,5×IQR</span>
+          {% empty %}
+          <p class="text-xs font-medium text-[#5B6675] py-8 text-center">Data tidak tersedia untuk perhitungan IQR.</p>
+          {% endfor %}
         </div>
       </div>
-    </div>
 
-    <div class="bento-card p-5">
-      <div class="mb-4">
-        <h2 class="text-base font-extrabold text-[#0F172A]">Statistik Deskriptif Variabel Utama</h2>
-        <p class="text-xs font-medium text-slate-600 mt-0.5">Ringkasan pemusatan dan sebaran data hasil pipeline Pandas.</p>
-      </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-xs sm:text-sm text-left tabular-nums">
-          <thead>
-            <tr class="text-xs font-bold uppercase tracking-wider text-slate-700 bg-slate-100 border-b border-slate-200">
-              <th class="py-3 px-3 rounded-tl-xl">Variabel</th>
-              <th class="py-3 px-3 text-right">Count</th>
-              <th class="py-3 px-3 text-right">Mean</th>
-              <th class="py-3 px-3 text-right">Std Dev</th>
-              <th class="py-3 px-3 text-right">Min</th>
-              <th class="py-3 px-3 text-right">Q1 (25%)</th>
-              <th class="py-3 px-3 text-right">Median (50%)</th>
-              <th class="py-3 px-3 text-right">Q3 (75%)</th>
-              <th class="py-3 px-3 text-right rounded-tr-xl">Max</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-200 font-medium text-slate-800">
-            {% for r in eda.desc_rows %}
-            <tr class="hover:bg-slate-50 transition">
-              <td class="py-3 px-3 font-bold text-[#0F172A]">{{ r.variable }}</td>
-              <td class="py-3 px-3 text-right text-slate-700">{{ r.count }}</td>
-              <td class="py-3 px-3 text-right font-bold text-[#0F172A]">{{ r.mean }}</td>
-              <td class="py-3 px-3 text-right text-slate-700">{{ r.std }}</td>
-              <td class="py-3 px-3 text-right text-slate-700">{{ r.min }}</td>
-              <td class="py-3 px-3 text-right text-slate-700">{{ r.q25 }}</td>
-              <td class="py-3 px-3 text-right font-extrabold text-[#0072B2]">{{ r.median }}</td>
-              <td class="py-3 px-3 text-right text-slate-700">{{ r.q75 }}</td>
-              <td class="py-3 px-3 text-right font-bold text-[#0F172A]">{{ r.max }}</td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
+      <div class="mt-4 pt-3 border-t border-[#E6EBF0] text-xs font-semibold text-[#5B6675] flex justify-between">
+        <span>Bawah: Q1 - 1,5×IQR</span>
+        <span>Atas: Q3 + 1,5×IQR</span>
       </div>
     </div>
+  </div>
 
-    <div class="bento-card p-5">
-      <div class="mb-4">
-        <h2 class="text-base font-extrabold text-[#0F172A]">15 Kejadian Lonjakan & Penurunan Harian Paling Ekstrem</h2>
-        <p class="text-xs font-medium text-slate-600 mt-0.5">Diurutkan berdasarkan magnitudo perubahan persentase harian terbesar di luar batas IQR.</p>
-      </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-xs sm:text-sm text-left tabular-nums">
-          <thead>
-            <tr class="text-xs font-bold uppercase tracking-wider text-slate-700 bg-slate-100 border-b border-slate-200">
-              <th class="py-3 px-3 rounded-tl-xl">Tanggal</th>
-              <th class="py-3 px-3">Komoditas</th>
-              <th class="py-3 px-3">Sektor</th>
-              <th class="py-3 px-3 text-right">Kurs USD/IDR</th>
-              <th class="py-3 px-3 text-right">Harga (USD)</th>
-              <th class="py-3 px-3 text-right rounded-tr-xl">Return Harian</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-200 font-medium text-slate-800">
-            {% for ev in eda.extreme_events %}
-            <tr class="hover:bg-slate-50 transition">
-              <td class="py-3 px-3 font-bold text-[#0F172A]">{{ ev.tanggal }}</td>
-              <td class="py-3 px-3 font-bold text-slate-800">{{ ev.komoditas }}</td>
-              <td class="py-3 px-3">
-                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {% if ev.kategori == 'Energi' %}bg-[#FFEDD5] text-[#9A3412]{% elif ev.kategori == 'Logam Mulia' or ev.kategori == 'Logam Industri' %}bg-[#E0F2FE] text-[#0369A1]{% else %}bg-[#CCFBF1] text-[#0F766E]{% endif %}">
-                  {{ ev.kategori }}
-                </span>
-              </td>
-              <td class="py-3 px-3 text-right text-slate-700">Rp {{ ev.kurs }}</td>
-              <td class="py-3 px-3 text-right text-slate-700">${{ ev.harga_usd }}</td>
-              <td class="py-3 px-3 text-right font-extrabold {% if ev.daily_return > 0 %}text-[#15803d]{% elif ev.daily_return < 0 %}text-[#dc2626]{% else %}text-slate-500{% endif %}">
-                {% if ev.daily_return > 0 %}▲ {% elif ev.daily_return < 0 %}▼ {% endif %}{{ ev.daily_return_fmt }}%
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
+  <div class="mk-bento-card p-5">
+    <div class="mb-4">
+      <h2 class="text-sm sm:text-base font-extrabold text-[#111827]">Statistik Deskriptif Variabel Utama</h2>
+      <p class="text-xs font-medium text-[#5B6675] mt-0.5">Ringkasan pemusatan dan sebaran data hasil pipeline Pandas.</p>
     </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-xs sm:text-sm text-left tabular-nums">
+        <thead>
+          <tr class="text-[11px] font-bold text-[#5B6675] bg-[#F3F5F8] border-b border-[#E6EBF0]">
+            <th sticky-header class="py-3 px-3 rounded-tl-xl">Variabel</th>
+            <th class="py-3 px-3 text-right">Count</th>
+            <th class="py-3 px-3 text-right">Mean</th>
+            <th class="py-3 px-3 text-right">Std Dev</th>
+            <th class="py-3 px-3 text-right">Min</th>
+            <th class="py-3 px-3 text-right">Q1 (25%)</th>
+            <th class="py-3 px-3 text-right">Median (50%)</th>
+            <th class="py-3 px-3 text-right">Q3 (75%)</th>
+            <th class="py-3 px-3 text-right rounded-tr-xl">Max</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-[#F0F2F5] font-medium text-[#111827]">
+          {% for r in eda.desc_rows %}
+          <tr class="hover:bg-[#F8FAFC] transition">
+            <td class="py-3 px-3 font-bold">{{ r.variable }}</td>
+            <td class="py-3 px-3 text-right text-[#5B6675]">{{ r.count }}</td>
+            <td class="py-3 px-3 text-right font-bold">{{ r.mean }}</td>
+            <td class="py-3 px-3 text-right text-[#5B6675]">{{ r.std }}</td>
+            <td class="py-3 px-3 text-right text-[#5B6675]">{{ r.min }}</td>
+            <td class="py-3 px-3 text-right text-[#5B6675]">{{ r.q25 }}</td>
+            <td class="py-3 px-3 text-right font-extrabold text-[#0B7A53]">{{ r.median }}</td>
+            <td class="py-3 px-3 text-right text-[#5B6675]">{{ r.q75 }}</td>
+            <td class="py-3 px-3 text-right font-bold">{{ r.max }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
 
-  </section>
+  <div class="mk-bento-card p-5">
+    <div class="mb-4">
+      <h2 class="text-sm sm:text-base font-extrabold text-[#111827]">15 Kejadian Lonjakan & Penurunan Harian Paling Ekstrem</h2>
+      <p class="text-xs font-medium text-[#5B6675] mt-0.5">Diurutkan berdasarkan magnitudo perubahan persentase harian terbesar di luar batas IQR.</p>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-xs sm:text-sm text-left tabular-nums">
+        <thead>
+          <tr class="text-[11px] font-bold text-[#5B6675] bg-[#F3F5F8] border-b border-[#E6EBF0]">
+            <th class="py-3 px-3 rounded-tl-xl">Tanggal</th>
+            <th class="py-3 px-3">Komoditas</th>
+            <th class="py-3 px-3">Sektor</th>
+            <th class="py-3 px-3 text-right">Kurs USD/IDR</th>
+            <th class="py-3 px-3 text-right">Harga (USD)</th>
+            <th class="py-3 px-3 text-right rounded-tr-xl">Return Harian</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-[#F0F2F5] font-medium text-[#111827]">
+          {% for ev in eda.extreme_events %}
+          <tr class="hover:bg-[#F8FAFC] transition">
+            <td class="py-3 px-3 font-bold">{{ ev.tanggal }}</td>
+            <td class="py-3 px-3 font-bold">{{ ev.komoditas }}</td>
+            <td class="py-3 px-3">
+              <span class="px-2.5 py-0.5 rounded-lg text-xs font-bold {% if ev.kategori == 'Energi' %}bg-[#FFF3E6] text-[#B45309]{% elif ev.kategori == 'Logam Mulia' or ev.kategori == 'Logam Industri' %}bg-[#EAF2FF] text-[#1D4ED8]{% else %}bg-[#E8F7F1] text-[#0B7A53]{% endif %}">
+                {{ ev.kategori }}
+              </span>
+            </td>
+            <td class="py-3 px-3 text-right text-[#5B6675]">Rp {{ ev.kurs }}</td>
+            <td class="py-3 px-3 text-right text-[#5B6675]">${{ ev.harga_usd }}</td>
+            <td class="py-3 px-3 text-right font-extrabold {% if ev.daily_return > 0 %}text-[#0B7A53]{% elif ev.daily_return < 0 %}text-[#B42336]{% else %}text-[#5B6675]{% endif %}">
+              {% if ev.daily_return > 0 %}↑ {% elif ev.daily_return < 0 %}↓ {% endif %}{{ ev.daily_return_fmt }}%
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
 </div>
 
-<div id="eda-fullscreen-modal"
-     role="dialog"
-     aria-modal="true"
-     aria-labelledby="eda-fullscreen-title"
-     onclick="if (event.target === this) closeEdaChartModal()"
-     class="hidden fixed inset-0 z-50 bg-slate-900/85 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
-  <div class="bg-white rounded-2xl w-full max-w-6xl h-[88vh] p-4 sm:p-6 shadow-2xl flex flex-col">
-    <div class="flex items-center justify-between gap-3 pb-3 mb-3 border-b border-slate-200 shrink-0">
+<div id="eda-fullscreen-modal" role="dialog" aria-modal="true" aria-labelledby="eda-fullscreen-title" onclick="if (event.target === this) closeEdaChartModal()" class="hidden fixed inset-0 z-50 bg-[#111827]/70 flex items-center justify-center p-2 sm:p-5">
+  <div class="bg-white rounded-2xl w-full max-w-6xl h-[88vh] p-4 sm:p-6 shadow-2xl flex flex-col border border-[#E6EBF0]">
+    <div class="flex items-center justify-between gap-3 pb-3 mb-3 border-b border-[#E6EBF0] shrink-0">
       <div class="min-w-0">
-        <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#F0F9FF] border border-[#BAE6FD] text-[#0369A1] text-xs font-bold mb-1">
+        <span class="inline-block px-2.5 py-0.5 rounded-lg bg-[#E8F7F1] text-[#0B7A53] text-xs font-bold mb-1">
           Tampilan Layar Penuh
         </span>
-        <h3 id="eda-fullscreen-title" class="text-base sm:text-lg font-extrabold text-[#0F172A] truncate">Matriks Korelasi Pearson</h3>
-        <p id="eda-fullscreen-subtitle" class="text-xs font-medium text-slate-600 truncate">Arahkan kursor ke setiap sel untuk melihat nilai koefisien korelasi.</p>
+        <h3 id="eda-fullscreen-title" class="text-base sm:text-lg font-extrabold text-[#111827] truncate">Matriks Korelasi Pearson</h3>
+        <p id="eda-fullscreen-subtitle" class="text-xs font-medium text-[#5B6675] truncate">Arahkan kursor ke setiap sel untuk melihat nilai koefisien korelasi.</p>
       </div>
-      <button type="button" onclick="closeEdaChartModal()"
-              class="px-4 py-2 rounded-full bg-[#121418] hover:bg-slate-800 text-white text-xs font-bold shrink-0 transition cursor-pointer">
+      <button type="button" onclick="closeEdaChartModal()" class="px-4 py-2 rounded-xl bg-[#14191F] hover:bg-[#0C1015] text-white text-xs font-bold shrink-0 transition">
         Tutup (Esc)
       </button>
     </div>
@@ -239,5 +172,6 @@
 </div>
 
 {{ eda.corr_matrix|json_script:"corr-data" }}
+<script src="{% static 'js/index/filter-sync.js' %}"></script>
 <script src="{% static 'js/eda.js' %}"></script>
 {% endblock %}

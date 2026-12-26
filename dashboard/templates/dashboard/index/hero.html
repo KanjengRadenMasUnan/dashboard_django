@@ -1,4 +1,5 @@
 {% load static %}
+<<<<<<< HEAD
   <section class="hero-dark-full" style="background-color: #121418; color: #f8fafc;">
 
     <div class="w-full px-4 lg:px-8 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b"
@@ -160,87 +161,94 @@
             Reset Semua
           </a>
         </div>
+=======
+{% load filter_tags %}
+<div class="mk-card p-5 flex-1 flex flex-col">
+  <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-[#E6EBF0]">
+    <div class="flex items-center gap-3 min-w-0">
+      {% if active_meta.image %}
+        <img src="{% static active_meta.image %}" alt="{{ filters.komoditas }}" width="44" height="44" class="w-11 h-11 rounded-full object-cover border border-[#E6EBF0] shrink-0" />
+      {% else %}
+        <div class="w-11 h-11 rounded-full bg-[#14191F] text-white flex items-center justify-center font-extrabold text-xs shrink-0">
+          {{ active_meta.symbol|default:active_meta.ticker }}
+        </div>
+      {% endif %}
+      <div class="min-w-0">
+        <h2 class="text-base sm:text-lg font-extrabold text-[#111827] tracking-tight truncate">
+          {% if filters.komoditas == 'Semua' %}Semua Komoditas Global{% else %}{{ filters.komoditas }}{% endif %}
+        </h2>
+        <p class="text-xs font-medium text-[#5B6675] truncate">
+          {{ active_meta.ticker }} • {{ active_meta.exchange }} • {{ filters.kategori }}
+        </p>
+      </div>
+    </div>
+
+    <div class="sm:text-right tabular-nums shrink-0">
+      <div class="flex sm:justify-end items-center gap-2">
+        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold {% if kpis.harga_change_pct > 0 %}bg-[#E8F7F1] text-[#0B7A53]{% elif kpis.harga_change_pct < 0 %}bg-[#FDECEE] text-[#B42336]{% else %}bg-[#F3F5F8] text-[#5B6675]{% endif %}">
+          {{ kpis.harga_change_pct_fmt }}%{% if kpis.harga_change_pct > 0 %} ↑{% elif kpis.harga_change_pct < 0 %} ↓{% endif %}
+        </span>
+        <span class="text-xl sm:text-2xl font-extrabold text-[#111827] tracking-tight">
+          {% if kpis.is_multi_commodity %}{{ kpis.latest_norm_index_fmt }}{% else %}Rp {{ kpis.latest_harga_idr_fmt }}{% endif %}
+        </span>
+      </div>
+      <p class="text-[11px] font-medium text-[#5B6675] mt-0.5">
+        {% if kpis.is_multi_commodity %}Indeks Gabungan (Awal = 100){% else %}Harga USD: ${{ kpis.latest_harga_usd_fmt }}{% endif %} • Update {{ filters.end_date }}
+      </p>
+    </div>
+  </div>
+
+  <div class="flex flex-wrap items-center justify-between gap-2.5 py-3.5">
+    <div class="flex flex-wrap items-center gap-1" role="navigation" aria-label="Pilih rentang waktu grafik">
+      <a href="{% filter_query filters range='1M' %}" class="px-3 py-1 rounded-full text-xs font-bold transition {% if filters.range_key == '1M' %}bg-[#14191F] text-white{% else %}text-[#5B6675] hover:text-[#111827] hover:bg-[#F3F5F8]{% endif %}">1 Bulan</a>
+      <a href="{% filter_query filters range='3M' %}" class="px-3 py-1 rounded-full text-xs font-bold transition {% if filters.range_key == '3M' %}bg-[#14191F] text-white{% else %}text-[#5B6675] hover:text-[#111827] hover:bg-[#F3F5F8]{% endif %}">3 Bulan</a>
+      <a href="{% filter_query filters range='6M' %}" class="px-3 py-1 rounded-full text-xs font-bold transition {% if filters.range_key == '6M' %}bg-[#14191F] text-white{% else %}text-[#5B6675] hover:text-[#111827] hover:bg-[#F3F5F8]{% endif %}">6 Bulan</a>
+      <a href="{% filter_query filters range='1Y' %}" class="px-3 py-1 rounded-full text-xs font-bold transition {% if filters.range_key == '1Y' %}bg-[#14191F] text-white{% else %}text-[#5B6675] hover:text-[#111827] hover:bg-[#F3F5F8]{% endif %}">1 Tahun</a>
+      <a href="{% filter_query filters range='3Y' %}" class="px-3 py-1 rounded-full text-xs font-bold transition {% if filters.range_key == '3Y' %}bg-[#14191F] text-white{% else %}text-[#5B6675] hover:text-[#111827] hover:bg-[#F3F5F8]{% endif %}">3 Tahun</a>
+      <a href="{% filter_query filters range='ALL' %}" class="px-3 py-1 rounded-full text-xs font-bold transition {% if filters.range_key == 'ALL' %}bg-[#14191F] text-white{% else %}text-[#5B6675] hover:text-[#111827] hover:bg-[#F3F5F8]{% endif %}">Semua</a>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <form method="get" class="inline-flex items-center">
+        <input type="hidden" name="kategori" value="{{ filters.kategori }}" />
+        <input type="hidden" name="komoditas" value="{{ filters.komoditas }}" />
+        <select name="tahun" aria-label="Pilih filter tahun" onchange="this.form.submit()" class="h-8 px-2.5 rounded-lg border border-[#D5DCE4] text-xs font-bold text-[#111827] bg-white">
+          <option value="Semua" {% if filters.range_key != 'YEAR' %}selected{% endif %}>Semua Tahun</option>
+          {% for th in filters.tahun_list %}
+            <option value="{{ th }}" {% if filters.tahun == th %}selected{% endif %}>Tahun {{ th }}</option>
+          {% endfor %}
+        </select>
+>>>>>>> 7c3d3de05df0e41789c8fc1ff15666d95ce603ce
       </form>
+
+      <button type="button" id="btn-reset-zoom-main" onclick="resetChartZoom('chart-overview-main')" class="hidden h-8 px-2.5 rounded-lg border border-[#D5DCE4] bg-white hover:bg-[#F3F5F8] text-xs font-bold text-[#111827] transition">
+        Reset Zoom
+      </button>
+
+      <button type="button" onclick="openChartModal('chart-overview-main', heroModalTitle, heroModalSubtitle)" class="h-8 px-2.5 rounded-lg border border-[#D5DCE4] bg-white hover:bg-[#F3F5F8] text-xs font-bold text-[#5B6675] hover:text-[#111827] inline-flex items-center gap-1 transition">
+        <span>Layar Penuh</span>
+        <span aria-hidden="true">⛶</span>
+      </button>
     </div>
+  </div>
 
-    <div class="w-full px-4 lg:px-8 py-3.5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-
-      <div class="hero-stat-panel lg:col-span-3 p-3.5 flex flex-col justify-between tabular-nums"
-           style="background-color: #171a21; border-color: #262b36;">
-        <div class="space-y-2 text-xs">
-          {% if kpis.is_multi_commodity %}
-          <div class="flex items-center justify-between gap-2 pb-1.5 border-b" style="border-color: #242934;">
-            <span class="text-slate-400 font-medium">Indeks Gabungan</span>
-            <span class="text-white font-extrabold">{{ kpis.latest_norm_index_fmt }}</span>
-          </div>
-          <div class="flex items-center justify-between gap-2 pb-1.5 border-b" style="border-color: #242934;">
-            <span class="text-slate-400 font-medium">Rata-rata Indeks</span>
-            <span class="text-white font-bold">{{ kpis.avg_norm_index_fmt }}</span>
-          </div>
-          {% else %}
-          <div class="flex items-center justify-between gap-2 pb-1.5 border-b" style="border-color: #242934;">
-            <span class="text-slate-400 font-medium">Harga Konversi IDR</span>
-            <span class="text-white font-extrabold">Rp {{ kpis.latest_harga_idr_fmt }}</span>
-          </div>
-          <div class="flex items-center justify-between gap-2 pb-1.5 border-b" style="border-color: #242934;">
-            <span class="text-slate-400 font-medium">Harga Global (USD)</span>
-            <span class="text-white font-bold">${{ kpis.latest_harga_usd_fmt }}</span>
-          </div>
-          {% endif %}
-          <div class="flex items-center justify-between gap-2 pb-1.5 border-b" style="border-color: #242934;">
-            <span class="text-slate-400 font-medium">Rata-rata Kurs</span>
-            <span class="text-white font-bold">Rp {{ kpis.avg_kurs_fmt }}</span>
-          </div>
-          <div class="flex items-center justify-between gap-2 pb-1.5 border-b" style="border-color: #242934;">
-            <span class="text-slate-400 font-medium">Perubahan Kurs</span>
-            <span class="font-extrabold {% if kpis.kurs_change_pct > 0 %}text-[#fb923c]{% elif kpis.kurs_change_pct < 0 %}text-[#38bdf8]{% else %}text-slate-300{% endif %}">
-              {{ kpis.kurs_change_pct_fmt }}%
-            </span>
-          </div>
-          <div class="flex items-center justify-between gap-2 pb-1.5 border-b" style="border-color: #242934;">
-            <span class="text-slate-400 font-medium">Volatilitas Puncak</span>
-            <span class="text-white font-bold">{{ kpis.max_volatility_pct_fmt }}%</span>
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-slate-400 font-medium">r Level / Return</span>
-            <span class="font-extrabold" style="color: #38bdf8;">{{ kpis.corr_pearson_fmt }} <span class="text-slate-400 font-bold">/ {{ kpis.corr_return_pearson_fmt }}</span></span>
-          </div>
-        </div>
-
-        <div class="mt-3 pt-2.5 border-t space-y-1.5" style="border-color: #242934;">
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-semibold">
-            <span class="inline-flex items-center gap-1.5" style="color: #38bdf8;">
-              <span class="w-3.5 h-0.5 border-t-2 border-dashed inline-block" style="border-color: #38bdf8;"></span>
-              Kurs USD/IDR (Kiri)
-            </span>
-            <span class="inline-flex items-center gap-1.5 text-slate-100">
-              <span class="w-3.5 h-0.5 inline-block" style="background-color: #f8fafc;"></span>
-              Harga/Indeks (Kanan)
-            </span>
-          </div>
-          <p class="text-[11px] font-medium text-slate-400">
-            Periode: <span class="text-slate-200 font-semibold">{{ filters.start_date }} – {{ filters.end_date }}</span>
-          </p>
-          <p class="text-[11px] font-medium text-slate-400">
-            Berita Tersimpan: <span class="text-slate-200 font-semibold">{{ total_news_count }} artikel</span>
-          </p>
-          <p class="text-[11px] font-medium text-slate-400">
-            Scroll pada grafik untuk zoom hingga per hari • Geser untuk pan • Klik 2x untuk reset
-          </p>
-        </div>
-      </div>
-
-      <div class="lg:col-span-9 flex flex-col justify-center">
-        <div id="chart-overview-main"
-             role="button"
-             tabindex="0"
-             aria-label="Perbesar grafik utama ke layar penuh"
-             onclick="if (!event.target.closest('.legend') && !shouldSuppressChartModalClick('chart-overview-main')) openChartModal('chart-overview-main', heroModalTitle, heroModalSubtitle)"
-             onkeydown="if ((event.key === 'Enter' || event.key === ' ') && !shouldSuppressChartModalClick('chart-overview-main')) { event.preventDefault(); openChartModal('chart-overview-main', heroModalTitle, heroModalSubtitle); }"
-             title="Klik grafik untuk memperbesar layar penuh"
-             class="w-full h-60 sm:h-64 xl:h-[260px] cursor-zoom-in"></div>
-      </div>
-
+  <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium text-[#5B6675] mb-2">
+    <div class="flex flex-wrap items-center gap-4">
+      <span class="inline-flex items-center gap-1.5">
+        <span class="w-3 h-0.5 bg-[#0F9D6B] rounded-full inline-block"></span>
+        {% if kpis.is_multi_commodity %}Indeks Komoditas (Sumbu Kanan){% else %}Harga {{ filters.komoditas }} IDR (Sumbu Kanan){% endif %}
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="w-3 h-0.5 border-t-2 border-dashed border-[#2563EB] inline-block"></span>
+        Kurs USD/IDR (Sumbu Kiri)
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="w-2.5 h-2.5 rounded-xs bg-[#CBD5E1]/70 inline-block"></span>
+        Volatilitas Harian (%)
+      </span>
     </div>
+    <span class="hidden sm:inline">Scroll zoom tanggal, geser kiri/kanan</span>
+  </div>
 
-  </section>
+  <div id="chart-overview-main" role="button" tabindex="0" aria-label="Perbesar grafik utama ke layar penuh" onclick="if (!event.target.closest('.legend') && !shouldSuppressChartModalClick('chart-overview-main')) openChartModal('chart-overview-main', heroModalTitle, heroModalSubtitle)" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openChartModal('chart-overview-main', heroModalTitle, heroModalSubtitle); }" title="Klik grafik untuk memperbesar layar penuh" class="w-full h-[330px] sm:h-[370px] cursor-zoom-in"></div>
+</div>

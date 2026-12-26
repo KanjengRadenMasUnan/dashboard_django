@@ -292,8 +292,8 @@ def build_charts_payload(
         }
         empty_dual_axis = {
             "dates": [],
-            "axis_start": axis_start_dt.strftime("%Y-%m-%d") if axis_start_dt else "",
-            "axis_end": axis_end_dt.strftime("%Y-%m-%d") if axis_end_dt else "",
+            "axis_start": axis_start_dt.strftime("%Y-%m-%d") if axis_start_dt is not None and not pd.isna(axis_start_dt) else "",
+            "axis_end": axis_end_dt.strftime("%Y-%m-%d") if axis_end_dt is not None and not pd.isna(axis_end_dt) else "",
             "x_tickvals": [],
             "x_ticktext": [],
             "kurs": [],

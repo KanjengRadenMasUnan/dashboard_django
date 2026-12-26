@@ -1,95 +1,86 @@
 {% load static %}
-      <div class="bento-card p-4 lg:col-span-4 flex flex-col justify-between">
-        <div>
-          <div class="flex items-center justify-between gap-2 mb-3">
-            <h2 class="text-sm sm:text-base font-extrabold text-[#0F172A]">Observasi Pasar</h2>
-            <a href="{% url 'export_csv' %}{% if filters.start_date %}?start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
-               class="px-3 py-1 rounded-full text-white text-[11px] font-bold inline-flex items-center gap-1.5 transition"
-               style="background-color: #121418;">
-              <span>Unduh CSV</span>
-              <span class="w-3.5 h-3.5 rounded-full bg-white/20 flex items-center justify-center text-[9px]">›</span>
-            </a>
+{% load filter_tags %}
+<div class="mk-card p-5 flex-1 flex flex-col justify-between">
+  <div>
+    <div class="flex items-center justify-between gap-2 mb-3.5">
+      <h2 class="text-sm sm:text-base font-extrabold text-[#111827]">Observasi Pasar</h2>
+      <a href="{% url 'export_csv' %}{% filter_query filters %}" title="Unduh dataset CSV terfilter" class="px-2.5 py-1 rounded-lg border border-[#E6EBF0] bg-[#F8FAFC] hover:bg-[#EAEFF4] text-[11px] font-bold text-[#111827] inline-flex items-center gap-1 transition">
+        <span>Unduh CSV</span>
+      </a>
+    </div>
+
+    <div class="grid grid-cols-2 bg-[#F3F5F8] p-1 rounded-xl text-xs font-bold mb-3">
+      <button type="button" id="btn-obs-recent" onclick="switchObsTab('recent')" class="py-1.5 rounded-lg bg-white text-[#111827] shadow-2xs transition">
+        Data Terbaru
+      </button>
+      <button type="button" id="btn-obs-extreme" onclick="switchObsTab('extreme')" class="py-1.5 rounded-lg text-[#5B6675] hover:text-[#111827] transition">
+        Lonjakan Ekstrem
+      </button>
+    </div>
+
+    <div id="obs-list-recent" class="divide-y divide-[#F0F2F5] tabular-nums">
+      {% for row in recent_rows %}
+        <button type="button" onclick="openNewsAnalysisModal('{{ row.komoditas|escapejs }}', '{{ row.tanggal_iso }}')" class="w-full text-left py-2.5 first:pt-1 last:pb-1 flex items-center justify-between gap-3 hover:bg-[#F8FAFC] px-1.5 rounded-xl transition">
+          <div class="flex items-center gap-2.5 min-w-0">
+            {% if row.image %}
+              <img src="{% static row.image %}" alt="{{ row.komoditas }}" width="36" height="36" class="w-9 h-9 rounded-full object-cover border border-[#E6EBF0] shrink-0" />
+            {% else %}
+              <div class="w-9 h-9 rounded-full bg-[#14191F] text-white flex items-center justify-center font-extrabold text-[10px] shrink-0">
+                {{ row.ticker|slice:":2" }}
+              </div>
+            {% endif %}
+            <div class="min-w-0">
+              <p class="text-xs font-extrabold text-[#111827] truncate">{{ row.ticker }}</p>
+              <p class="text-[11px] font-medium text-[#5B6675] truncate">{{ row.komoditas }} • {{ row.tanggal }}</p>
+            </div>
           </div>
 
-          <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-full border border-slate-200/80 text-xs font-bold mb-2.5">
-            <button type="button" id="btn-obs-recent" onclick="switchObsTab('recent')"
-                    class="py-1 rounded-full bg-white text-[#0F172A] shadow-2xs transition cursor-pointer">
-              Data Terbaru
-            </button>
-            <button type="button" id="btn-obs-extreme" onclick="switchObsTab('extreme')"
-                    class="py-1 rounded-full text-slate-600 hover:text-[#0F172A] transition cursor-pointer">
-              Lonjakan Ekstrem
-            </button>
+          <div class="text-right shrink-0">
+            <p class="text-xs font-extrabold text-[#111827]">Rp {{ row.harga_idr }}</p>
+            <p class="text-[11px] font-bold {% if row.daily_return > 0 %}text-[#0B7A53]{% elif row.daily_return < 0 %}text-[#B42336]{% else %}text-[#5B6675]{% endif %}">
+              {{ row.daily_return_fmt }}%
+            </p>
+          </div>
+        </button>
+      {% empty %}
+        <p class="py-10 text-center text-xs font-medium text-[#5B6675]">Belum ada data observasi pada rentang ini.</p>
+      {% endfor %}
+    </div>
+
+    <div id="obs-list-extreme" class="hidden divide-y divide-[#F0F2F5] tabular-nums">
+      {% for row in extreme_rows %}
+        <button type="button" onclick="openNewsAnalysisModal('{{ row.komoditas|escapejs }}', '{{ row.tanggal_iso }}')" class="w-full text-left py-2.5 first:pt-1 last:pb-1 flex items-center justify-between gap-3 hover:bg-[#F8FAFC] px-1.5 rounded-xl transition">
+          <div class="flex items-center gap-2.5 min-w-0">
+            {% if row.image %}
+              <img src="{% static row.image %}" alt="{{ row.komoditas }}" width="36" height="36" class="w-9 h-9 rounded-full object-cover border border-[#E6EBF0] shrink-0" />
+            {% else %}
+              <div class="w-9 h-9 rounded-full bg-[#14191F] text-white flex items-center justify-center font-extrabold text-[10px] shrink-0">
+                {{ row.ticker|slice:":2" }}
+              </div>
+            {% endif %}
+            <div class="min-w-0">
+              <p class="text-xs font-extrabold text-[#111827] truncate">{{ row.ticker }}</p>
+              <p class="text-[11px] font-medium text-[#5B6675] truncate">{{ row.komoditas }} • {{ row.tanggal }}</p>
+            </div>
           </div>
 
-          <div id="obs-list-recent" class="divide-y divide-slate-100 tabular-nums">
-            {% for row in recent_rows %}
-            <button type="button"
-                    onclick="openNewsAnalysisModal('{{ row.komoditas|escapejs }}', '{{ row.tanggal_iso }}')"
-                    class="w-full text-left py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-3 hover:bg-slate-50 rounded-lg transition cursor-pointer">
-              <div class="flex items-center gap-2.5 min-w-0">
-                {% if row.image %}
-                  <img src="{% static row.image %}" alt="{{ row.komoditas }}"
-                       class="w-8 h-8 rounded-lg object-cover border border-slate-200 shrink-0" />
-                {% else %}
-                  <div class="w-8 h-8 rounded-lg bg-[#121418] text-[#38BDF8] flex items-center justify-center font-extrabold text-[10px] shrink-0">
-                    {{ row.ticker|slice:":3" }}
-                  </div>
-                {% endif %}
-                <div class="min-w-0">
-                  <p class="text-xs font-extrabold text-[#0F172A] truncate">{{ row.komoditas }}</p>
-                  <p class="text-[10px] font-medium text-slate-500">{{ row.ticker }} • {{ row.tanggal }}</p>
-                </div>
-              </div>
-
-              <div class="text-right shrink-0">
-                <p class="text-xs font-extrabold text-[#0F172A]">Rp {{ row.harga_idr }}</p>
-                <p class="text-[10px] font-bold {% if row.daily_return > 0 %}text-[#15803d]{% elif row.daily_return < 0 %}text-[#dc2626]{% else %}text-slate-500{% endif %}">
-                  ${{ row.harga_usd }} ({{ row.daily_return_fmt }}%)
-                </p>
-              </div>
-            </button>
-            {% empty %}
-            <p class="py-6 text-center text-xs font-medium text-slate-500">Belum ada data observasi.</p>
-            {% endfor %}
+          <div class="text-right shrink-0">
+            <p class="text-xs font-extrabold {% if row.daily_return > 0 %}text-[#0B7A53]{% elif row.daily_return < 0 %}text-[#B42336]{% else %}text-[#5B6675]{% endif %}">
+              {{ row.daily_return_fmt }}%
+            </p>
+            <p class="text-[11px] font-medium text-[#5B6675]">Rp {{ row.harga_idr }}</p>
           </div>
+        </button>
+      {% empty %}
+        <p class="py-10 text-center text-xs font-medium text-[#5B6675]">Belum ada data volatilitas pada rentang ini.</p>
+      {% endfor %}
+    </div>
+  </div>
 
-          <div id="obs-list-extreme" class="hidden divide-y divide-slate-100 tabular-nums">
-            {% for row in extreme_rows %}
-            <button type="button"
-                    onclick="openNewsAnalysisModal('{{ row.komoditas|escapejs }}', '{{ row.tanggal_iso }}')"
-                    class="w-full text-left py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-3 hover:bg-slate-50 rounded-lg transition cursor-pointer">
-              <div class="flex items-center gap-2.5 min-w-0">
-                {% if row.image %}
-                  <img src="{% static row.image %}" alt="{{ row.komoditas }}"
-                       class="w-8 h-8 rounded-lg object-cover border border-slate-200 shrink-0" />
-                {% else %}
-                  <div class="w-8 h-8 rounded-lg bg-[#121418] text-[#38BDF8] flex items-center justify-center font-extrabold text-[10px] shrink-0">
-                    {{ row.ticker|slice:":3" }}
-                  </div>
-                {% endif %}
-                <div class="min-w-0">
-                  <p class="text-xs font-extrabold text-[#0F172A] truncate">{{ row.komoditas }}</p>
-                  <p class="text-[10px] font-medium text-slate-500">{{ row.ticker }} • {{ row.tanggal }}</p>
-                </div>
-              </div>
-
-              <div class="text-right shrink-0">
-                <p class="text-xs font-extrabold {% if row.daily_return > 0 %}text-[#15803d]{% elif row.daily_return < 0 %}text-[#dc2626]{% else %}text-slate-500{% endif %}">
-                  {{ row.daily_return_fmt }}%
-                </p>
-                <p class="text-[10px] font-medium text-slate-500">Rp {{ row.harga_idr }}</p>
-              </div>
-            </button>
-            {% empty %}
-            <p class="py-6 text-center text-xs font-medium text-slate-500">Belum ada data volatilitas.</p>
-            {% endfor %}
-          </div>
-        </div>
-
-        <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px]">
-          <span class="font-medium text-slate-500">Klik baris untuk analisis pemicu berita</span>
-          <a href="{% url 'insight' %}{% if filters.start_date %}?start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
-             class="font-extrabold text-[#0072B2] hover:underline">Lihat Insight →</a>
-        </div>
-      </div>
+  <div class="mt-4 pt-3 border-t border-[#E6EBF0] flex items-center justify-between text-[11px]">
+    <span class="font-medium text-[#5B6675]">Klik baris untuk analisis berita</span>
+    <a href="{% url 'insight' %}{% filter_query filters %}" class="font-bold text-[#0F9D6B] hover:text-[#0B7A53] hover:underline">
+      Lihat Insight
+    </a>
+  </div>
+</div>

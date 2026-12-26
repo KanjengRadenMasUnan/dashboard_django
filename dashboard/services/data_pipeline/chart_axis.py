@@ -66,11 +66,13 @@ _MONTH_NAMES_ID = {
     12: "Des",
 }
 _RANGE_LABELS = {
+    "1W": "1 Minggu",
     "1M": "1 Bulan",
     "3M": "3 Bulan",
     "6M": "6 Bulan",
     "1Y": "1 Tahun",
     "3Y": "3 Tahun",
+    "5Y": "5 Tahun",
     "ALL": "Semua Data",
     "YEAR": "Tahun Tertentu",
     "CUSTOM": "Rentang Kustom",
@@ -126,9 +128,9 @@ def _should_use_calendar_yoy(
     rk = (range_key or "ALL").upper()
     if rk in ("ALL", "YEAR"):
         return True
-    if rk in ("1M", "3M", "6M", "1Y"):
+    if rk in ("1W", "1M", "3M", "6M", "1Y"):
         return False
-    if rk in ("3Y", "CUSTOM"):
+    if rk in ("3Y", "5Y", "CUSTOM"):
         if (end_norm - start_norm).days >= 700:
             return True
         if start_norm.month == 1 and start_norm.day == 1 and end_norm.month == 12 and end_norm.day == 31:

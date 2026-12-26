@@ -4,128 +4,293 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{% block title %}MacroKurs — Analitik Nilai Tukar & Komoditas{% endblock %}</title>
+  <title>{% block title %}MacroKurs: Analitik Nilai Tukar & Komoditas{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="{% static 'css/output.css' %}" />
   <script src="{% static 'js/plotly.min.js' %}"></script>
 </head>
-<body class="bg-[#F1F5F9] text-[#0F172A] w-full min-h-screen flex flex-col">
+<body class="w-full min-h-screen flex bg-[#F4F6F9] text-[#111827] transition-colors duration-700">
 
-  <header class="navbar-dark-full sticky top-0 z-30" style="background-color: #121418; color: #f8fafc;">
-    <div class="w-full px-4 lg:px-8 h-14 flex items-center justify-between gap-4">
+  <div id="sidebar-backdrop" class="hidden fixed inset-0 z-40 bg-[#111827]/40 lg:hidden" aria-hidden="true"></div>
 
-      <a href="{% url 'index' %}" class="flex items-center gap-2.5 shrink-0">
-        <div class="w-8 h-8 rounded-xl bg-white text-[#121418] flex items-center justify-center font-extrabold text-sm tracking-tight"
-             style="background-color: #ffffff; color: #121418;">
-          M
-        </div>
-        <span class="text-base font-extrabold tracking-tight text-white">
-          Macro<span class="text-[#38BDF8]" style="color: #38bdf8;">Kurs</span>
-        </span>
-      </a>
-
-      <nav aria-label="Navigasi utama" class="hidden md:flex items-center gap-1.5">
-        <a href="{% url 'index' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
-           class="px-4 py-1.5 rounded-full text-xs font-bold transition {% if active_page == 'dashboard' %}bg-white text-[#121418] shadow-xs{% else %}text-slate-400 hover:text-white{% endif %}"
-           {% if active_page == 'dashboard' %}aria-current="page" style="background-color: #ffffff; color: #121418;"{% endif %}>
-          Dashboard
-        </a>
-        <a href="{% url 'eda' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
-           class="px-4 py-1.5 rounded-full text-xs font-bold transition {% if active_page == 'eda' %}bg-white text-[#121418] shadow-xs{% else %}text-slate-400 hover:text-white{% endif %}"
-           {% if active_page == 'eda' %}aria-current="page" style="background-color: #ffffff; color: #121418;"{% endif %}>
-          Analisis EDA
-        </a>
-        <a href="{% url 'insight' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
-           class="px-4 py-1.5 rounded-full text-xs font-bold transition {% if active_page == 'insight' %}bg-white text-[#121418] shadow-xs{% else %}text-slate-400 hover:text-white{% endif %}"
-           {% if active_page == 'insight' %}aria-current="page" style="background-color: #ffffff; color: #121418;"{% endif %}>
-          Insight
-        </a>
-        <a href="{% url 'about' %}"
-           class="px-4 py-1.5 rounded-full text-xs font-bold transition {% if active_page == 'about' %}bg-white text-[#121418] shadow-xs{% else %}text-slate-400 hover:text-white{% endif %}"
-           {% if active_page == 'about' %}aria-current="page" style="background-color: #ffffff; color: #121418;"{% endif %}>
-          Tentang Data
-        </a>
-      </nav>
-
-      <div class="flex items-center gap-2 shrink-0">
-        <a href="{% url 'export_pdf' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
-           title="Unduh Laporan PDF"
-           class="px-3 py-1.5 rounded-full border border-[#2A2F3B] text-slate-200 hover:text-white text-xs font-bold transition"
-           style="background-color: #1b1f27; border-color: #2a2f3b;">
-          PDF
-        </a>
-        <div class="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full border border-[#2A2F3B]"
-             style="background-color: #1b1f27; border-color: #2a2f3b;">
-          <div class="w-6 h-6 rounded-full text-white text-[11px] font-extrabold flex items-center justify-center uppercase"
-               style="background-color: #0072b2;">
-            {{ request.user.username|slice:":1" }}
+  <aside id="app-sidebar" aria-label="Menu navigasi" class="mk-sidebar fixed lg:sticky top-0 left-0 z-50 lg:z-20 h-screen w-[248px] shrink-0 flex flex-col justify-between px-4 py-5 overflow-y-auto transition-transform duration-200 -translate-x-full lg:translate-x-0">
+    <div class="space-y-5">
+      <div class="flex items-center justify-between px-1">
+        <a href="{% url 'index' %}" class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-full bg-[#14191F] text-white flex items-center justify-center font-extrabold text-xs shrink-0">
+            M
           </div>
-          <span class="text-xs font-bold text-slate-200 hidden sm:inline">{{ request.user.username }}</span>
+          <span class="text-base font-extrabold tracking-tight text-[#111827] truncate">
+            Macro<span class="text-[#0F9D6B]">Kurs</span>
+          </span>
+        </a>
+        <button id="mobile-sidebar-close" type="button" aria-label="Tutup menu navigasi" class="lg:hidden w-9 h-9 rounded-lg border border-[#E6EBF0] text-[#5B6675] hover:text-[#111827] flex items-center justify-center text-sm font-bold">
+          ✕
+        </button>
+      </div>
+
+      <div class="mk-kurs-card p-4 relative overflow-hidden">
+        <div class="relative z-10">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-medium text-slate-300">Kurs Spot USD/IDR</span>
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold tabular-nums {% if global_kurs_direction == 'up' %}bg-[#0F9D6B]/20 text-[#6EE7B7]{% elif global_kurs_direction == 'down' %}bg-[#D63B4D]/25 text-[#FDA4AF]{% else %}bg-white/10 text-slate-200{% endif %}">
+              {{ global_kurs_change_pct_fmt }}%{% if global_kurs_direction == 'up' %} ↑{% elif global_kurs_direction == 'down' %} ↓{% endif %}
+            </span>
+          </div>
+          <p class="text-xl font-extrabold text-white tracking-tight mt-1.5 tabular-nums">
+            Rp {{ global_latest_kurs }}
+          </p>
+          <p class="text-[11px] text-slate-400 mt-1 tabular-nums">
+            {{ global_kurs_status }} • {{ global_latest_date }}
+          </p>
         </div>
-        <form method="post" action="{% url 'logout' %}" class="inline-flex">
-          {% csrf_token %}
-          <button type="submit" title="Keluar"
-                  class="px-3 py-1.5 rounded-full border border-[#2A2F3B] text-xs font-bold text-slate-300 hover:text-rose-200 transition cursor-pointer"
-                  style="background-color: #1b1f27; border-color: #2a2f3b;">
-            Keluar
+      </div>
+
+      <nav aria-label="Navigasi utama" class="space-y-1">
+        <a href="{% url 'index' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}" class="mk-nav-item {% if active_page == 'dashboard' %}mk-nav-item-active{% else %}mk-nav-item-inactive{% endif %}" {% if active_page == 'dashboard' %}aria-current="page"{% endif %}>
+          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0">
+            <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+          </svg>
+          <span>Dashboard</span>
+        </a>
+
+        <a href="{% url 'eda' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}" class="mk-nav-item {% if active_page == 'eda' %}mk-nav-item-active{% else %}mk-nav-item-inactive{% endif %}" {% if active_page == 'eda' %}aria-current="page"{% endif %}>
+          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0">
+            <path d="M4 20V10"></path>
+            <path d="M10 20V4"></path>
+            <path d="M16 20v-6"></path>
+            <path d="M22 20v-9"></path>
+          </svg>
+          <span>Analisis EDA</span>
+        </a>
+
+        <a href="{% url 'insight' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}" class="mk-nav-item {% if active_page == 'insight' %}mk-nav-item-active{% else %}mk-nav-item-inactive{% endif %}" {% if active_page == 'insight' %}aria-current="page"{% endif %}>
+          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="8" y1="13" x2="16" y2="13"></line>
+            <line x1="8" y1="17" x2="13" y2="17"></line>
+          </svg>
+          <span>Insight & Berita</span>
+          {% if global_total_news %}
+            <span class="ml-auto px-1.5 py-0.5 rounded-md bg-[#F3F5F8] text-[#5B6675] text-[10px] font-bold tabular-nums">{{ global_total_news }}</span>
+          {% endif %}
+        </a>
+
+        <div>
+          <button id="nav-commodity-toggle" type="button" aria-expanded="true" aria-controls="nav-commodity-submenu" class="w-full mk-nav-item mk-nav-item-inactive justify-between">
+            <span class="flex items-center gap-3 min-w-0">
+              <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0">
+                <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+                <polyline points="16 7 22 7 22 13"></polyline>
+              </svg>
+              <span class="truncate">Komoditas</span>
+            </span>
+            <svg id="nav-commodity-chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 transition-transform rotate-180">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
           </button>
-        </form>
-      </div>
-    </div>
 
-    <nav aria-label="Navigasi mobile"
-         class="flex md:hidden items-center gap-1.5 overflow-x-auto px-4 py-2 border-t border-[#222630]"
-         style="background-color: #161920; border-color: #222630;">
-      <a href="{% url 'index' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
-         class="px-3.5 py-1 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'dashboard' %}bg-white text-[#121418]{% else %}text-slate-300{% endif %}"
-         {% if active_page == 'dashboard' %}aria-current="page" style="background-color: #ffffff; color: #121418;"{% else %}style="background-color: #1b1f27;"{% endif %}>
-        Dashboard
-      </a>
-      <a href="{% url 'eda' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
-         class="px-3.5 py-1 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'eda' %}bg-white text-[#121418]{% else %}text-slate-300{% endif %}"
-         {% if active_page == 'eda' %}aria-current="page" style="background-color: #ffffff; color: #121418;"{% else %}style="background-color: #1b1f27;"{% endif %}>
-        Analisis EDA
-      </a>
-      <a href="{% url 'insight' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
-         class="px-3.5 py-1 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'insight' %}bg-white text-[#121418]{% else %}text-slate-300{% endif %}"
-         {% if active_page == 'insight' %}aria-current="page" style="background-color: #ffffff; color: #121418;"{% else %}style="background-color: #1b1f27;"{% endif %}>
-        Insight
-      </a>
-      <a href="{% url 'about' %}"
-         class="px-3.5 py-1 rounded-full text-xs font-bold shrink-0 transition {% if active_page == 'about' %}bg-white text-[#121418]{% else %}text-slate-300{% endif %}"
-         {% if active_page == 'about' %}aria-current="page" style="background-color: #ffffff; color: #121418;"{% else %}style="background-color: #1b1f27;"{% endif %}>
-        Tentang Data
-      </a>
-    </nav>
-  </header>
-
-  {% if messages %}
-    <div class="w-full px-4 lg:px-8 pt-3 space-y-2" style="background-color: #121418;">
-      {% for message in messages %}
-        <div role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}"
-             class="px-4 py-2.5 rounded-xl text-xs font-semibold border {% if 'error' in message.tags %}bg-rose-950/80 border-rose-500/40 text-rose-200{% else %}bg-[#0072B2]/20 border-[#38BDF8]/40 text-[#BAE6FD]{% endif %}">
-          {{ message }}
+          <div id="nav-commodity-submenu" class="mt-1 ml-7 pl-3 border-l border-[#E6EBF0] space-y-0.5">
+            <a href="{% url 'index' %}?range={{ filters.range_key|default:'ALL'|urlencode }}&kategori=Semua&komoditas=Semua" class="block py-1.5 px-2 rounded-lg text-xs transition {% if active_page == 'dashboard' and filters.komoditas == 'Semua' %}font-bold text-[#111827] bg-[#F3F5F8]{% else %}font-medium text-[#5B6675] hover:text-[#111827] hover:bg-[#F8F9FB]{% endif %}">
+              Semua Komoditas
+            </a>
+            <a href="{% url 'index' %}?range={{ filters.range_key|default:'ALL'|urlencode }}&kategori=Semua&komoditas=Emas" class="block py-1.5 px-2 rounded-lg text-xs transition {% if active_page == 'dashboard' and filters.komoditas == 'Emas' %}font-bold text-[#111827] bg-[#F3F5F8]{% else %}font-medium text-[#5B6675] hover:text-[#111827] hover:bg-[#F8F9FB]{% endif %}">
+              Emas (GC=F)
+            </a>
+            <a href="{% url 'index' %}?range={{ filters.range_key|default:'ALL'|urlencode }}&kategori=Semua&komoditas=Minyak+Mentah+WTI" class="block py-1.5 px-2 rounded-lg text-xs transition {% if active_page == 'dashboard' and filters.komoditas == 'Minyak Mentah WTI' %}font-bold text-[#111827] bg-[#F3F5F8]{% else %}font-medium text-[#5B6675] hover:text-[#111827] hover:bg-[#F8F9FB]{% endif %}">
+              Minyak WTI (CL=F)
+            </a>
+            <a href="{% url 'index' %}?range={{ filters.range_key|default:'ALL'|urlencode }}&kategori=Semua&komoditas=Tembaga" class="block py-1.5 px-2 rounded-lg text-xs transition {% if active_page == 'dashboard' and filters.komoditas == 'Tembaga' %}font-bold text-[#111827] bg-[#F3F5F8]{% else %}font-medium text-[#5B6675] hover:text-[#111827] hover:bg-[#F8F9FB]{% endif %}">
+              Tembaga (HG=F)
+            </a>
+            <a href="{% url 'index' %}?range={{ filters.range_key|default:'ALL'|urlencode }}&kategori=Semua&komoditas=Minyak+Nabati+(Soybean+Oil)" class="block py-1.5 px-2 rounded-lg text-xs transition {% if active_page == 'dashboard' and filters.komoditas == 'Minyak Nabati (Soybean Oil)' %}font-bold text-[#111827] bg-[#F3F5F8]{% else %}font-medium text-[#5B6675] hover:text-[#111827] hover:bg-[#F8F9FB]{% endif %}">
+              Minyak Nabati (ZL=F)
+            </a>
+          </div>
         </div>
-      {% endfor %}
+      </nav>
     </div>
-  {% endif %}
 
-  <main class="w-full flex-1 flex flex-col">
-    {% block content %}{% endblock %}
-  </main>
+    <div class="pt-4 mt-6 border-t border-[#E6EBF0] space-y-1">
+      <a href="{% url 'about' %}" class="mk-nav-item {% if active_page == 'about' %}mk-nav-item-active{% else %}mk-nav-item-inactive{% endif %}" {% if active_page == 'about' %}aria-current="page"{% endif %}>
+        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="16" x2="12" y2="12"></line>
+          <line x1="12" y1="8" x2="12.01" y2="8"></line>
+        </svg>
+        <span>Tentang Data</span>
+      </a>
 
-  <footer class="w-full bg-white border-t border-slate-200 mt-auto">
-    <div class="w-full px-4 lg:px-8 py-3 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs font-medium text-slate-600 tabular-nums">
-      <div class="flex flex-wrap items-center gap-x-5 gap-y-1">
-        <span>Cakupan: <strong class="text-[#0F172A]">4 Komoditas Global</strong> (Energi, Logam, Pertanian)</span>
-        <span>Total Data: <strong class="text-[#0F172A]">{{ global_total_rows }} Observasi</strong></span>
-        <span>Kurs Terakhir ({{ global_latest_date }}): <strong class="text-[#0072B2]">Rp {{ global_latest_kurs }}</strong></span>
+      <a href="{% url 'export_pdf' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}" class="mk-nav-item mk-nav-item-inactive">
+        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <span>Unduh PDF</span>
+      </a>
+
+      <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button type="submit" class="w-full mk-nav-item mk-nav-item-inactive hover:text-[#B42336] hover:bg-[#FDECEE]/60">
+          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+            <polyline points="16 17 21 12 16 7"></polyline>
+            <line x1="21" y1="12" x2="9" y2="12"></line>
+          </svg>
+          <span>Keluar</span>
+        </button>
+      </form>
+    </div>
+  </aside>
+
+  <div class="flex-1 min-w-0 flex flex-col">
+
+    <header class="mk-topbar sticky top-0 z-30 h-16 px-4 sm:px-6 lg:px-7 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 flex-1 min-w-0">
+        <button id="mobile-sidebar-open" type="button" aria-label="Buka menu navigasi" aria-expanded="false" aria-controls="app-sidebar" class="lg:hidden w-10 h-10 rounded-xl border border-[#E6EBF0] bg-white hover:bg-[#F3F5F8] text-[#111827] flex items-center justify-center shrink-0">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+
+        <div id="shell-search-wrapper" class="relative flex-1 max-w-md min-w-0">
+          <label for="shell-search-input" class="sr-only">Cari komoditas atau halaman</label>
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="absolute left-3 top-1/2 -translate-y-1/2 text-[#5B6675] pointer-events-none">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input id="shell-search-input" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="shell-search-results" placeholder="Cari komoditas atau halaman (Ctrl+K)..." class="w-full h-10 pl-9 pr-3 rounded-xl bg-[#F3F5F8] border border-transparent focus:border-[#D5DCE4] focus:bg-white text-xs sm:text-[13px] font-medium text-[#111827] placeholder:text-[#5B6675] transition" />
+
+          <div id="shell-search-results" role="listbox" class="hidden absolute left-0 right-0 mt-1.5 bg-white rounded-xl border border-[#E6EBF0] shadow-lg py-1.5 z-50 max-h-72 overflow-y-auto">
+            <a data-search-item data-search-keywords="semua komoditas dashboard utama beranda overview" href="{% url 'index' %}?range={{ filters.range_key|default:'ALL'|urlencode }}&kategori=Semua&komoditas=Semua" class="flex items-center justify-between px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F4F6]">
+              <span>Semua Komoditas Global</span>
+              <span class="text-[10px] text-[#5B6675]">Dashboard</span>
+            </a>
+            <a data-search-item data-search-keywords="emas gold gc=f logam mulia comex" href="{% url 'index' %}?range={{ filters.range_key|default:'ALL'|urlencode }}&kategori=Semua&komoditas=Emas" class="flex items-center justify-between px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F4F6]">
+              <span>Emas (GC=F)</span>
+              <span class="text-[10px] text-[#5B6675]">Logam Mulia</span>
+            </a>
+            <a data-search-item data-search-keywords="minyak mentah wti crude oil cl=f energi nymex" href="{% url 'index' %}?range={{ filters.range_key|default:'ALL'|urlencode }}&kategori=Semua&komoditas=Minyak+Mentah+WTI" class="flex items-center justify-between px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F4F6]">
+              <span>Minyak Mentah WTI (CL=F)</span>
+              <span class="text-[10px] text-[#5B6675]">Energi</span>
+            </a>
+            <a data-search-item data-search-keywords="tembaga copper hg=f logam industri comex" href="{% url 'index' %}?range={{ filters.range_key|default:'ALL'|urlencode }}&kategori=Semua&komoditas=Tembaga" class="flex items-center justify-between px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F4F6]">
+              <span>Tembaga (HG=F)</span>
+              <span class="text-[10px] text-[#5B6675]">Logam Industri</span>
+            </a>
+            <a data-search-item data-search-keywords="minyak nabati soybean oil zl=f pertanian cbot pangan" href="{% url 'index' %}?range={{ filters.range_key|default:'ALL'|urlencode }}&kategori=Semua&komoditas=Minyak+Nabati+(Soybean+Oil)" class="flex items-center justify-between px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F4F6]">
+              <span>Minyak Nabati (ZL=F)</span>
+              <span class="text-[10px] text-[#5B6675]">Pertanian</span>
+            </a>
+            <a data-search-item data-search-keywords="analisis eda statistik outlier iqr korelasi heatmap" href="{% url 'eda' %}" class="flex items-center justify-between px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F4F6]">
+              <span>Analisis EDA & Korelasi</span>
+              <span class="text-[10px] text-[#5B6675]">Halaman</span>
+            </a>
+            <a data-search-item data-search-keywords="insight rekomendasi temuan berita laporan" href="{% url 'insight' %}" class="flex items-center justify-between px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F4F6]">
+              <span>Insight & Rekomendasi</span>
+              <span class="text-[10px] text-[#5B6675]">Halaman</span>
+            </a>
+            <a data-search-item data-search-keywords="tentang data metodologi yfinance pipeline dokumentasi" href="{% url 'about' %}" class="flex items-center justify-between px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F4F6]">
+              <span>Tentang Data & Metodologi</span>
+              <span class="text-[10px] text-[#5B6675]">Halaman</span>
+            </a>
+            <p id="shell-search-empty" class="hidden px-3 py-3 text-xs text-[#5B6675] text-center">Tidak ditemukan hasil yang cocok.</p>
+          </div>
+        </div>
       </div>
-      <span class="text-slate-500">MacroKurs Analitik • Django & Pandas</span>
-    </div>
-  </footer>
 
+        <button id="theme-toggle" type="button" aria-label="Ganti mode gelap/terang" class="w-10 h-10 rounded-xl border border-[#E6EBF0] bg-white hover:bg-[#F3F5F8] text-[#111827] flex items-center justify-center transition relative overflow-hidden" title="Mode Gelap">
+          <span id="theme-icon-sun" class="absolute inset-0 flex items-center justify-center opacity-100 transition-opacity duration-300">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"></path></svg>
+          </span>
+          <span id="theme-icon-moon" class="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-300">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79"></path></svg>
+          </span>
+        </button>
+        <a href="{% url 'export_pdf' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}" aria-label="Unduh Laporan PDF" title="Unduh Laporan PDF" class="w-10 h-10 rounded-xl border border-[#E6EBF0] bg-white hover:bg-[#F3F5F8] text-[#111827] flex items-center justify-center transition">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="12" y1="18" x2="12" y2="12"></line>
+            <polyline points="9 15 12 18 15 15"></polyline>
+          </svg>
+        </a>
+
+        <a href="{% url 'insight' %}" aria-label="Lihat ringkasan berita dan insight ({{ global_total_news }} berita tersimpan)" title="{{ global_total_news }} artikel berita tersimpan" class="relative w-10 h-10 rounded-xl border border-[#E6EBF0] bg-white hover:bg-[#F3F5F8] text-[#111827] flex items-center justify-center transition">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+          </svg>
+          {% if global_total_news and global_total_news != '0' %}
+            <span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#D63B4D]" aria-hidden="true"></span>
+          {% endif %}
+        </a>
+
+        <span class="hidden sm:block w-px h-6 bg-[#E6EBF0] mx-0.5" aria-hidden="true"></span>
+
+        <div id="user-menu-wrapper" class="relative">
+          <button id="user-menu-toggle" type="button" aria-expanded="false" aria-controls="user-menu-panel" class="flex items-center gap-2.5 pl-1 pr-2.5 py-1 rounded-xl hover:bg-[#F3F5F8] transition">
+            <div class="w-8 h-8 rounded-full bg-[#14191F] text-white text-xs font-extrabold flex items-center justify-center uppercase">
+              {{ request.user.username|slice:":1" }}
+            </div>
+            <span class="hidden sm:inline text-xs font-bold text-[#111827]">{{ request.user.username }}</span>
+            <svg id="user-menu-chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="hidden sm:block text-[#5B6675] transition-transform">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+
+          <div id="user-menu-panel" class="hidden absolute right-0 mt-2 w-52 bg-white rounded-xl border border-[#E6EBF0] shadow-lg py-1.5 z-50">
+            <div class="px-3.5 py-2 border-b border-[#E6EBF0]">
+              <p class="text-xs font-extrabold text-[#111827] truncate">{{ request.user.username }}</p>
+              <p class="text-[11px] font-medium text-[#5B6675]">{% if request.user.is_staff %}Staf Analis{% else %}Pengguna Analis{% endif %}</p>
+            </div>
+            <a href="{% url 'about' %}" class="block px-3.5 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F5F8]">Dokumentasi Data</a>
+            <a href="{% url 'export_pdf' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}" class="block px-3.5 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F3F5F8]">Unduh Laporan PDF</a>
+            <form method="post" action="{% url 'logout' %}" class="border-t border-[#E6EBF0] mt-1 pt-1">
+              {% csrf_token %}
+              <button type="submit" class="w-full text-left px-3.5 py-2 text-xs font-bold text-[#B42336] hover:bg-[#FDECEE]">Keluar</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    {% if messages %}
+      <div class="w-full px-4 sm:px-6 lg:px-7 pt-4 space-y-2">
+        {% for message in messages %}
+          <div role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}" class="px-4 py-2.5 rounded-xl text-xs font-bold border {% if 'error' in message.tags %}bg-[#FDECEE] border-[#F4C4CB] text-[#B42336]{% else %}bg-[#E8F7F1] border-[#B6E3D2] text-[#0B7A53]{% endif %}">
+            {{ message }}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <main class="w-full flex-1 flex flex-col">
+      {% block content %}{% endblock %}
+    </main>
+
+    <footer class="w-full border-t border-[#E6EBF0] bg-white mt-auto">
+      <div class="w-full px-4 sm:px-6 lg:px-7 py-3 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs font-medium text-[#5B6675] tabular-nums">
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <span>Cakupan: <strong class="text-[#111827]">4 Komoditas Global</strong></span>
+          <span>Total Data: <strong class="text-[#111827]">{{ global_total_rows }} Observasi</strong></span>
+          <span>Kurs ({{ global_latest_date }}): <strong class="text-[#0B7A53]">Rp {{ global_latest_kurs }}</strong></span>
+        </div>
+        <span>MacroKurs Analitik • Django, Pandas & Plotly</span>
+      </div>
+    </footer>
+
+  </div>
+
+  <script src="{% static 'js/shell.js' %}"></script>
 </body>
 </html>

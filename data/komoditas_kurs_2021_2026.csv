@@ -6000,14 +6000,22 @@ Tanggal,Kategori,Komoditas,Kurs_USD_IDR,Harga_USD
 2026-12-18,Energi,Minyak Mentah WTI,18427.9,81.25
 2026-12-18,Pertanian,Minyak Nabati (Soybean Oil),18427.9,58.44
 2026-12-18,Logam Industri,Tembaga,18427.9,5.383
+<<<<<<< HEAD
 2026-12-21,Logam Mulia,Emas,18418.9,2500.0
 2026-12-21,Energi,Minyak Mentah WTI,18418.9,2500.0
 2026-12-21,Pertanian,Minyak Nabati (Soybean Oil),18418.9,2500.0
 2026-12-21,Logam Industri,Tembaga,18418.9,2500.0
+=======
+2026-12-21,Logam Mulia,Emas,18418.9,3635.8999
+2026-12-21,Energi,Minyak Mentah WTI,18418.9,81.94
+2026-12-21,Pertanian,Minyak Nabati (Soybean Oil),18418.9,58.55
+2026-12-21,Logam Industri,Tembaga,18418.9,5.416
+>>>>>>> 7c3d3de05df0e41789c8fc1ff15666d95ce603ce
 2026-12-22,Logam Mulia,Emas,18379.0,3607.3
 2026-12-22,Energi,Minyak Mentah WTI,18379.0,84.34
 2026-12-22,Pertanian,Minyak Nabati (Soybean Oil),18379.0,57.85
 2026-12-22,Logam Industri,Tembaga,18379.0,5.3885
+<<<<<<< HEAD
 2026-12-23,Logam Mulia,Emas,18401.0,3618.6001
 2026-12-23,Energi,Minyak Mentah WTI,18401.0,81.29
 2026-12-23,Pertanian,Minyak Nabati (Soybean Oil),18401.0,57.9
@@ -6016,3 +6024,9 @@ Tanggal,Kategori,Komoditas,Kurs_USD_IDR,Harga_USD
 2026-12-24,Energi,Minyak Mentah WTI,18449.0,80.93
 2026-12-24,Pertanian,Minyak Nabati (Soybean Oil),18449.0,57.99
 2026-12-24,Logam Industri,Tembaga,18449.0,5.455
+=======
+2026-12-23,Logam Mulia,Emas,18401.0,3638.1001
+2026-12-23,Energi,Minyak Mentah WTI,18401.0,81.29
+2026-12-23,Pertanian,Minyak Nabati (Soybean Oil),18401.0,58.72
+2026-12-23,Logam Industri,Tembaga,18401.0,5.495
+>>>>>>> 7c3d3de05df0e41789c8fc1ff15666d95ce603ce

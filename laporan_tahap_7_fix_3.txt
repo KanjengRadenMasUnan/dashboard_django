@@ -1,0 +1,321 @@
+LAPORAN TAHAP 7-FIX-3
+Proyek: Django MacroKurs (dashboard_django)
+Tanggal: 2026-12-23
+
+1. RINGKASAN EKSEKUTIF
+--------------------------------------------------------------------------------
+Status: Tahap 7-Fix-3 selesai. Semua perbaikan diterapkan pada dua file target
+(static/js/index/chart-modal.js dan static/js/index/chart-zoom.js). Verifikasi
+otomatis lolos: syntax check 5 file JS, Django system check, dan 27 tes Django
+semua OK.
+
+File yang diubah:
+- static/js/index/chart-modal.js        266 baris
+- static/js/index/chart-zoom.js         810 baris
+
+File TIDAK disentuh pada tahap ini:
+- Semua file Python (*.py)
+- Semua template HTML (*.html)
+- static/js/index/charts-main.js
+- static/js/index/charts-compare.js
+- static/js/index/ui-controls.js
+
+2. RINCIAN PERBAIKAN PER FILE
+--------------------------------------------------------------------------------
+2.1 static/js/index/chart-modal.js
+
+(a) openChartModal() untuk chartId === "chart-overview-main":
+    - Bug Array.isArray(clonedData[0]) diganti dengan pengecekan objek trace:
+      dates  = clonedData[0] && Array.isArray(clonedData[0].x) ? clonedData[0].x : [];
+      seriesY = clonedData[0] && Array.isArray(clonedData[0].y) ? [clonedData[0].y] : [];
+      seriesY2 = clonedData[1] && Array.isArray(clonedData[1].y) ? [clonedData[1].y] : [];
+
+(b) openChartModal() untuk chartId === "chart-scatter":
+    - Filter nilai numerik mengabaikan null, undefined, dan string kosong sebelum
+      konversi Number(v): v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)).
+    - Hitung min/max X dan Y dengan loop biasa (bukan spread Math.min/max(...))
+      agar aman untuk array besar.
+    - Hasil disimpan sebagai computedXRange dan computedYRange.
+
+(c) Pewarisan state dari chartZoomState.get(chartId):
+    - Blok duplikat
+      if (inherited.baseTickvals && inherited.baseTickvals.length > 0) {
+        initialYRange = inherited.initialYRange || null;
+      }
+      dihapus.
+    - Pisahan rentang penuh (batas clamping & Reset Zoom) vs status zoom saat ini:
+      initialXRange = (inherited && inherited.initialXRange) ? inherited.initialXRange
+        : (chartId === "chart-scatter" ? computedXRange
+        : (clonedLayout.xaxis && clonedLayout.xaxis.range
+        ? clonedLayout.xaxis.range : null));
+      initialYRange = (inherited && inherited.initialYRange) ? inherited.initialYRange
+        : (chartId === "chart-scatter" ? computedYRange
+        : (clonedLayout.yaxis && clonedLayout.yaxis.range
+        ? clonedLayout.yaxis.range : null));
+      initialY2Range = (inherited && inherited.initialY2Range) ? inherited.initialY2Range
+        : (clonedLayout.yaxis2 && clonedLayout.yaxis2.range
+        ? clonedLayout.yaxis2.range : null);
+      initialIsZoomed = !!(inherited && inherited.isZoomed).
+    - baseTickvals dan baseTicktext dikirim dari inherited jika tersedia,
+      fallback ke clonedLayout.xaxis.tickvals / ticktext.
+    - initialIsZoomon diteruskan ke attachScrollZoom("fullscreen-chart-canvas", ...)
+      agar tombol btn-reset-zoom-modal langsung tampil bila modal dibuka dari grafik
+      yang sudah di-zoom.
+
+(d) closeChartModal():
+    - Jika chartZoomState.has("fullscreen-chart-canvas") dan state memiliki
+      cleanupFn(), panggil cleanupFn() lalu hapus entri dari chartZoomState sebelum
+      Plotly.purge(canvasEl).
+
+2.2 static/js/index/chart-zoom.js
+
+Fungsi baru / diubah (tanpa komentar docstring di dalam kode):
+
+1. parseDateMs(value)
+   Signature: parseDateMs(value) -> number | null
+   - Date: t = value.getTime(); kembalikan Number.isFinite(t) ? t : null.
+   - number: kembalikan Number.isFinite(value) ? value : null.
+   - string:
+     * /^\d{4}-\d{2}-\d{2}$/ -> Date.UTC(year, month - 1, day).
+     * /^\d{4}-\d{2}-\d{2} / -> ganti spasi pertama dengan "T".
+     * /^\d{4}-\d{2}-\d{2}T/ dan tidak cocok /[zZ]$|[+-]\d{2}:\d{2}$/ -> tambah "Z".
+     * t = new Date(s).getTime(); kembalikan Number.isFinite(t) ? t : null.
+   - Selain itu: null.
+
+2. clampRange(start, end, minBound, maxBound, minSpan)
+   Signature: clampRange(start, end, minBound, maxBound, minSpan) -> [number, number]
+   - Bila minBound/maxBound tidak finite -> [start, end].
+   - Bila maxBound <= minBound -> [minBound, maxBound].
+   - Pastikan start <= end (tukar jika terbalik).
+   - Clamp start/end ke [minBound, maxBound].
+   - effectiveMinSpan = min(max(0, Number(minSpan) || 0), maxBound - minBound).
+   - Bila end - start < effectiveMinSpan: center-based perpanjangan, koreksi tepi
+     minBound/maxBound.
+   - Kembalikan [start, end].
+
+3. buildAdaptiveDateTicks(startMs, endMs, maxTicks)
+   Signature: buildAdaptiveDateTicks(startMs, endMs, maxTicks) -> {tickvals, ticktext}
+   - Bila start/end tidak finite -> {tickvals: [], ticktext: []}.
+   - Tukar bila start > end.
+   - Getter/setter UTC penuh (getUTCFullYear, getUTCMonth, getUTCDate, setUTCMonth,
+     setUTCDate, Date.UTC).
+   - 5 tingkat granulasi:
+     * spanDays > 1000: tahunan ("01 Jan YYYY"), sisipkan endMs bila belum tercakup.
+     * spanDays > 540: kuartalan ("MMM YYYY", tiap 3 bulan).
+     * spanDays > 180: bulanan ("MMM YYYY", step 1 atau 2 bulan sesuai maxTicks).
+     * spanDays > 45: mingguan/dua mingguan (cursor normalkan ke 00:00:00 UTC,
+       step 7 atau 14 hari; sertakan tahun bila tahun start != tahun end).
+     * spanDays <= 45: fase hari (cursor normalkan ke 00:00:00 UTC, step 1 hari;
+       spanDays <= 8 tiap hari, selain itu sampling rapi <= maxTicks,
+       format "dd MMM YYYY").
+   - Seluruh tickvals finite, bebas duplikat.
+
+4. computeVisibleYRange(seriesArrays, datesMs, startMs, endMs, padRatio, visibleFlags)
+   Signature: computeVisibleYRange(...) -> [number, number] | null
+   - Terima 1D atau 2D (normalisasi ke 2D).
+   - Bila visibleFlags array, lewati seri s saat visibleFlags[s] === false.
+   - Lewati indeks i bila !Number.isFinite(datesMs[i]) atau di luar [startMs, endMs].
+   - Kembalikan null bila tidak ada titik valid di rentang terlihat (bukan [0, 1]).
+
+5. getVisibleLineFlags(el, state)
+   Signature: getVisibleLineFlags(el, state) -> boolean[][]
+   - isDualAxis: yFlags=[isTraceVisible(el.data[0])], y2Flags=[isTraceVisible(el.data[1])].
+   - !isDualAxis && isDateAxis: ambil trace garis (scatter, mode mengandung "lines",
+     showlegend !== false), map ke boolean (visible !== "legendonly" && visible !== false).
+
+6. setLineTraceModes(el, targetMode)
+   Signature: setLineTraceModes(el, targetMode) -> Promise
+   - Tanpa Plotly.d3. Indeks trace garis dari el.data (type scatter, mode mengandung
+     "lines", showlegend !== false).
+   - Bila tidak ada trace atau tidak ada perubahan -> Promise.resolve().
+   - Bila ada perubahan ->
+     Promise.resolve(window.Plotly.restyle(el, { mode: targetMode,
+     "marker.size": targetMode === "lines+markers" ? 5 : null }, lineIndices)).
+
+7. buildAnnotationsForRange(baseAnnotations, isZoomedFlag, yRange, y2Range)
+   Signature: buildAnnotationsForRange(...) -> Annotation[] | null
+   - Bila !Array.isArray(baseAnnotations) || length 0 -> null.
+   - Bila !isZoomedFlag -> salinan baseAnnotations (opacity pulih penuh).
+   - Bila isZoomedFlag: salin tiap anotasi; ann.yref === "y" dan yRange tersedia ->
+     opacity = (annY >= yRange[0] && annY <= yRange[1]) ? origOpacity : 0. Sama untuk
+     ann.yref === "y2" dan y2Range.
+
+8. attachScrollZoom(chartId, options)
+   Signature: attachScrollZoom(chartId, options) -> void
+   - Bersihkan listener lama saat re-attach: jika state lama punya cleanupFn(),
+     panggil sebelum memasang listener baru.
+   - Guard di seluruh listener Plotly: if (chartZoomState.get(chartId) !== state) return.
+   - Normalisasi state.seriesY / seriesY2 ke array 2D atau [].
+   - state.initialXRangeMs: date axis -> [parseDateMs(...), parseDateMs(...)]
+     validasi keduanya finite; !date axis -> [Number(...), Number(...)] validasi finite.
+   - state.initialYRangeNum / state.initialY2RangeNum: [min, max] bila valid finite.
+   - datesMs = state.dates.map(parseDateMs); firstValidMs / lastValidMs via loop finite.
+   - Batas clamping X:
+     * isDateAxis: minBoundX = min(firstValidMs, initMin), maxBoundX = max(lastValidMs,
+       initMax); minSpanX = 86400000 (1 hari).
+     * !isDateAxis (scatter): initialXRangeMs + padding ~3% span (span 0 -> padding 1);
+       totalSpanX; minSpanX = totalSpanX >= 100 ? max(1, span*0.05) : max(1e-4, span*0.08).
+   - Batas luar Y (minBoundY, maxBoundY) dari initialYRangeNum padding ~5% (span 0 -> 1),
+     minSpanY proporsional dengan rumus sama.
+   - state.baseAnnotations = deep copy el.layout.annotations atau [].
+   - state.initialIsZoomed = !!options.initialIsZoomed; state.isZoomed = initial;
+     panggil updateZoomResetButton(chartId, state.isZoomed).
+   - Handler wheel capture-phase:
+     * el.addEventListener("wheel", onWheel, { passive: false, capture: true }),
+       disimpan untuk dilepas di cleanupFn.
+     * ev.target.closest(".legend") -> return.
+     * Bila minBoundX/maxBoundX tidak finite atau maxBoundX <= minBoundX -> return.
+     * Normalisasi deltaY: deltaMode 1 -> *16, deltaMode 2 -> *100, clamp [-120, 120];
+       Math.abs(dy) < 0.01 -> return.
+     * ev.preventDefault(); ev.stopPropagation().
+     * factor = max(0.82, min(1.22, Math.exp(dy * 0.002))).
+     * state.pendingX / state.pendingY untuk rAF cepat; selain itu baca rentang aktif
+       dari el._fullLayout / el.layout (date axis parseDateMs, !date axis Number).
+     * Cursor ratio X via getBoundingClientRect + _offset & _length (clamp [0,1],
+       fallback 0.5).
+     * nextStart/nextEnd di sekitar kursor; clampRange(rawStart, rawEnd, minBoundX,
+       maxBoundX, minSpanX).
+     * !isDateAxis: zoom Y di sekitar posisi kursor Y, orientasi terbalik
+       (pixel Y atas-ke-bawah): yRatio = 1 - (clientY - rect.top - yOffset) / yLength,
+       clamp [0,1]; clampRange(rawYStart, rawYEnd, minBoundY, maxBoundY, minSpanY).
+     * Simpan pendingX/pendingY, jadwalkan satu requestAnimationFrame dengan
+       updateForRange(xStart, xEnd, yExplicitRange).
+
+9. updateForRange(startVal, endVal, explicitYRange, explicitY2Range)
+   Signature: updateForRange(...) -> void
+   - isDateAxis:
+     * maxBoundX <= minBoundX (1 hari): pertahankan initialXRange tanpa keluar awal.
+     * isZoomedFlag dengan toleransi 3600000 ms terhadap minBoundX/maxBoundX.
+     * !isZoomedFlag -> baseTickvals/baseTicktext, targetMode = "lines";
+       isZoomedFlag -> buildAdaptiveDateTicks(startVal, endVal, 8), targetMode =
+       ((endVal-startVal)/86400000 <= 45) ? "lines+markers" : "lines".
+     * visibleY / visibleY2 via computeVisibleYRange + getVisibleLineFlags.
+     * nextAnnotations via buildAnnotationsForRange(baseAnnotations, isZoomedFlag,
+       visibleY, visibleY2).
+     * Guard state.isRelayouting = true:
+       setLineTraceModes(el, targetMode).then(() => applyRange(...))
+       .finally(() => { state.isRelayouting = false; }).
+   - !isDateAxis:
+     * tolX = max(1e-6, (maxBoundX-minBoundX)*0.005), tolY = max(1e-6, ...).
+     * isZoomedFlag berdasarkan perubahan X atau Y vs initial ranges.
+     * applyRange([startVal, endVal], explicitYRange, undefined, null, null,
+       isZoomedFlag); di applyRange, bila yRange === undefined JANGAN set
+       layout["yaxis.range"] maupun layout["yaxis.autorange"].
+
+10. plotly_relayout (drag-pan)
+    - Guard chartZoomState.get(chartId) !== state || state.isRelayouting -> return.
+    - eventData["xaxis.autorange"] === true -> resetZoom() lalu return.
+    - Baca X range dari eventData["xaxis.range"] atau [range[0], range[1]].
+    - Guard !Number.isFinite(startVal) || !Number.isFinite(endVal) || endVal <= startVal
+      (bukan !startVal, agar nilai 0 di Return Harian % aman).
+    - Clamp X via clampRange. !isDateAxis: baca & clamp Y range bila ada; kirim
+      undefined bila tidak ada agar pan horizontal tidak mereset Y.
+
+11. plotly_restyle (seri disembunyikan lewat legenda)
+    - Guard chartZoomState.get(chartId) !== state || state.isRelayouting ||
+      !state.isDateAxis || !state.isZoomed -> return.
+    - Ambil rentang X aktif, panggil updateForRange agar auto-fit Y menyesuaikan
+      seri terlihat setelah toggle legenda.
+
+12. resetZoom()
+    - Hapus pendingX / pendingY / cancelAnimationFrame bila ada.
+    - isDateAxis: selalu setLineTraceModes(el, "lines"); pulihkan initialXRange,
+      initialYRange, initialY2Range, baseTickvals, baseTicktext, baseAnnotations
+      via applyRange(..., false).
+    - !isDateAxis: pulihkan initialXRange dan initialYRange (null bila tidak ada)
+      via applyRange(..., false) tanpa menyentuh tick atau mode trace.
+    - state.isZoomed = false; updateZoomResetButton(chartId, false).
+
+13. cleanupFn()
+    - Lepas wheel, mousedown, mouseup; off plotly_relayout/restyle/doubleclick;
+      batalkan rAF jika masih berjalan; reset pendingX/pendingY.
+
+3. VERIFIKASI ATURAN CLAMPING & SCROLL HALUS
+--------------------------------------------------------------------------------
+3.1 Batas clamping
+- Grafik tanggal (isDateAxis=true):
+  minBoundX = min(firstValidMs, initialXRangeMs[0]);
+  maxBoundX = max(lastValidMs, initialXRangeMs[1]).
+  Rentang filter penuh (mis. 1 Jan s.d. hari ini) tidak terpotong tepi saat zoom-out,
+  tetap terkunci ketat. minSpanX = 86400000 ms (1 hari): zoom-in minimal 1 hari,
+  nunca melewati batas data.
+- Scatter (isDateAxis=false), termasuk skala Kurs Rp vs Return Harian %:
+  minBoundX/maxBoundX = initialXRangeMs ± padding ~3% span (span 0 -> padding 1).
+  totalSpanX = maxBoundX - minBoundX.
+  minSpanX = totalSpanX >= 100 ? max(1, span*0.05) : max(1e-4, span*0.08).
+  minBoundY/maxBoundY = initialYRangeNum ± padding ~5% span (span 0 -> padding 1).
+  minSpanY proporsional dengan rumus sama. Marker di tepi tidak terpotong.
+
+3.2 Parameter scroll wheel
+- Normalisasi deltaY: deltaMode 1 (baris) -> *16; deltaMode 2 (halaman) -> *100;
+  clamp ke [-120, 120]. Bila |dy| < 0.01 diabaikan.
+- Faktor zoom = max(0.82, min(1.22, Math.exp(dy * 0.002))) ≈ ±18% per notch.
+- Zoom di sekitar kursor: cursorVal = curStart + xRatio*(curEnd-curStart);
+  nextSpan = (curEnd-curStart)*factor; rawStart/end di sekitar kursor, lalu clampRange.
+- Scatter Y: orientasi terbalik (pixel Y atas-ke-bawah): yRatio = 1 - (...)/yLength,
+  clamp [0,1], lalu clampRange Y dengan minBoundY/maxBoundY/minSpanY.
+- Satu requestAnimationFrame menampung updateForRange, scroll cepat halus tanpa kedip.
+
+3.3 Tick tanggal & mode trace
+- 5 tingkat granulasi UTC (tahunan/kuartalan/bulanan/mingguan/hari), cursor
+  dinormalkan ke 00:00:00 UTC, bebas duplikat, endMs selalu tercakup.
+- Toggle mode: <= 45 hari -> "lines+markers" (titik marker harian); > 45 hari ->
+  "lines". Saat tidak zoom -> baseTickvals/baseTicktext dan mode "lines".
+
+3.4 Anotasi & legenda
+- Anotasi di luar rentang Y (yref "y"/"y2") diset opacity 0 saat zoom;
+  opacity pulih penuh saat tidak zoom.
+- Seri tersembunyi (legendonly) dilewati via getVisibleLineFlags saat auto-fit Y
+  di computeVisibleYRange.
+
+4. HASIL VERIFIKASI OTOMATIS
+--------------------------------------------------------------------------------
+4.1 node --check (kelima file JS)
+> node --check static/js/index/chart-zoom.js
+> node --check static/js/index/chart-modal.js
+> node --check static/js/index/charts-main.js
+> node --check static/js/index/charts-compare.js
+> node --check static/js/index/ui-controls.js
+(Hasil: tidak ada output error = semua lolos syntax check)
+
+4.2 Django system check
+> DJANGO_DEBUG=True /home/nann/dashboard-inflasi/venv/bin/python manage.py check
+System check identified no issues (0 silenced).
+
+4.3 Django test dashboard
+> DJANGO_DEBUG=True /home/nann/dashboard-inflasi/venv/bin/python manage.py test dashboard
+Creating test database for alias 'default'...
+...
+----------------------------------------------------------------------
+Ran 27 tests in 7.158s
+
+OK
+Destroying test database for alias 'default'...
+Found 27 test(s).
+System check identified no issues (0 silenced).
+
+5. CHECKLIST UJI VISUAL BROWSER (UNTUK USER)
+--------------------------------------------------------------------------------
+[ ] 1. Buka halaman utama, putus scroll wheel pada grafik Indeks/Base=100:
+      verifikasi gerak halus ~18% per notch, tidak ada kedip, mentok rapi di batas
+      data (awal/akhir) dan tidak melewati batas.
+[ ] 2. Zoom-in berturut-turut hingga rentang <= 1 hari: verifikasi tidak dapat melewati
+      batas minimal 1 hari (minSpan), grafik tidak melampaui batas data.
+[ ] 3. Zoom-out hingga rentang penuh: verifikasi kembali ke rentang awal/data tanpa
+      terpotong di tepi; tombol Reset Zoom menyatu (hidden) saat rentang sama dengan
+      awal (toleransi 1 jam untuk tanggal).
+[ ] 4. Buka modal fullscreen dari grafik yang sudah di-zoom: verifikasi modal membuka
+      dengan rentang yang sama, tombol btn-reset-zoom-modal langsung tampil, dan scroll
+      di dalam modal tetap kena batas clamping yang sama.
+[ ] 5. Titik marker harian pada rentang <= 45 hari: verifikasi titik muncul per hari
+      dan mode kembali ke garis polos di atas 45 hari; format tick tanggal UTC rapi
+      (tahunan/kuartalan/bulanan/mingguan/harian).
+[ ] 6. Toggle legenda pada grafik Indeks Base=100 saat zoom: verifikasi auto-fit Y
+      menyesuaikan hanya seri yang masih terlihat (seri legendonly dilewati), anotasi
+      di luar rentang Y disembunyikan (opacity 0), dan pulih saat reset zoom.
+[ ] 7. Buka modal Scatter (Return Harian %): verifikasi zoom X dan Y di sekitar kursor
+      dengan orientasi Y benar, marker di tepi tidak terpotong (padding ~3%/~5%), dan
+      Reset Zoom mengembalikan rentang awal tanpa menyentuh tick/mode trace.
+[ ] 8. Tutup modal dan buka kembali: verifikasi tidak ada listener ganda (tidak ada
+      scroll bersarang/berkedip), karena cleanupFn dipanggil dan entri chartZoomState
+      dihapus sebelum Plotly.purge.

@@ -1,39 +1,40 @@
-<div class="bento-card p-4 sm:p-5">
-  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3.5 mb-4 border-b border-slate-200">
+{% load filter_tags %}
+<div class="mk-card p-5">
+  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 mb-4 border-b border-[#E6EBF0]">
     <div class="min-w-0">
-      <h2 class="text-base font-extrabold text-[#0F172A]">Eksplorasi Grafik Perbandingan & Distribusi</h2>
-      <p class="text-xs font-medium text-slate-600 mt-0.5">
-        Pilih tab di samping untuk membandingkan pertumbuhan indeks (Base=100), pertumbuhan YoY, korelasi titik, atau fluktuasi harian.
+      <h2 class="text-base font-extrabold text-[#111827]">Eksplorasi Grafik Perbandingan & Distribusi</h2>
+      <p class="text-xs font-medium text-[#5B6675] mt-0.5">
+        Pilih tab untuk membandingkan indeks (Base=100), pertumbuhan YoY, korelasi titik, atau fluktuasi harian.
       </p>
-      <div class="flex flex-wrap items-center gap-2 mt-2 text-[11px]">
-        <span class="px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700 font-bold">
-          {% if charts_payload.chart_meta.period_label %}{{ charts_payload.chart_meta.period_label }}{% else %}{{ filters.start_date }} – {{ filters.end_date }}{% endif %}
+      <div class="flex flex-wrap items-center gap-2 mt-2.5 text-[11px]">
+        <span class="px-2.5 py-0.5 rounded-lg bg-[#F3F5F8] text-[#111827] font-bold">
+          {% if charts_payload.chart_meta.period_label %}{{ charts_payload.chart_meta.period_label }}{% else %}{{ filters.start_date }} s.d. {{ filters.end_date }}{% endif %}
         </span>
-        <span class="px-2.5 py-0.5 rounded-full bg-[#F0F9FF] border border-[#BAE6FD] text-[#0369A1] font-bold">
+        <span class="px-2.5 py-0.5 rounded-lg bg-[#E8F7F1] text-[#0B7A53] font-bold">
           {{ filters.kategori }} / {{ filters.komoditas }}
         </span>
-        <span class="px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700 font-semibold">
+        <span class="px-2.5 py-0.5 rounded-lg bg-[#F3F5F8] text-[#5B6675] font-semibold">
           {% if charts_payload.chart_meta %}{{ charts_payload.chart_meta.trading_days }} hari data{% else %}0 hari data{% endif %}
         </span>
         {% if filters.komoditas != 'Semua' %}
-          <a href="{% if filters.range_key == 'YEAR' %}?tahun={{ filters.tahun|urlencode }}&kategori=Semua&komoditas=Semua{% elif filters.range_key != 'CUSTOM' %}?range={{ filters.range_key|urlencode }}&kategori=Semua&komoditas=Semua{% else %}?start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}&kategori=Semua&komoditas=Semua{% endif %}" class="font-bold text-[#0072B2] hover:underline">
-            Bandingkan semua komoditas pada periode ini →
+          <a href="{% filter_query filters kategori='Semua' komoditas='Semua' %}" class="font-bold text-[#0F9D6B] hover:text-[#0B7A53] hover:underline">
+            Bandingkan semua komoditas pada periode ini
           </a>
         {% endif %}
       </div>
     </div>
 
-    <div role="tablist" aria-label="Tab analisis grafik" class="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-2xl border border-slate-200 shrink-0">
-      <button type="button" id="tab-btn-norm" role="tab" aria-selected="true" aria-controls="tab-panel-norm" onclick="switchAnalysisTab('norm')" class="px-3 py-1.5 rounded-xl bg-white text-[#0072B2] shadow-2xs text-xs font-bold transition cursor-pointer">
+    <div role="tablist" aria-label="Tab analisis grafik" class="flex flex-wrap items-center gap-1 bg-[#F3F5F8] p-1 rounded-xl shrink-0">
+      <button type="button" id="tab-btn-norm" role="tab" aria-selected="true" aria-controls="tab-panel-norm" onclick="switchAnalysisTab('norm')" class="px-3 py-1.5 rounded-lg bg-[#14191F] text-white shadow-2xs text-xs font-bold transition">
         1. Indeks Base=100
       </button>
-      <button type="button" id="tab-btn-yoy" role="tab" aria-selected="false" aria-controls="tab-panel-yoy" onclick="switchAnalysisTab('yoy')" class="px-3 py-1.5 rounded-xl text-slate-700 hover:text-[#0F172A] text-xs font-bold transition cursor-pointer">
+      <button type="button" id="tab-btn-yoy" role="tab" aria-selected="false" aria-controls="tab-panel-yoy" onclick="switchAnalysisTab('yoy')" class="px-3 py-1.5 rounded-lg text-[#5B6675] hover:text-[#111827] text-xs font-bold transition">
         2. Pertumbuhan YoY
       </button>
-      <button type="button" id="tab-btn-scatter" role="tab" aria-selected="false" aria-controls="tab-panel-scatter" onclick="switchAnalysisTab('scatter')" class="px-3 py-1.5 rounded-xl text-slate-700 hover:text-[#0F172A] text-xs font-bold transition cursor-pointer">
+      <button type="button" id="tab-btn-scatter" role="tab" aria-selected="false" aria-controls="tab-panel-scatter" onclick="switchAnalysisTab('scatter')" class="px-3 py-1.5 rounded-lg text-[#5B6675] hover:text-[#111827] text-xs font-bold transition">
         3. Scatter Kurs vs Harga
       </button>
-      <button type="button" id="tab-btn-dist" role="tab" aria-selected="false" aria-controls="tab-panel-dist" onclick="switchAnalysisTab('dist')" class="px-3 py-1.5 rounded-xl text-slate-700 hover:text-[#0F172A] text-xs font-bold transition cursor-pointer">
+      <button type="button" id="tab-btn-dist" role="tab" aria-selected="false" aria-controls="tab-panel-dist" onclick="switchAnalysisTab('dist')" class="px-3 py-1.5 rounded-lg text-[#5B6675] hover:text-[#111827] text-xs font-bold transition">
         4. Fluktuasi Harian
       </button>
     </div>
@@ -42,86 +43,106 @@
   <div id="tab-panel-norm" role="tabpanel" aria-labelledby="tab-btn-norm">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
       <div class="flex flex-wrap items-center gap-2">
-        <p class="text-xs font-semibold text-slate-600">Semua aset dimulai dari titik 100 agar persentase kenaikannya adil untuk dibandingkan.</p>
+        <p class="text-xs font-semibold text-[#5B6675]">Semua aset dimulai dari titik 100 agar persentase kenaikannya adil untuk dibandingkan.</p>
         {% if charts_payload.norm_granularity %}
-          <span class="px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold">
+          <span class="px-2.5 py-0.5 rounded-lg bg-[#F3F5F8] text-[#111827] text-[11px] font-bold">
             Granulasi: {{ charts_payload.norm_granularity }}
           </span>
         {% endif %}
       </div>
+<<<<<<< HEAD
       <div class="flex flex-wrap items-center gap-2">
         <button type="button" onclick="openChartModal('chart-normalized', 'Perbandingan Kenaikan Lintas Komoditas (Indeks Awal = 100)', 'Semua aset dimulai dari indeks 100 agar persentase kenaikannya mudah dibandingkan.')" class="px-3 py-1 rounded-full bg-[#F0F9FF] hover:bg-[#E0F2FE] border border-[#BAE6FD] text-[#0369A1] text-xs font-bold self-start sm:self-auto shrink-0 transition cursor-pointer">
           Perbesar ⛶
         </button>
         <button type="button" id="btn-reset-zoom-norm" onclick="resetChartZoom('chart-normalized')" class="hidden px-3 py-1 rounded-full border text-xs font-bold text-slate-700 hover:text-[#0F172A] transition cursor-pointer" style="background-color: #ffffff; border-color: #cbd5e1;">
+=======
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" onclick="openZoomModal('chart-normalized')" class="px-3 py-1 rounded-lg bg-[#F3F5F8] hover:bg-[#E6EBF0] text-[#111827] text-xs font-bold shrink-0 transition">
+          Perbesar ⛶
+        </button>
+        <button type="button" id="btn-reset-zoom-norm" onclick="resetChartZoom('chart-normalized')" class="hidden px-3 py-1 rounded-lg border border-[#D5DCE4] text-xs font-bold text-[#111827] hover:bg-[#F3F5F8] transition bg-white">
+>>>>>>> 7c3d3de05df0e41789c8fc1ff15666d95ce603ce
           Reset Zoom
         </button>
       </div>
     </div>
+<<<<<<< HEAD
     <p id="norm-summary-text" class="text-xs font-semibold text-[#0F172A] mb-1.5">{% if charts_payload.norm_summary.summary_text %}{{ charts_payload.norm_summary.summary_text }}{% endif %}</p>
     <p class="text-[11px] font-medium text-slate-500 mb-2">Cara baca: garis di atas 100 berarti naik dibanding awal periode, di bawah 100 berarti turun; scroll pada grafik untuk zoom hingga detail harian, geser untuk pan, klik 2x untuk reset; klik nama di legenda untuk menyembunyikan atau menampilkan seri.</p>
     <div id="chart-normalized" role="button" tabindex="0" aria-label="Perbesar grafik perbandingan indeks Base=100 ke layar penuh" onclick="if (!event.target.closest('.legend') && !shouldSuppressChartModalClick('chart-normalized')) openChartModal('chart-normalized', 'Perbandingan Kenaikan Lintas Komoditas (Indeks Awal = 100)', 'Semua aset dimulai dari indeks 100 agar persentase kenaikannya mudah dibandingkan.')" onkeydown="if ((event.key === 'Enter' || event.key === ' ') && !shouldSuppressChartModalClick('chart-normalized')) { event.preventDefault(); openChartModal('chart-normalized', 'Perbandingan Kenaikan Lintas Komoditas (Indeks Awal = 100)', 'Semua aset dimulai dari indeks 100 agar persentase kenaikannya mudah dibandingkan.'); }" class="w-full min-h-[320px] sm:min-h-[400px] cursor-zoom-in overflow-visible"></div>
+=======
+    <p id="norm-summary-text" class="text-xs font-semibold text-[#111827] mb-1.5">{% if charts_payload.norm_summary.summary_text %}{{ charts_payload.norm_summary.summary_text }}{% endif %}</p>
+    <p class="text-[11px] font-medium text-[#5B6675] mb-2">Cara baca: garis di atas 100 berarti naik dibanding awal periode, di bawah 100 berarti turun; scroll pada grafik untuk zoom, geser untuk pan, klik 2x untuk reset.</p>
+    <div id="chart-normalized" role="button" tabindex="0" aria-label="Perbesar grafik perbandingan indeks Base=100 ke layar penuh" data-modal-title="Perbandingan Kenaikan Lintas Komoditas (Indeks Awal = 100)" data-modal-subtitle="Semua aset dimulai dari indeks 100 agar persentase kenaikannya mudah dibandingkan." onclick="if (!event.target.closest('.legend')) openZoomModal('chart-normalized')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openZoomModal('chart-normalized'); }" class="w-full h-[320px] sm:h-[340px] cursor-zoom-in"></div>
+>>>>>>> 7c3d3de05df0e41789c8fc1ff15666d95ce603ce
   </div>
 
   <div id="tab-panel-yoy" role="tabpanel" aria-labelledby="tab-btn-yoy" class="hidden">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
       <div class="flex flex-wrap items-center gap-2">
-        <p class="text-xs font-semibold text-slate-600">Persentase perubahan rata-rata harga konversi Rupiah terhadap periode pembanding tahun sebelumnya.</p>
-        <span id="yoy-mode-badge" class="px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold">{% if charts_payload.yoy_meta.label %}{{ charts_payload.yoy_meta.label }}{% endif %}</span>
+        <p class="text-xs font-semibold text-[#5B6675]">Persentase perubahan rata-rata harga konversi Rupiah terhadap periode pembanding tahun sebelumnya.</p>
+        <span id="yoy-mode-badge" class="px-2.5 py-0.5 rounded-lg bg-[#F3F5F8] text-[#111827] text-[11px] font-bold">{% if charts_payload.yoy_meta.label %}{{ charts_payload.yoy_meta.label }}{% endif %}</span>
       </div>
-      <button type="button" onclick="openChartModal('chart-bar-yoy', 'Pertumbuhan Harga (YoY %)', 'Perbandingan rata-rata harga konversi Rupiah terhadap tahun sebelumnya atau periode tanggal yang sama tahun lalu.')" class="px-3 py-1 rounded-full bg-[#F0F9FF] hover:bg-[#E0F2FE] border border-[#BAE6FD] text-[#0369A1] text-xs font-bold self-start sm:self-auto shrink-0 transition cursor-pointer">
+      <button type="button" onclick="openZoomModal('chart-bar-yoy')" class="px-3 py-1 rounded-lg bg-[#F3F5F8] hover:bg-[#E6EBF0] text-[#111827] text-xs font-bold self-start sm:self-auto shrink-0 transition">
         Perbesar ⛶
       </button>
     </div>
-    <p id="yoy-comparison-note" class="text-xs font-semibold text-[#0F172A] mb-1.5">{% if charts_payload.yoy_meta.comparison_note %}{{ charts_payload.yoy_meta.comparison_note }}{% endif %}</p>
-    <p class="text-[11px] font-medium text-slate-500 mb-2">Cara baca: batang di atas 0% berarti rata-rata lebih tinggi dari pembanding, sedangkan di bawah 0% berarti lebih rendah.</p>
-    <div id="chart-bar-yoy" role="button" tabindex="0" aria-label="Perbesar grafik pertumbuhan YoY ke layar penuh" onclick="if (!event.target.closest('.legend')) openChartModal('chart-bar-yoy', 'Pertumbuhan Harga (YoY %)', 'Perbandingan rata-rata harga konversi Rupiah terhadap tahun sebelumnya atau periode tanggal yang sama tahun lalu.')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openChartModal('chart-bar-yoy', 'Pertumbuhan Harga (YoY %)', 'Perbandingan rata-rata harga konversi Rupiah terhadap tahun sebelumnya atau periode tanggal yang sama tahun lalu.'); }" class="w-full h-72 cursor-zoom-in"></div>
+    <p id="yoy-comparison-note" class="text-xs font-semibold text-[#111827] mb-1.5">{% if charts_payload.yoy_meta.comparison_note %}{{ charts_payload.yoy_meta.comparison_note }}{% endif %}</p>
+    <p class="text-[11px] font-medium text-[#5B6675] mb-2">Cara baca: batang di atas 0% berarti rata-rata lebih tinggi dari pembanding, sedangkan di bawah 0% berarti lebih rendah.</p>
+    <div id="chart-bar-yoy" role="button" tabindex="0" aria-label="Perbesar grafik pertumbuhan YoY ke layar penuh" data-modal-title="Pertumbuhan Harga (YoY %)" data-modal-subtitle="Perbandingan rata-rata harga konversi Rupiah terhadap tahun sebelumnya atau periode tanggal yang sama tahun lalu." onclick="if (!event.target.closest('.legend')) openZoomModal('chart-bar-yoy')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openZoomModal('chart-bar-yoy'); }" class="w-full h-[320px] sm:h-[340px] cursor-zoom-in"></div>
   </div>
 
   <div id="tab-panel-scatter" role="tabpanel" aria-labelledby="tab-btn-scatter" class="hidden">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
-      <p class="text-xs font-semibold text-slate-600">Pola sebaran titik harian antara nilai tukar Dolar AS dan pergerakan komoditas.</p>
+      <p class="text-xs font-semibold text-[#5B6675]">Pola sebaran titik harian antara nilai tukar Dolar AS dan pergerakan komoditas.</p>
       <div class="flex flex-wrap items-center gap-2 shrink-0">
-        <div role="group" aria-label="Mode sumbu scatter plot" class="inline-flex rounded-full bg-slate-100 p-1 border border-slate-200 text-xs font-bold">
-          <button type="button" id="btn-scatter-idr" aria-pressed="true" onclick="switchScatterMode('idr')" class="px-2.5 py-0.5 rounded-full bg-white text-[#0F172A] shadow-2xs cursor-pointer">
+        <div role="group" aria-label="Mode sumbu scatter plot" class="inline-flex rounded-xl bg-[#F3F5F8] p-1 text-xs font-bold">
+          <button type="button" id="btn-scatter-idr" aria-pressed="true" onclick="switchScatterMode('idr')" class="px-2.5 py-0.5 rounded-lg bg-white text-[#111827] shadow-2xs cursor-pointer">
             {% if charts_payload.scatter_meta.is_multi_commodity or kpis.is_multi_commodity %}Harga IDR (Indeks){% else %}Harga IDR{% endif %}
           </button>
-          <button type="button" id="btn-scatter-usd" aria-pressed="false" onclick="switchScatterMode('usd')" class="px-2.5 py-0.5 rounded-full text-slate-600 cursor-pointer">
+          <button type="button" id="btn-scatter-usd" aria-pressed="false" onclick="switchScatterMode('usd')" class="px-2.5 py-0.5 rounded-lg text-[#5B6675] cursor-pointer">
             Harga USD
           </button>
-          <button type="button" id="btn-scatter-return" aria-pressed="false" onclick="switchScatterMode('return')" class="px-2.5 py-0.5 rounded-full text-slate-600 cursor-pointer">
+          <button type="button" id="btn-scatter-return" aria-pressed="false" onclick="switchScatterMode('return')" class="px-2.5 py-0.5 rounded-lg text-[#5B6675] cursor-pointer">
             Return Harian %
           </button>
         </div>
-        <button type="button" onclick="openChartModal('chart-scatter', 'Hubungan Kurs USD/IDR vs. Pergerakan Komoditas (Scatter Plot)', 'Pola sebaran titik harian antara nilai tukar Dolar dan pergerakan komoditas beserta garis tren linear.')" class="px-3 py-1 rounded-full bg-[#F0F9FF] hover:bg-[#E0F2FE] border border-[#BAE6FD] text-[#0369A1] text-xs font-bold transition cursor-pointer">
+        <button type="button" onclick="openZoomModal('chart-scatter')" class="px-3 py-1 rounded-lg bg-[#F3F5F8] hover:bg-[#E6EBF0] text-[#111827] text-xs font-bold transition">
           Perbesar ⛶
         </button>
-        <button type="button" id="btn-reset-zoom-scatter" onclick="resetChartZoom('chart-scatter')" class="hidden px-3 py-1 rounded-full border text-xs font-bold text-slate-700 hover:text-[#0F172A] transition cursor-pointer" style="background-color: #ffffff; border-color: #cbd5e1;">
+        <button type="button" id="btn-reset-zoom-scatter" onclick="resetChartZoom('chart-scatter')" class="hidden px-3 py-1 rounded-lg border border-[#D5DCE4] text-xs font-bold text-[#111827] hover:bg-[#F3F5F8] transition bg-white">
           Reset Zoom
         </button>
       </div>
     </div>
+<<<<<<< HEAD
     <p id="scatter-summary-text" class="text-xs font-semibold text-[#0F172A] mb-1.5"></p>
     <p class="text-[11px] font-medium text-slate-500 mb-2">Cara baca: pola menanjak ke kanan atas berarti cenderung searah dengan kurs, menurun berarti berlawanan arah; scroll pada grafik untuk zoom hingga detail harian, geser untuk pan, klik 2x untuk reset; arahkan kursor untuk melihat tanggal observasi.</p>
     <div id="chart-scatter" role="button" tabindex="0" aria-label="Perbesar grafik scatter kurs vs harga ke layar penuh" onclick="if (!event.target.closest('.legend') && !shouldSuppressChartModalClick('chart-scatter')) openChartModal('chart-scatter', 'Hubungan Kurs USD/IDR vs. Pergerakan Komoditas (Scatter Plot)', 'Pola sebaran titik harian antara nilai tukar Dolar dan pergerakan komoditas beserta garis tren linear.')" onkeydown="if ((event.key === 'Enter' || event.key === ' ') && !shouldSuppressChartModalClick('chart-scatter')) { event.preventDefault(); openChartModal('chart-scatter', 'Hubungan Kurs USD/IDR vs. Pergerakan Komoditas (Scatter Plot)', 'Pola sebaran titik harian antara nilai tukar Dolar dan pergerakan komoditas beserta garis tren linear.'); }" class="w-full h-72 cursor-zoom-in"></div>
+=======
+    <p id="scatter-summary-text" class="text-xs font-semibold text-[#111827] mb-1.5"></p>
+    <p class="text-[11px] font-medium text-[#5B6675] mb-2">Cara baca: pola menanjak ke kanan atas berarti cenderung searah dengan kurs, menurun berarti berlawanan arah; arahkan kursor untuk melihat tanggal observasi.</p>
+    <div id="chart-scatter" role="button" tabindex="0" aria-label="Perbesar grafik scatter kurs vs harga ke layar penuh" data-modal-title="Hubungan Kurs USD/IDR vs. Pergerakan Komoditas (Scatter Plot)" data-modal-subtitle="Pola sebaran titik harian antara nilai tukar Dolar dan pergerakan komoditas beserta garis tren linear." onclick="if (!event.target.closest('.legend')) openZoomModal('chart-scatter')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openZoomModal('chart-scatter'); }" class="w-full h-[320px] sm:h-[340px] cursor-zoom-in"></div>
+>>>>>>> 7c3d3de05df0e41789c8fc1ff15666d95ce603ce
   </div>
 
   <div id="tab-panel-dist" role="tabpanel" aria-labelledby="tab-btn-dist" class="hidden">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
-      <p class="text-xs font-semibold text-slate-600">Sebaran kuartil dan frekuensi perubahan persentase harga harian antar komoditas.</p>
+      <p class="text-xs font-semibold text-[#5B6675]">Sebaran kuartil dan frekuensi perubahan persentase harga harian antar komoditas.</p>
       <div class="flex items-center gap-2 shrink-0">
-        <div role="group" aria-label="Mode tampilan distribusi" class="inline-flex rounded-full bg-slate-100 p-1 border border-slate-200 text-xs font-bold">
-          <button type="button" id="btn-dist-box" aria-pressed="true" onclick="switchDistChart('box')" class="px-3 py-0.5 rounded-full bg-white text-[#0F172A] shadow-2xs cursor-pointer">Boxplot</button>
-          <button type="button" id="btn-dist-hist" aria-pressed="false" onclick="switchDistChart('hist')" class="px-3 py-0.5 rounded-full text-slate-600 cursor-pointer">Histogram</button>
+        <div role="group" aria-label="Mode tampilan distribusi" class="inline-flex rounded-xl bg-[#F3F5F8] p-1 text-xs font-bold">
+          <button type="button" id="btn-dist-box" aria-pressed="true" onclick="switchDistChart('box')" class="px-3 py-0.5 rounded-lg bg-white text-[#111827] shadow-2xs cursor-pointer">Boxplot</button>
+          <button type="button" id="btn-dist-hist" aria-pressed="false" onclick="switchDistChart('hist')" class="px-3 py-0.5 rounded-lg text-[#5B6675] cursor-pointer">Histogram</button>
         </div>
-        <button type="button" onclick="openActiveDistModal()" class="px-3 py-1 rounded-full bg-[#F0F9FF] hover:bg-[#E0F2FE] border border-[#BAE6FD] text-[#0369A1] text-xs font-bold transition cursor-pointer">
+        <button type="button" onclick="openActiveDistModal()" class="px-3 py-1 rounded-lg bg-[#F3F5F8] hover:bg-[#E6EBF0] text-[#111827] text-xs font-bold transition">
           Perbesar ⛶
         </button>
       </div>
     </div>
-    <p id="dist-summary-text" class="text-xs font-semibold text-[#0F172A] mb-1.5">{% if charts_payload.dist_meta.summary_text %}{{ charts_payload.dist_meta.summary_text }}{% endif %}</p>
-    <p class="text-[11px] font-medium text-slate-500 mb-2">Cara baca: kotak atau sebaran yang lebih lebar menandakan naik-turun harga harian yang lebih besar; garis putus-putus di 0% adalah hari tanpa perubahan.</p>
-    <div id="chart-boxplot" role="button" tabindex="0" aria-label="Perbesar grafik boxplot fluktuasi harian ke layar penuh" onclick="if (!event.target.closest('.legend')) openChartModal('chart-boxplot', 'Fluktuasi Harga Harian — Boxplot (Daily Return %)', 'Sebaran kuartil dan lonjakan ekstrem harian antar komoditas.')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openChartModal('chart-boxplot', 'Fluktuasi Harga Harian — Boxplot (Daily Return %)', 'Sebaran kuartil dan lonjakan ekstrem harian antar komoditas.'); }" class="w-full h-72 cursor-zoom-in"></div>
-    <div id="chart-histogram" role="button" tabindex="0" aria-label="Perbesar grafik histogram fluktuasi harian ke layar penuh" onclick="if (!event.target.closest('.legend')) openChartModal('chart-histogram', 'Fluktuasi Harga Harian — Histogram (Daily Return %)', 'Frekuensi perubahan persentase harga harian antar komoditas.')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openChartModal('chart-histogram', 'Fluktuasi Harga Harian — Histogram (Daily Return %)', 'Frekuensi perubahan persentase harga harian antar komoditas.'); }" class="w-full h-72 hidden cursor-zoom-in"></div>
+    <p id="dist-summary-text" class="text-xs font-semibold text-[#111827] mb-1.5">{% if charts_payload.dist_meta.summary_text %}{{ charts_payload.dist_meta.summary_text }}{% endif %}</p>
+    <p class="text-[11px] font-medium text-[#5B6675] mb-2">Cara baca: kotak atau sebaran yang lebih lebar menandakan naik-turun harga harian yang lebih besar; garis putus-putus di 0% adalah hari tanpa perubahan.</p>
+    <div id="chart-boxplot" role="button" tabindex="0" aria-label="Perbesar grafik boxplot fluktuasi harian ke layar penuh" data-modal-title="Fluktuasi Harga Harian: Boxplot (Daily Return %)" data-modal-subtitle="Sebaran kuartil dan lonjakan ekstrem harian antar komoditas." onclick="if (!event.target.closest('.legend')) openZoomModal('chart-boxplot')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openZoomModal('chart-boxplot'); }" class="w-full h-[320px] sm:h-[340px] cursor-zoom-in"></div>
+    <div id="chart-histogram" role="button" tabindex="0" aria-label="Perbesar grafik histogram fluktuasi harian ke layar penuh" data-modal-title="Fluktuasi Harga Harian: Histogram (Daily Return %)" data-modal-subtitle="Frekuensi perubahan persentase harga harian antar komoditas." onclick="if (!event.target.closest('.legend')) openZoomModal('chart-histogram')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openZoomModal('chart-histogram'); }" class="w-full h-[320px] sm:h-[340px] hidden cursor-zoom-in"></div>
   </div>
 </div>

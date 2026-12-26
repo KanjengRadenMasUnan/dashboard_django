@@ -1,146 +1,74 @@
 {% extends "dashboard/base.html" %}
-{% block title %}Insight & Rekomendasi — MacroKurs Analitik{% endblock %}
+{% block title %}Insight & Rekomendasi: MacroKurs Analitik{% endblock %}
 
 {% block content %}
-<div class="w-full flex-1 flex flex-col">
+<div class="w-full flex-1 px-4 sm:px-6 lg:px-7 py-5 space-y-5">
 
-  <section class="hero-dark-full py-5">
-    <div class="w-full px-4 lg:px-8 space-y-4">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div>
+      <h1 class="text-lg sm:text-xl font-extrabold text-[#111827] tracking-tight">
+        Temuan Utama Hubungan Kurs USD/IDR & Komoditas
+      </h1>
+      <p class="text-xs font-medium text-[#5B6675] mt-0.5 tabular-nums">
+        Dihitung otomatis dari <strong class="text-[#111827]">{{ filters.start_date }}</strong> s.d. <strong class="text-[#111827]">{{ filters.end_date }}</strong> • Sektor: <strong class="text-[#0B7A53]">{{ filters.kategori }}</strong> • Komoditas: <strong class="text-[#0B7A53]">{{ filters.komoditas }}</strong>
+      </p>
+    </div>
+
+    <a href="{% url 'export_pdf' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}" class="h-9 px-4 rounded-xl bg-[#14191F] hover:bg-[#0C1015] text-white text-xs font-bold inline-flex items-center gap-2 self-start sm:self-auto shrink-0 transition">
+      <span>Unduh Ringkasan PDF</span>
+    </a>
+  </div>
+
+  <div class="mk-bento-card p-4">
+    {% include "dashboard/partials/filter_form.html" with filter_prefix="insight-filter" reset_url_name="insight" %}
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    {% for item in insights %}
+      {% if forloop.counter == 2 %}
+      <div class="mk-kurs-card p-6 flex flex-col justify-between gap-5">
         <div>
-          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0072B2]/20 border border-[#38BDF8]/30 text-[#38BDF8] text-xs font-bold mb-2">
-            Sintesis Kuantitatif & Rekomendasi
-          </span>
-          <h1 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-            Temuan Utama Hubungan Kurs USD/IDR & Komoditas
-          </h1>
-          <p class="text-xs sm:text-sm font-medium text-slate-400 mt-1">
-            Dihitung otomatis dari <strong class="text-white">{{ filters.start_date }}</strong> s.d. <strong class="text-white">{{ filters.end_date }}</strong> • Sektor: <strong class="text-[#38BDF8]">{{ filters.kategori }}</strong> • Komoditas: <strong class="text-[#38BDF8]">{{ filters.komoditas }}</strong>
-          </p>
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <span class="px-3 py-1 rounded-lg bg-[#0F9D6B] text-white text-xs font-bold tabular-nums">
+              {{ item.angka }}
+            </span>
+            <span class="text-xs font-bold text-slate-400">Temuan 0{{ forloop.counter }}</span>
+          </div>
+          <h2 class="text-base sm:text-lg font-extrabold text-white leading-snug mb-2">{{ item.judul }}</h2>
+          <p class="text-sm font-medium text-slate-300 leading-relaxed">{{ item.temuan }}</p>
         </div>
 
-        <a href="{% url 'export_pdf' %}{% if filters and filters.start_date %}?{% if filters.range_key == 'YEAR' %}tahun={{ filters.tahun|urlencode }}{% elif filters.range_key != 'CUSTOM' %}range={{ filters.range_key|urlencode }}{% else %}start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ filters.kategori|urlencode }}&komoditas={{ filters.komoditas|urlencode }}{% endif %}"
-           class="px-4 py-2 rounded-full bg-white hover:bg-slate-200 text-[#121418] text-xs font-extrabold inline-flex items-center gap-2 self-start sm:self-auto shrink-0 transition">
-          <span>Unduh Ringkasan PDF</span>
-          <span>→</span>
-        </a>
+        <div class="p-4 rounded-xl bg-white/5 border border-white/10">
+          <p class="text-[11px] font-bold text-[#6EE7B7] mb-1">Rekomendasi Tindak Lanjut</p>
+          <p class="text-xs sm:text-sm font-medium text-slate-200 leading-relaxed">{{ item.rekomendasi }}</p>
+        </div>
       </div>
-
-      <form method="get" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end bg-[#191C22] p-3.5 rounded-2xl border border-[#262A33]">
-        <div class="lg:col-span-2">
-          <label for="insight-filter-start-date" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Dari Tanggal</label>
-          <input id="insight-filter-start-date" type="date" name="start_date" value="{{ filters.start_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
-                 class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white" />
-        </div>
-        <div class="lg:col-span-2">
-          <label for="insight-filter-end-date" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Sampai Tanggal</label>
-          <input id="insight-filter-end-date" type="date" name="end_date" value="{{ filters.end_date }}" min="{{ filters.min_date }}" max="{{ filters.max_date }}"
-                 class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white" />
-        </div>
-        <div class="lg:col-span-2">
-          <label for="insight-filter-tahun" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Tahun</label>
-          <select id="insight-filter-tahun" name="tahun" class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white">
-            <option value="Semua" {% if filters.tahun == 'Semua' %}selected{% endif %}>Semua Tahun</option>
-            {% for th in filters.tahun_list %}
-              <option value="{{ th }}" {% if filters.tahun == th %}selected{% endif %}>{{ th }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="lg:col-span-2">
-          <label for="insight-filter-kategori" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Sektor</label>
-          <select id="insight-filter-kategori" name="kategori" class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white">
-            <option value="Semua" {% if filters.kategori == 'Semua' %}selected{% endif %}>Semua Sektor</option>
-            {% for kat in filters.kategori_list %}
-              <option value="{{ kat }}" {% if filters.kategori == kat %}selected{% endif %}>{{ kat }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="lg:col-span-2">
-          <label for="insight-filter-komoditas" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Komoditas</label>
-          <select id="insight-filter-komoditas" name="komoditas" class="w-full px-3 py-1.5 bg-[#121418] border border-[#2E3440] rounded-xl text-xs font-semibold text-white">
-            <option value="Semua" {% if filters.komoditas == 'Semua' %}selected{% endif %}>Semua Komoditas</option>
-            {% for kom in filters.komoditas_list %}
-              <option value="{{ kom }}" {% if filters.komoditas == kom %}selected{% endif %}>{{ kom }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="lg:col-span-2 flex items-center gap-2">
-          <button type="submit" class="flex-1 px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-200 text-[#121418] text-xs font-extrabold transition cursor-pointer">
-            Terapkan
-          </button>
-          <a href="{% url 'insight' %}" class="px-3 py-1.5 rounded-xl border border-[#2E3440] hover:bg-[#252B36] text-xs font-bold text-slate-300 transition">
-            Reset
-          </a>
-        </div>
-      </form>
-    </div>
-  </section>
-
-  <section class="w-full px-4 lg:px-8 py-5 flex-1">
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-      {% for item in insights %}
-        {% if forloop.counter == 2 %}
-        <div class="bento-card-dark p-6 flex flex-col justify-between gap-5">
-          <div>
-            <div class="flex items-center justify-between gap-2 mb-3">
-              <span class="px-3 py-1 rounded-full bg-[#38BDF8] text-[#121418] text-xs font-extrabold tabular-nums">
-                {{ item.angka }}
-              </span>
-              <span class="text-xs font-bold text-slate-400">Temuan 0{{ forloop.counter }}</span>
-            </div>
-            <h2 class="text-base sm:text-lg font-extrabold text-white leading-snug mb-2.5">{{ item.judul }}</h2>
-            <p class="text-sm font-medium text-slate-300 leading-relaxed">{{ item.temuan }}</p>
+      {% else %}
+      <div class="mk-bento-card p-6 flex flex-col justify-between gap-5">
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <span class="px-3 py-1 rounded-lg {% if forloop.counter == 1 %}bg-[#E8F7F1] text-[#0B7A53]{% elif forloop.counter == 3 %}bg-[#FFF3E6] text-[#B45309]{% else %}bg-[#EAF2FF] text-[#1D4ED8]{% endif %} text-xs font-bold tabular-nums">
+              {{ item.angka }}
+            </span>
+            <span class="text-xs font-bold text-[#5B6675]">Temuan 0{{ forloop.counter }}</span>
           </div>
-
-          <div class="p-4 rounded-xl bg-[#191C22] border border-[#262A33]">
-            <p class="text-xs font-extrabold uppercase tracking-wider text-[#38BDF8] mb-1.5">Rekomendasi Tindak Lanjut</p>
-            <p class="text-xs sm:text-sm font-medium text-slate-200 leading-relaxed">{{ item.rekomendasi }}</p>
-          </div>
+          <h2 class="text-base sm:text-lg font-extrabold text-[#111827] leading-snug mb-2">{{ item.judul }}</h2>
+          <p class="text-sm font-medium text-[#5B6675] leading-relaxed">{{ item.temuan }}</p>
         </div>
-        {% else %}
-        <div class="bento-card p-6 flex flex-col justify-between gap-5">
-          <div>
-            <div class="flex items-center justify-between gap-2 mb-3">
-              <span class="px-3 py-1 rounded-full {% if forloop.counter == 1 %}bg-[#E0F2FE] text-[#0369A1]{% elif forloop.counter == 3 %}bg-[#FFEDD5] text-[#9A3412]{% else %}bg-[#CCFBF1] text-[#0F766E]{% endif %} text-xs font-extrabold tabular-nums">
-                {{ item.angka }}
-              </span>
-              <span class="text-xs font-bold text-slate-500">Temuan 0{{ forloop.counter }}</span>
-            </div>
-            <h2 class="text-base sm:text-lg font-extrabold text-[#0F172A] leading-snug mb-2.5">{{ item.judul }}</h2>
-            <p class="text-sm font-medium text-slate-700 leading-relaxed">{{ item.temuan }}</p>
-          </div>
 
-          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
-            <p class="text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-1.5">Rekomendasi Tindak Lanjut</p>
-            <p class="text-xs sm:text-sm font-medium text-slate-800 leading-relaxed">{{ item.rekomendasi }}</p>
-          </div>
+        <div class="p-4 rounded-xl bg-[#F8FAFC] border border-[#ECEFF3]">
+          <p class="text-[11px] font-bold text-[#111827] mb-1">Rekomendasi Tindak Lanjut</p>
+          <p class="text-xs sm:text-sm font-medium text-[#5B6675] leading-relaxed">{{ item.rekomendasi }}</p>
         </div>
-        {% endif %}
-      {% empty %}
-        <div class="bento-card p-8 md:col-span-2 text-center text-sm font-medium text-slate-600">
-          Belum ada data yang dapat dianalisis. Silakan impor dataset terlebih dahulu.
-        </div>
-      {% endfor %}
-    </div>
-  </section>
-
+      </div>
+      {% endif %}
+    {% empty %}
+      <div class="mk-bento-card p-8 md:col-span-2 text-center text-sm font-medium text-[#5B6675]">
+        Belum ada data yang dapat dianalisis. Silakan impor dataset terlebih dahulu.
+      </div>
+    {% endfor %}
+  </div>
 </div>
 
-<script>
-  const insightTahunEl = document.getElementById("insight-filter-tahun");
-  const insightStartEl = document.getElementById("insight-filter-start-date");
-  const insightEndEl = document.getElementById("insight-filter-end-date");
-  if (insightTahunEl && insightStartEl && insightEndEl) {
-    insightTahunEl.addEventListener("change", () => {
-      insightStartEl.value = "";
-      insightEndEl.value = "";
-    });
-    insightStartEl.addEventListener("change", () => {
-      insightTahunEl.value = "Semua";
-    });
-    insightEndEl.addEventListener("change", () => {
-      insightTahunEl.value = "Semua";
-    });
-  }
-</script>
+<script src="{% static 'js/index/filter-sync.js' %}"></script>
 {% endblock %}

@@ -95,6 +95,7 @@ class DataPipelineTests(SimpleTestCase):
         self.assertEqual(dual["x_ticktext"][0], "01 Jan 2021")
         self.assertEqual(dual["x_ticktext"][-1], "22 Des 2026")
         self.assertFalse(any("2027" in label for label in dual["x_ticktext"]))
+<<<<<<< HEAD
 class LegacyKategoriNormalizationTests(SimpleTestCase):
     def test_legacy_logam_kategori_split_by_commodity(self):
         raw = pd.DataFrame(
@@ -113,6 +114,24 @@ class LegacyKategoriNormalizationTests(SimpleTestCase):
         enriched = enrich_dataframe(db_like)
         pairs_db = dict(zip(enriched["komoditas"], enriched["kategori"]))
         self.assertEqual(pairs_db, {"Emas": "Logam Mulia", "Tembaga": "Logam Industri"})
+=======
+
+    def test_combined_volatility_bars_are_non_negative(self):
+        rows = [
+            {"tanggal": "2026-12-21", "kategori": "Logam Mulia", "komoditas": "Emas", "kurs_usd_idr": 15000.0, "harga_usd": 100.0},
+            {"tanggal": "2026-12-22", "kategori": "Logam Mulia", "komoditas": "Emas", "kurs_usd_idr": 15000.0, "harga_usd": 105.0},
+            {"tanggal": "2026-12-21", "kategori": "Energi", "komoditas": "Minyak Mentah WTI", "kurs_usd_idr": 15000.0, "harga_usd": 70.0},
+            {"tanggal": "2026-12-22", "kategori": "Energi", "komoditas": "Minyak Mentah WTI", "kurs_usd_idr": 15000.0, "harga_usd": 66.5},
+        ]
+        enriched = enrich_dataframe(pd.DataFrame(rows))
+        payload = build_charts_payload(enriched, "Semua", range_key="ALL")
+        dual = payload["dual_axis"]
+        self.assertTrue(all(v >= 0 for v in dual["volatility"]))
+        self.assertAlmostEqual(max(dual["volatility"]), 5.0, places=2)
+        self.assertAlmostEqual(min(v for v in dual["sec_return_pct"] if v is not None), 0.0, places=2)
+
+
+>>>>>>> 7c3d3de05df0e41789c8fc1ff15666d95ce603ce
 class ChartPayloadContractTests(SimpleTestCase):
     def _make_enriched(self, start_date, end_date, commodities):
         dates = pd.date_range(start_date, end_date, freq="B")

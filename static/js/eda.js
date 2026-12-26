@@ -22,6 +22,14 @@ function openEdaChartModal(chartId, title, subtitle) {
   if (subtitle) document.getElementById("eda-fullscreen-subtitle").textContent = subtitle;
   modalEl.classList.remove("hidden");
   document.body.classList.add("overflow-hidden");
+<<<<<<< HEAD
+=======
+  if (window.ChartUX) {
+    modalEl._closeFn = closeEdaChartModal;
+    ChartUX.trapFocus(modalEl);
+  }
+
+>>>>>>> 7c3d3de05df0e41789c8fc1ff15666d95ce603ce
   const clonedData = JSON.parse(JSON.stringify(sourceEl.data));
   const clonedLayout = JSON.parse(JSON.stringify(sourceEl.layout || {}));
   delete clonedLayout.width;
@@ -41,6 +49,7 @@ function closeEdaChartModal() {
   const canvasEl = document.getElementById("eda-fullscreen-canvas");
   if (modalEl) modalEl.classList.add("hidden");
   document.body.classList.remove("overflow-hidden");
+  if (window.ChartUX) ChartUX.releaseFocus();
   if (canvasEl) Plotly.purge(canvasEl);
 }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeEdaChartModal(); });
@@ -52,7 +61,7 @@ window.addEventListener("resize", () => {
   }
 });
 function formatCorrValue(v) {
-  if (v === null || v === undefined || !Number.isFinite(v)) return "—";
+  if (v === null || v === undefined || !Number.isFinite(v)) return "-";
   const rounded = Number(v.toFixed(2));
   return (rounded === 0 ? 0 : rounded).toFixed(2).replace(".", ",");
 }
@@ -65,27 +74,27 @@ if (corr && corr.z) {
     y: corr.labels,
     type: "heatmap",
     colorscale: [
-      [0.0, "#FB923C"],
-      [0.25, "#FED7AA"],
+      [0.0, "#D63B4D"],
+      [0.25, "#F9C5CC"],
       [0.5, "#F8FAFC"],
-      [0.75, "#BAE6FD"],
-      [1.0, "#38BDF8"]
+      [0.75, "#A7E3CC"],
+      [1.0, "#0F9D6B"]
     ],
     zmin: -1,
     zmax: 1,
     text: corr.z.map(row => row.map(formatCorrValue)),
     texttemplate: "%{text}",
-    textfont: { family: "Plus Jakarta Sans, sans-serif", size: 12, color: "#0F172A" },
+    textfont: { family: "Plus Jakarta Sans, sans-serif", size: 12, color: "#111827" },
     showscale: true,
-    colorbar: { tickformat: "+.1f", tickfont: { size: 11, color: "#0F172A" } },
+    colorbar: { tickformat: "+.1f", tickfont: { size: 11, color: "#111827" } },
     hovertemplate: "%{y} vs %{x}<br>Korelasi (r): <b>%{text}</b><extra></extra>",
-    hoverlabel: { bgcolor: "#FFFFFF", bordercolor: "#CBD5E1", font: { family: "Plus Jakarta Sans, sans-serif", size: 12, color: "#0F172A" } }
+    hoverlabel: { bgcolor: "#14191F", bordercolor: "#14191F", font: { family: "Plus Jakarta Sans, sans-serif", size: 12, color: "#FFFFFF" } }
   }], {
     margin: { t: 10, r: 20, b: 92, l: 165 },
     paper_bgcolor: "rgba(0,0,0,0)",
     plot_bgcolor: "rgba(0,0,0,0)",
     separators: ",.",
-    font: { family: "Plus Jakarta Sans, sans-serif", size: 11, color: "#0F172A" },
+    font: { family: "Plus Jakarta Sans, sans-serif", size: 11, color: "#111827" },
     xaxis: { tickangle: -20 },
     yaxis: { autorange: "reversed" }
   }, { responsive: true, displayModeBar: false });
