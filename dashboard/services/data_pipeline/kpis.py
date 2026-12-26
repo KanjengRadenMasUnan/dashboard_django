@@ -2,8 +2,6 @@ import numpy as np
 import pandas as pd
 from .cleaning import enrich_dataframe, reanchor_norm_index
 from .core import fmt_id, fmt_id_signed
-
-
 def _safe_pearson(s1: pd.Series, s2: pd.Series) -> float:
     aligned = (
         pd.concat([s1.rename("a"), s2.rename("b")], axis=1)
@@ -16,8 +14,6 @@ def _safe_pearson(s1: pd.Series, s2: pd.Series) -> float:
         return 0.0
     val = float(aligned["a"].corr(aligned["b"]))
     return 0.0 if pd.isna(val) or not np.isfinite(val) else val
-
-
 def _compute_correlation_summary(df: pd.DataFrame) -> dict:
     if df is None or df.empty:
         return {
@@ -27,13 +23,11 @@ def _compute_correlation_summary(df: pd.DataFrame) -> dict:
             "r_return_usd": 0.0,
             "r_return_idr": 0.0,
         }
-
     work = df.sort_values(["komoditas", "tanggal"]).reset_index(drop=True)
     if "daily_return_usd_pct" not in work.columns or "daily_return_kurs_pct" not in work.columns:
         work = enrich_dataframe(work)
     else:
         work = reanchor_norm_index(work)
-
     if work["komoditas"].nunique() > 1:
         composite_ts = (
             work.groupby("tanggal", as_index=False)
@@ -60,7 +54,6 @@ def _compute_correlation_summary(df: pd.DataFrame) -> dict:
                 composite_ts["daily_return_komoditas_pct"],
             ),
         }
-
     return {
         "is_multi": False,
         "r_level_usd": _safe_pearson(work["kurs_usd_idr"], work["harga_usd"]),
@@ -74,8 +67,6 @@ def _compute_correlation_summary(df: pd.DataFrame) -> dict:
             work["daily_return_komoditas_pct"],
         ),
     }
-
-
 def compute_kpis(df: pd.DataFrame) -> dict:
     if df is None or df.empty:
         return {
@@ -106,10 +97,8 @@ def compute_kpis(df: pd.DataFrame) -> dict:
             "total_rows": 0,
             "total_rows_fmt": "0",
         }
-
-    df_sorted = reanchor_norm_index(df)
+    df_sorted = enrich_dataframe(df)
     df_sorted = df_sorted.sort_values(["tanggal", "komoditas"]).reset_index(drop=True)
-
     kurs_ts = (
         df_sorted.groupby("tanggal", as_index=False)["kurs_usd_idr"]
         .mean()
@@ -148,7 +137,6 @@ def compute_kpis(df: pd.DataFrame) -> dict:
     first_kurs = float(kurs_ts["kurs_usd_idr"].iloc[0])
     last_kurs = float(kurs_ts["kurs_usd_idr"].iloc[-1])
     kurs_change_pct = ((last_kurs - first_kurs) / first_kurs) * 100.0 if first_kurs > 0 else 0.0
-
     is_multi = df_sorted["komoditas"].nunique() > 1
     composite_norm = (
         df_sorted.groupby("tanggal")["norm_index"]
@@ -157,16 +145,13 @@ def compute_kpis(df: pd.DataFrame) -> dict:
     )
     avg_norm_index = float(composite_norm.mean())
     latest_norm_index = float(composite_norm.iloc[-1])
-
     if is_multi:
         grouped_kom = df_sorted.groupby("komoditas")
         avg_harga_idr = float(grouped_kom["harga_idr"].mean().mean())
-
         first_rows = grouped_kom.head(1).set_index("komoditas")
         last_rows = grouped_kom.tail(1).set_index("komoditas")
         last_idr = float(last_rows["harga_idr"].mean())
         last_usd = float(last_rows["harga_usd"].mean())
-
         first_idr_per_kom = first_rows["harga_idr"]
         last_idr_per_kom = last_rows["harga_idr"]
         valid_mask = first_idr_per_kom > 0
@@ -182,17 +167,14 @@ def compute_kpis(df: pd.DataFrame) -> dict:
         avg_harga_idr = float(df_sorted["harga_idr"].mean())
         first_row = df_sorted.iloc[0]
         last_row = df_sorted.iloc[-1]
-
         first_idr = float(first_row["harga_idr"])
         last_idr = float(last_row["harga_idr"])
         last_usd = float(last_row["harga_usd"])
         harga_change_pct = ((last_idr - first_idr) / first_idr) * 100.0 if first_idr > 0 else 0.0
-
     corr_summary = _compute_correlation_summary(df_sorted)
     corr_val = corr_summary["r_level_idr"]
     corr_ret_val = corr_summary["r_return_idr"]
     corr_usd_val = corr_summary["r_level_usd"]
-
     abs_ret = df_sorted["daily_return_komoditas_pct"].abs()
     if abs_ret.notna().any():
         max_idx = abs_ret.idxmax()
@@ -202,7 +184,6 @@ def compute_kpis(df: pd.DataFrame) -> dict:
     else:
         max_vol = 0.0
         max_vol_label = "-"
-
     return {
         "is_multi_commodity": is_multi,
         "avg_kurs": round(avg_kurs, 2),

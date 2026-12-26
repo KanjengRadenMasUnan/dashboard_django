@@ -6,11 +6,14 @@ function escapeHtml(value) {
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
 }
-
 function safeHttpUrl(url) {
-  return /^https?:\/\//i.test(url || "") ? url : "#";
+  try {
+    const u = new URL(url);
+    return u.protocol === "http:" || u.protocol === "https:" ? url : "";
+  } catch {
+    return "";
+  }
 }
-
 function openNewsAnalysisModal(komoditas, tanggalIso) {
   const modalEl = document.getElementById("news-analysis-modal");
   const titleEl = document.getElementById("news-modal-title");
@@ -18,18 +21,14 @@ function openNewsAnalysisModal(komoditas, tanggalIso) {
   const bodyEl = document.getElementById("news-modal-body");
   const metaEl = document.getElementById("news-modal-meta");
   if (!modalEl || !titleEl || !subEl || !bodyEl || !metaEl) return;
-
   titleEl.textContent = komoditas;
   subEl.textContent = tanggalIso ? "Observasi tanggal " + tanggalIso : "Observasi terbaru";
   bodyEl.innerHTML = '<p class="text-xs font-medium text-slate-600 py-8 text-center">Menganalisis berita dan pergerakan kurs...</p>';
   metaEl.textContent = "Memproses TF-IDF Cosine Similarity...";
-
   modalEl.classList.remove("hidden");
   document.body.classList.add("overflow-hidden");
-
   const params = new URLSearchParams({ komoditas: komoditas });
   if (tanggalIso) params.set("tanggal", tanggalIso);
-
   fetch(analyzeNewsEndpoint + "?" + params.toString(), {
     headers: { "X-Requested-With": "XMLHttpRequest" }
   })
@@ -52,11 +51,9 @@ function openNewsAnalysisModal(komoditas, tanggalIso) {
       metaEl.textContent =
         "Dianalisis dari " + data.jumlah_berita_dianalisis +
         " artikel (total " + data.total_berita_db + " berita di database).";
-
       const badgeBg = data.is_flat ? "#f1f5f9" : (data.is_up ? "#dcfce7" : "#fee2e2");
       const badgeColor = data.is_flat ? "#334155" : (data.is_up ? "#166534" : "#991b1b");
       const barColor = data.is_flat ? "#64748b" : (data.is_up ? "#16a34a" : "#dc2626");
-
       let html =
         '<div class="p-3.5 rounded-xl border" style="background-color: #f8fafc; border-color: #e2e8f0;">' +
         '<div class="flex flex-wrap items-center gap-2 mb-2 text-[11px] font-extrabold tabular-nums">' +
@@ -66,7 +63,6 @@ function openNewsAnalysisModal(komoditas, tanggalIso) {
         '</div>' +
         '<p class="text-xs font-medium text-slate-700 leading-relaxed">' + escapeHtml(data.ringkasan) + '</p>' +
         '</div>';
-
       html += '<div class="space-y-3">';
       (data.kemungkinan || []).forEach((item) => {
         html +=
@@ -79,7 +75,6 @@ function openNewsAnalysisModal(komoditas, tanggalIso) {
           '<div style="height: 6px; width:' + Math.min(100, Math.max(0, Number(item.probabilitas) || 0)) + '%; background-color:' + barColor + ';"></div>' +
           '</div>' +
           '<p class="text-xs font-medium text-slate-600 mt-2 leading-relaxed">' + escapeHtml(item.penjelasan) + '</p>';
-
         if (item.berita && item.berita.length > 0) {
           html += '<div class="mt-2.5 space-y-1.5 pt-2 border-t border-slate-100">';
           item.berita.forEach((art) => {
@@ -97,7 +92,6 @@ function openNewsAnalysisModal(komoditas, tanggalIso) {
         html += '</div>';
       });
       html += '</div>';
-
       if (data.sentimen_kontra && data.sentimen_kontra.length > 0) {
         html +=
           '<div class="p-3.5 rounded-xl border border-slate-200" style="background-color: #f8fafc;">' +
@@ -114,7 +108,6 @@ function openNewsAnalysisModal(komoditas, tanggalIso) {
         });
         html += '</div></div>';
       }
-
       bodyEl.innerHTML = html;
     })
     .catch((err) => {
@@ -124,13 +117,11 @@ function openNewsAnalysisModal(komoditas, tanggalIso) {
       metaEl.textContent = "Terjadi kesalahan saat menganalisis berita.";
     });
 }
-
 function closeNewsAnalysisModal() {
   const modalEl = document.getElementById("news-analysis-modal");
   if (modalEl) modalEl.classList.add("hidden");
   document.body.classList.remove("overflow-hidden");
 }
-
 document.querySelectorAll(".sync-latest-form").forEach((formEl) => {
   const btn = formEl.querySelector('button[type="submit"]');
   if (btn && !btn.dataset.originalText) {
@@ -143,7 +134,6 @@ document.querySelectorAll(".sync-latest-form").forEach((formEl) => {
     }
   });
 });
-
 window.addEventListener("pageshow", () => {
   document.querySelectorAll('.sync-latest-form button[type="submit"]').forEach((btn) => {
     btn.disabled = false;

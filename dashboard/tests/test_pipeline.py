@@ -12,8 +12,6 @@ from dashboard.services.data_pipeline import (
     reanchor_norm_index,
 )
 from django.test import SimpleTestCase
-
-
 class DataPipelineTests(SimpleTestCase):
     def test_fmt_id_and_signed_normalize_zero(self):
         self.assertEqual(fmt_id(-0.001, 2), "0,00")
@@ -21,7 +19,6 @@ class DataPipelineTests(SimpleTestCase):
         self.assertEqual(fmt_id_signed(0.0, 2), "0,00")
         self.assertEqual(fmt_id_signed(1234.5, 2), "+1.234,50")
         self.assertEqual(fmt_id_signed(-1234.5, 2), "-1.234,50")
-
     def test_clean_raw_dataframe_handles_bom_nan_strings_inf_and_tz(self):
         raw = pd.DataFrame(
             {
@@ -42,7 +39,6 @@ class DataPipelineTests(SimpleTestCase):
         self.assertEqual(cleaned.loc[0, "tanggal"], pd.Timestamp("2026-12-22"))
         self.assertEqual(cleaned.loc[0, "harga_usd"], 2100.0)
         self.assertEqual(cleaned.loc[0, "kurs_usd_idr"], 16100.0)
-
     def test_enrich_and_reanchor_preserve_cross_boundary_return(self):
         raw = pd.DataFrame(
             {
@@ -59,7 +55,6 @@ class DataPipelineTests(SimpleTestCase):
         self.assertAlmostEqual(window.loc[0, "daily_return_komoditas_pct"], 10.0, places=4)
         self.assertAlmostEqual(window.loc[0, "norm_index"], 100.0, places=4)
         self.assertAlmostEqual(window.loc[1, "norm_index"], 110.0, places=4)
-
     def test_kpis_and_insights_share_correlation_and_sort_by_conversion_gap(self):
         raw = pd.DataFrame(
             {
@@ -75,7 +70,6 @@ class DataPipelineTests(SimpleTestCase):
         insights = compute_insights(enriched)
         self.assertIn(f"r Level IDR: {kpis['corr_pearson_fmt']}", insights[0]["angka"])
         self.assertIn("Tembaga", insights[1]["judul"])
-
     def test_build_charts_payload_locks_axis_to_2026_and_preserves_first_day(self):
         dates = pd.date_range("2021-01-04", "2026-12-22", freq="B")
         raw = pd.DataFrame(
@@ -101,8 +95,24 @@ class DataPipelineTests(SimpleTestCase):
         self.assertEqual(dual["x_ticktext"][0], "01 Jan 2021")
         self.assertEqual(dual["x_ticktext"][-1], "22 Des 2026")
         self.assertFalse(any("2027" in label for label in dual["x_ticktext"]))
-
-
+class LegacyKategoriNormalizationTests(SimpleTestCase):
+    def test_legacy_logam_kategori_split_by_commodity(self):
+        raw = pd.DataFrame(
+            {
+                "tanggal": ["2026-12-18", "2026-12-18"],
+                "kategori": ["Logam", "Logam"],
+                "komoditas": ["Emas", "Tembaga"],
+                "kurs_usd_idr": [15000.0, 15000.0],
+                "harga_usd": [2000.0, 4.5],
+            }
+        )
+        cleaned = clean_raw_dataframe(raw)
+        pairs = dict(zip(cleaned["komoditas"], cleaned["kategori"]))
+        self.assertEqual(pairs, {"Emas": "Logam Mulia", "Tembaga": "Logam Industri"})
+        db_like = raw.drop(columns=["kategori"]).assign(kategori="Logam")
+        enriched = enrich_dataframe(db_like)
+        pairs_db = dict(zip(enriched["komoditas"], enriched["kategori"]))
+        self.assertEqual(pairs_db, {"Emas": "Logam Mulia", "Tembaga": "Logam Industri"})
 class ChartPayloadContractTests(SimpleTestCase):
     def _make_enriched(self, start_date, end_date, commodities):
         dates = pd.date_range(start_date, end_date, freq="B")
@@ -120,7 +130,6 @@ class ChartPayloadContractTests(SimpleTestCase):
                     }
                 )
         return enrich_dataframe(pd.DataFrame(rows))
-
     def test_yoy_1y_matches_custom_365_days_and_uses_indonesian_months(self):
         df_ref = self._make_enriched(
             "2023-01-02",
@@ -159,7 +168,6 @@ class ChartPayloadContractTests(SimpleTestCase):
             self.assertNotIn(en_mon, label)
         self.assertIn("20 Okt 2025 – 20 Okt 2026", meta["comparison_note"])
         self.assertIn("20 Okt 2024 – 20 Okt 2025", meta["comparison_note"])
-
     def test_yoy_all_marks_ytd_and_skips_baseline_year(self):
         df_ref = self._make_enriched(
             "2021-01-04",
@@ -179,7 +187,6 @@ class ChartPayloadContractTests(SimpleTestCase):
         self.assertEqual(meta["skipped_baseline_year"], 2021)
         self.assertIn("2026 (YTD)", meta["years_included"])
         self.assertNotIn("2021", meta["years_included"])
-
     def test_yoy_single_year_2021_returns_empty_reason(self):
         df_ref = self._make_enriched(
             "2021-01-04",
@@ -199,7 +206,6 @@ class ChartPayloadContractTests(SimpleTestCase):
         self.assertEqual(payload["bar_series"], [])
         self.assertIn("2020", payload["yoy_meta"]["empty_reason"])
         self.assertIn("2021", payload["yoy_meta"]["empty_reason"])
-
     def test_yoy_3y_excludes_partial_first_year_under_20_days(self):
         df_ref = self._make_enriched(
             "2022-01-03",
@@ -222,7 +228,6 @@ class ChartPayloadContractTests(SimpleTestCase):
         self.assertNotIn("2023", meta["years_included"])
         self.assertIn("2024", meta["years_included"])
         self.assertTrue(bool(meta["comparison_note"]))
-
     def test_norm_series_and_norm_summary_contain_delta_peak_low(self):
         df = self._make_enriched(
             "2025-01-02",
@@ -246,7 +251,6 @@ class ChartPayloadContractTests(SimpleTestCase):
                 self.assertIn(key, item)
         self.assertEqual(payload["norm_summary"]["leader_name"], "Emas (IDR)")
         self.assertTrue(bool(payload["norm_summary"]["summary_text"]))
-
     def test_scatter_regression_uses_full_data_and_handles_small_or_constant_samples(self):
         dates_600 = pd.date_range("2023-01-02", periods=600, freq="B")
         rows_600 = []
@@ -282,21 +286,17 @@ class ChartPayloadContractTests(SimpleTestCase):
         self.assertIsNone(s0["x_ret"][0])
         self.assertIsNone(s0["y_ret"][0])
         self.assertEqual(s0["stats"]["idr"]["n"], 600)
-
         s450 = _build_scatter_series(df_600, max_points=450)[0]
         self.assertTrue(s450["is_downsampled"])
         self.assertEqual(len(s450["x"]), 450)
         self.assertEqual(s450["stats"]["idr"]["n"], 600)
-
         df_single = df_600[df_600["komoditas"] == "Emas"].copy()
         p_single = build_charts_payload(df_single, "Emas", df_ref=df_single, range_key="ALL")
         self.assertEqual(p_single["scatter_meta"]["default_idr_mode"], "idr")
-
         df_small = df_single.iloc[:3].copy()
         p_small = build_charts_payload(df_small, "Emas", df_ref=df_small, range_key="1M")
         self.assertFalse(p_small["scatter_series"][0]["stats"]["idr"]["is_representative"])
         self.assertEqual(p_small["scatter_series"][0]["stats"]["idr"]["x_line"], [])
-
         const_rows = [
             {
                 "tanggal": pd.Timestamp("2026-01-02") + pd.Timedelta(days=i),
@@ -312,7 +312,6 @@ class ChartPayloadContractTests(SimpleTestCase):
         st_const = p_const["scatter_series"][0]["stats"]["idr"]
         self.assertFalse(st_const["is_representative"])
         self.assertEqual(st_const["r"], 0.0)
-
     def test_dist_adaptive_nbins_and_small_sample_flag(self):
         small_bins = _compute_adaptive_nbins([float(i) for i in range(10)])
         large_bins = _compute_adaptive_nbins([float(i) for i in range(2000)])
@@ -320,18 +319,15 @@ class ChartPayloadContractTests(SimpleTestCase):
         self.assertGreaterEqual(small_bins, 8)
         self.assertLessEqual(small_bins, 40)
         self.assertLessEqual(large_bins, 40)
-
         df_3 = self._make_enriched("2026-01-05", "2026-01-07", [("Emas", "Logam Mulia", 2000.0, 10.0)])
         p_3 = build_charts_payload(df_3, "Emas", df_ref=df_3, range_key="1M")
         self.assertFalse(p_3["dist_meta"]["has_enough_samples"])
         self.assertEqual(p_3["dist_series"][0]["stats"]["n"], 2)
-
         df_1 = df_3.iloc[:1].copy()
         p_1 = build_charts_payload(df_1, "Emas", df_ref=df_1, range_key="1M")
         self.assertEqual(p_1["dist_series"][0]["returns"], [])
         self.assertEqual(p_1["dist_meta"]["total_obs"], 0)
         self.assertTrue(bool(p_1["dist_meta"]["empty_reason"]))
-
     def test_single_day_custom_axis_info(self):
         day = pd.Timestamp("2026-05-15")
         df = enrich_dataframe(
@@ -356,7 +352,6 @@ class ChartPayloadContractTests(SimpleTestCase):
         self.assertTrue(payload["dual_axis"]["axis_start"].endswith("00:00:00"))
         self.assertTrue(payload["dual_axis"]["axis_end"].endswith("23:59:59"))
         self.assertEqual(payload["chart_meta"]["trading_days"], 1)
-
     def test_dual_axis_and_norm_preserve_full_daily_resolution_over_5_years(self):
         dates = pd.date_range("2021-01-04", "2026-12-22", freq="B")
         raw = pd.DataFrame(

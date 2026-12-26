@@ -13,19 +13,16 @@ from ..services.news_ml import analyze_commodity_on_click, sync_latest_market_an
 from ..services.repository import upsert_komoditas_dataframe
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db import DatabaseError
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone as dj_timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 from .common import _get_filtered_dataframe, logger
-
-
 @login_required
 def index_view(request):
     df, df_window, filter_ctx, df_ref = _get_filtered_dataframe(
-        request, default_komoditas="Emas", return_ref=True
+        request, default_komoditas="Tembaga", return_ref=True
     )
     kpis = compute_kpis(df)
     axis_start_dt = pd.to_datetime(filter_ctx["start_date"]) if filter_ctx["start_date"] else None
@@ -42,11 +39,8 @@ def index_view(request):
         tahun=filter_ctx["tahun"],
         as_of_dt=as_of_dt,
     )
-    # build_charts_payload already returns a complete empty payload when df is empty,
-    # so no fallback dict is needed here.
     bento = compute_bento_summary(df_window, df)
     active_meta = get_commodity_meta(filter_ctx["komoditas"])
-
     recent_rows = []
     extreme_rows = []
     if not df.empty:
@@ -70,7 +64,6 @@ def index_view(request):
                     "daily_return_fmt": fmt_id_signed(ret_val, 2),
                 }
             )
-
         vol_df = df.dropna(subset=["daily_return_komoditas_pct"]).copy()
         vol_df["abs_ret"] = vol_df["daily_return_komoditas_pct"].abs()
         top_vol_df = vol_df.sort_values("abs_ret", ascending=False).head(5)
@@ -92,7 +85,6 @@ def index_view(request):
                     "daily_return_fmt": fmt_id_signed(ret_val, 2),
                 }
             )
-
     context = {
         "active_page": "dashboard",
         "filters": filter_ctx,
@@ -105,8 +97,6 @@ def index_view(request):
         "extreme_rows": extreme_rows,
     }
     return render(request, "dashboard/index.html", context)
-
-
 @login_required
 @require_POST
 def sync_latest_view(request):
@@ -117,7 +107,6 @@ def sync_latest_view(request):
         db_new_rows = 0
         skipped_future = 0
         latest_date_display = res.get("latest_date") or "-"
-
         if latest_df is not None and not latest_df.empty:
             df_clean = clean_raw_dataframe(latest_df)
             db_processed, db_new_rows, skipped_future, latest_iso = upsert_komoditas_dataframe(
@@ -127,7 +116,6 @@ def sync_latest_view(request):
             )
             if latest_iso:
                 latest_date_display = latest_iso
-
         extra_note = (
             f" ({skipped_future} baris bertanggal masa depan dilewati)."
             if skipped_future > 0
@@ -140,10 +128,9 @@ def sync_latest_view(request):
             f"{res.get('news_saved', 0)} berita baru disimpan. "
             f"Tanggal terbaru: {latest_date_display}.{extra_note}",
         )
-    except (DatabaseError, ValueError, OSError):
+    except Exception:
         logger.exception("Gagal menyinkronkan data harga dan berita terbaru.")
         messages.error(request, "Gagal menyinkronkan data dan berita terbaru. Periksa koneksi atau log server.")
-
     referer = request.META.get("HTTP_REFERER", "")
     if referer and url_has_allowed_host_and_scheme(
         referer,
@@ -152,25 +139,20 @@ def sync_latest_view(request):
     ):
         return redirect(referer)
     return redirect("index")
-
-
 @login_required
 def analyze_news_view(request):
     komoditas = (request.GET.get("komoditas") or "").strip()
     tanggal_str = (request.GET.get("tanggal") or "").strip()
-
     if not komoditas or komoditas == "Semua":
         return JsonResponse(
             {"error": "Pilih satu komoditas spesifik untuk dianalisis."},
             status=400,
         )
-
     today = dj_timezone.localdate()
     qs = KomoditasKurs.objects.filter(
         komoditas=komoditas,
         tanggal__lte=today,
     ).values("tanggal", "harga_idr", "harga_usd", "kurs_usd_idr")
-
     parsed_target = pd.to_datetime(tanggal_str, errors="coerce") if tanggal_str else pd.NaT
     if pd.notna(parsed_target):
         if parsed_target.tzinfo is not None:
@@ -181,16 +163,13 @@ def analyze_news_view(request):
             rows = list(qs.order_by("-tanggal")[:2])
     else:
         rows = list(qs.order_by("-tanggal")[:2])
-
     if not rows:
         return JsonResponse(
             {"error": f"Data harga untuk {komoditas} tidak ditemukan di database."},
             status=404,
         )
-
     target_row = rows[0]
     prev_row = rows[1] if len(rows) > 1 else None
-
     if prev_row is not None:
         ret_idr = (
             ((target_row["harga_idr"] - prev_row["harga_idr"]) / prev_row["harga_idr"]) * 100.0
@@ -211,7 +190,6 @@ def analyze_news_view(request):
         ret_idr = 0.0
         ret_usd = 0.0
         ret_kurs = 0.0
-
     result = analyze_commodity_on_click(
         komoditas=komoditas,
         tanggal_iso=target_row["tanggal"].strftime("%Y-%m-%d"),

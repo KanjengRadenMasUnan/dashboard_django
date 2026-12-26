@@ -1,4 +1,12 @@
-from .core import COMMODITY_META, REQUIRED_COLUMNS, fmt_id, fmt_id_signed, get_commodity_meta
+from .core import (
+    COMMODITY_META,
+    LEGACY_KATEGORI,
+    REQUIRED_COLUMNS,
+    fmt_id,
+    fmt_id_signed,
+    get_commodity_meta,
+    normalize_kategori,
+)
 from .cleaning import clean_raw_dataframe, enrich_dataframe, reanchor_norm_index
 from .kpis import _compute_correlation_summary, _safe_pearson, compute_kpis
 from .bento import _allocate_int_percentages, compute_bento_summary

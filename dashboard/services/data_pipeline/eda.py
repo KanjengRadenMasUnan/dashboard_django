@@ -1,11 +1,8 @@
 import pandas as pd
 from .core import fmt_id, fmt_id_signed
-
-
 def compute_eda(df: pd.DataFrame) -> dict:
     if df is None or df.empty:
         return {"desc_rows": [], "outlier_summary": [], "extreme_events": [], "corr_matrix": {}}
-
     target_cols = {
         "kurs_usd_idr": "Kurs USD/IDR (Rp)",
         "harga_usd": "Harga Komoditas (USD)",
@@ -30,7 +27,6 @@ def compute_eda(df: pd.DataFrame) -> dict:
                 "max": fmt_id(0.0 if pd.isna(row["max"]) else row["max"], 2),
             }
         )
-
     outlier_summary = []
     outlier_frames = []
     for kom, grp in df.groupby("komoditas"):
@@ -56,7 +52,6 @@ def compute_eda(df: pd.DataFrame) -> dict:
                 "outlier_count": fmt_id(mask.sum(), 0),
             }
         )
-
     df_outliers = pd.concat(outlier_frames, ignore_index=True) if outlier_frames else pd.DataFrame()
     extreme_events = []
     if not df_outliers.empty:
@@ -75,7 +70,6 @@ def compute_eda(df: pd.DataFrame) -> dict:
                     "daily_return_fmt": fmt_id_signed(ret_val, 2),
                 }
             )
-
     corr_cols = list(target_cols.keys())
     corr_labels = list(target_cols.values())
     corr_df = df[corr_cols].corr().round(3)
@@ -87,7 +81,6 @@ def compute_eda(df: pd.DataFrame) -> dict:
         "labels": corr_labels,
         "z": corr_z,
     }
-
     return {
         "desc_rows": desc_rows,
         "outlier_summary": outlier_summary,

@@ -13,7 +13,7 @@
 
           <div class="grid grid-cols-2 gap-2.5">
             {% for item in bento.commodity_cards %}
-            <div class="group rounded-2xl overflow-hidden border transition flex flex-col justify-between {% if filters.komoditas == item.nama %}border-[#0072B2] ring-2 ring-[#0072B2]/25 text-white{% else %}border-slate-200 bg-slate-50/80 hover:bg-white hover:border-slate-300 text-[#0F172A]{% endif %}"
+            <div class="group rounded-2xl overflow-hidden border transition flex flex-col justify-between {% if filters.komoditas == item.nama %}border-[#0072B2] ring-2 ring-[#0072B2]/25 text-white{% else %}border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-[#0F172A]{% endif %}"
                  {% if filters.komoditas == item.nama %}style="background-color: #121418; color: #ffffff;"{% endif %}>
               <a href="?range={{ filters.range_key }}{% if filters.range_key == 'YEAR' %}&tahun={{ filters.tahun|urlencode }}{% elif filters.range_key == 'CUSTOM' %}&start_date={{ filters.start_date|urlencode }}&end_date={{ filters.end_date|urlencode }}{% endif %}&kategori={{ item.kategori|urlencode }}&komoditas={{ item.nama|urlencode }}"
                  class="block">
@@ -54,7 +54,7 @@
           </div>
         </div>
 
-        <div class="mt-3 pt-2.5 border-t border-slate-100 grid grid-cols-2 gap-3 tabular-nums">
+        <div class="mt-3 pt-2.5 border-t border-slate-200 grid grid-cols-2 gap-3 tabular-nums">
           <div>
             {% if kpis.is_multi_commodity %}
               <p class="text-xs font-extrabold text-[#0F172A]">{{ kpis.avg_norm_index_fmt }}</p>

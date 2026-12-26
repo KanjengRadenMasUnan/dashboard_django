@@ -2,19 +2,15 @@ import math
 from pathlib import Path
 import pandas as pd
 import requests
-
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 DEFAULT_CSV_PATH = BASE_DIR / "data" / "komoditas_kurs_2021_2026.csv"
 FRANKFURTER_USD_IDR_URL = "https://api.frankfurter.app/latest?from=USD&to=IDR"
-
 COMMODITIES = [
     {"ticker": "CL=F", "kategori": "Energi", "komoditas": "Minyak Mentah WTI"},
     {"ticker": "GC=F", "kategori": "Logam Mulia", "komoditas": "Emas"},
     {"ticker": "HG=F", "kategori": "Logam Industri", "komoditas": "Tembaga"},
     {"ticker": "ZL=F", "kategori": "Pertanian", "komoditas": "Minyak Nabati (Soybean Oil)"},
 ]
-
-
 def fetch_latest_kurs_fallback(
     timeout: int = 10,
     log_errors: bool = False,

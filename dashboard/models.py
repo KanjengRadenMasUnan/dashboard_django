@@ -1,6 +1,4 @@
 from django.db import models
-
-
 class KomoditasKurs(models.Model):
     tanggal = models.DateField(db_index=True)
     tahun = models.IntegerField(db_index=True)
@@ -10,7 +8,6 @@ class KomoditasKurs(models.Model):
     kurs_usd_idr = models.FloatField()
     harga_usd = models.FloatField()
     harga_idr = models.FloatField()
-
     class Meta:
         ordering = ["tanggal", "komoditas"]
         constraints = [
@@ -25,11 +22,8 @@ class KomoditasKurs(models.Model):
                 name="idx_komkurs_kom_tgl",
             )
         ]
-
     def __str__(self):
         return f"{self.tanggal} - {self.komoditas} (Rp {self.harga_idr:,.2f})"
-
-
 class BeritaKomoditas(models.Model):
     tanggal = models.DateField(db_index=True)
     ticker = models.CharField(max_length=20, db_index=True)
@@ -39,7 +33,6 @@ class BeritaKomoditas(models.Model):
     penerbit = models.CharField(max_length=150, blank=True, default="Yahoo Finance")
     url = models.URLField(max_length=700)
     created_at = models.DateTimeField(auto_now_add=True)
-
     class Meta:
         ordering = ["-tanggal", "-id"]
         constraints = [
@@ -54,6 +47,5 @@ class BeritaKomoditas(models.Model):
                 name="idx_berita_kom_tgl_id",
             )
         ]
-
     def __str__(self):
         return f"[{self.tanggal}] {self.komoditas}: {self.judul[:60]}"

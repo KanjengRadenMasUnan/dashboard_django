@@ -1,7 +1,5 @@
 from django.contrib import admin
 from .models import BeritaKomoditas, KomoditasKurs
-
-
 @admin.register(KomoditasKurs)
 class KomoditasKursAdmin(admin.ModelAdmin):
     list_display = (
@@ -17,8 +15,6 @@ class KomoditasKursAdmin(admin.ModelAdmin):
     date_hierarchy = "tanggal"
     ordering = ("-tanggal", "komoditas")
     list_per_page = 50
-
-
 @admin.register(BeritaKomoditas)
 class BeritaKomoditasAdmin(admin.ModelAdmin):
     list_display = (

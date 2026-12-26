@@ -17,51 +17,41 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from xml.sax.saxutils import escape
 from .common import MAX_CSV_UPLOAD_BYTES, _csv_safe_cell, _get_filtered_dataframe, logger
-
-
 @login_required
 @require_POST
 def upload_csv_view(request):
     if not request.user.is_staff:
         messages.error(request, "Hanya akun staf atau admin yang dapat mengunggah dataset CSV.")
         return redirect("index")
-
     csv_file = request.FILES.get("csv_file")
     if not csv_file:
         messages.error(request, "File CSV belum dipilih.")
         return redirect("index")
-
     if Path(csv_file.name).suffix.lower() != ".csv":
         messages.error(request, "Format file harus berekstensi .csv.")
         return redirect("index")
-
     if csv_file.size is not None and csv_file.size > MAX_CSV_UPLOAD_BYTES:
         messages.error(request, "Ukuran file CSV melebihi batas maksimal 5 MB.")
         return redirect("index")
-
     try:
         raw_bytes = csv_file.read(MAX_CSV_UPLOAD_BYTES + 1)
         if not raw_bytes:
             raise ValueError("File CSV kosong.")
         if len(raw_bytes) > MAX_CSV_UPLOAD_BYTES:
             raise ValueError("Ukuran file CSV melebihi batas maksimal 5 MB.")
-
         text_data = raw_bytes.decode("utf-8-sig")
         if not text_data.strip():
             raise ValueError("File CSV kosong.")
-
         sample = text_data[:4096]
         first_line = next((line for line in sample.splitlines() if line.strip()), "")
         try:
             sep = csv.Sniffer().sniff(sample, delimiters=",;\t").delimiter
         except csv.Error:
             sep = ";" if first_line.count(";") > first_line.count(",") else ","
-
         df_raw = pd.read_csv(StringIO(text_data), sep=sep)
         df_clean = clean_raw_dataframe(df_raw)
         if df_clean.empty:
             raise ValueError("Tidak ada baris valid yang dapat diimpor dari file CSV.")
-
         processed, added_count, skipped_future, _ = upsert_komoditas_dataframe(
             df_clean,
             update_conflicts=True,
@@ -69,7 +59,6 @@ def upload_csv_view(request):
         )
         if processed == 0 and skipped_future > 0:
             raise ValueError("Seluruh baris pada CSV memiliki tanggal di masa depan.")
-
         extra_note = (
             f" {skipped_future} baris bertanggal masa depan dilewati."
             if skipped_future > 0
@@ -88,16 +77,12 @@ def upload_csv_view(request):
     except DatabaseError:
         logger.exception("Gagal menyimpan hasil unggah CSV ke database.")
         messages.error(request, "Terjadi kesalahan internal saat memproses file CSV.")
-
     return redirect("index")
-
-
 @login_required
 def export_csv_view(request):
     df, _, _ = _get_filtered_dataframe(request, include_window=False)
     response = HttpResponse(content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = 'attachment; filename="laporan_kurs_komoditas.csv"'
-
     writer = csv.writer(response)
     writer.writerow(
         [
@@ -153,19 +138,15 @@ def export_csv_view(request):
                 ]
             )
     return response
-
-
 @login_required
 def export_pdf_view(request):
     df, _, filter_ctx = _get_filtered_dataframe(request, include_window=False)
     kpis = compute_kpis(df)
     insights = compute_insights(df)
-
     buffer = BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=36, leftMargin=36, topMargin=36, bottomMargin=36)
     styles = getSampleStyleSheet()
     elements = []
-
     elements.append(Paragraph("Laporan Analitik Nilai Tukar USD/IDR & Harga Komoditas Global", styles["Title"]))
     elements.append(
         Paragraph(
@@ -175,14 +156,12 @@ def export_pdf_view(request):
         )
     )
     elements.append(Spacer(1, 14))
-
     if kpis["is_multi_commodity"]:
         harga_label = "Rata-rata Indeks Harga (Base=100)"
         harga_value = kpis["avg_norm_index_fmt"]
     else:
         harga_label = "Rata-rata Harga Konversi (IDR)"
         harga_value = f"Rp {kpis['avg_harga_idr_fmt']}"
-
     kpi_data = [
         ["Indikator Utama (KPI)", "Nilai"],
         ["Rata-rata Kurs USD/IDR", f"Rp {kpis['avg_kurs_fmt']}"],
@@ -191,7 +170,6 @@ def export_pdf_view(request):
         ["Korelasi Kurs vs IDR (Level / Return)", f"r = {kpis['corr_pearson_fmt']} / {kpis['corr_return_pearson_fmt']}"],
         ["Volatilitas Harian Tertinggi", f"{kpis['max_volatility_pct_fmt']}% ({kpis['max_volatility_label']})"],
     ]
-
     kpi_table = Table(kpi_data, colWidths=[240, 260])
     kpi_table.setStyle(
         TableStyle(
@@ -206,19 +184,24 @@ def export_pdf_view(request):
     )
     elements.append(kpi_table)
     elements.append(Spacer(1, 16))
-
     elements.append(Paragraph("Ringkasan Insight Analitik", styles["Heading2"]))
     if insights:
         for item in insights:
-            elements.append(Paragraph(f"<b>{escape(item['judul'])}</b> ({escape(item['angka'])})", styles["Normal"]))
-            elements.append(Paragraph(escape(item["temuan"]), styles["Normal"]))
+            elements.append(
+                Paragraph(
+                    f"<b>{escape(item.get('judul', 'Tanpa Judul'))}</b> "
+                    f"({escape(item.get('angka', '-'))})",
+                    styles["Normal"],
+                )
+            )
+            elements.append(
+                Paragraph(escape(item.get("temuan", "-")), styles["Normal"])
+            )
             elements.append(Spacer(1, 8))
     else:
         elements.append(Paragraph("Belum ada data pada filter aktif untuk menghasilkan insight.", styles["Normal"]))
-
     doc.build(elements)
     buffer.seek(0)
-
     response = HttpResponse(buffer, content_type="application/pdf")
     response["Content-Disposition"] = 'attachment; filename="ringkasan_kurs_komoditas.pdf"'
     return response

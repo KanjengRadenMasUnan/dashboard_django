@@ -2,15 +2,11 @@ import math
 import re
 from .config import _NEGATION_TOKENS, _TOPIC_PHRASE_MAP
 from .lexicon import COMMODITY_BEARISH_GROUPS, COMMODITY_BULLISH_GROUPS, FX_IDR_DOWN_GROUPS, FX_IDR_UP_GROUPS
-
-
 def _normalize_topic_text(text: str) -> str:
     result = text
     for pattern, replacement in _TOPIC_PHRASE_MAP:
         result = pattern.sub(replacement, result)
     return result
-
-
 def _build_polarity_matcher(
     pos_groups: dict[str, tuple[str, ...]],
     neg_groups: dict[str, tuple[str, ...]],
@@ -24,7 +20,6 @@ def _build_polarity_matcher(
         for phrase in phrases:
             key = " ".join(re.split(r"[\s-]+", phrase.strip().lower()))
             lookup[key] = (-1, canonical)
-
     ordered_terms = sorted(lookup.keys(), key=len, reverse=True)
     pattern = re.compile(
         "|".join(
@@ -33,27 +28,19 @@ def _build_polarity_matcher(
         )
     )
     return pattern, lookup
-
-
 _COMMODITY_POLARITY_PATTERN, _COMMODITY_POLARITY_LOOKUP = _build_polarity_matcher(
     COMMODITY_BULLISH_GROUPS,
     COMMODITY_BEARISH_GROUPS,
 )
-
-
 _FX_POLARITY_PATTERN, _FX_POLARITY_LOOKUP = _build_polarity_matcher(
     FX_IDR_UP_GROUPS,
     FX_IDR_DOWN_GROUPS,
 )
-
-
 def _is_negated(text: str, start_idx: int) -> bool:
     prefix = text[max(0, start_idx - 36):start_idx]
     clause_tail = re.split(r"[.,;:!?]|\b(?:but|however|while|although|yet)\b", prefix)[-1]
     tokens = re.findall(r"[a-z]+", clause_tail)
     return any(tok in _NEGATION_TOKENS for tok in tokens[-3:])
-
-
 def _polarity_score(text: str, is_fx: bool = False) -> float:
     lowered = text.lower()
     pattern, lookup = (
@@ -63,7 +50,6 @@ def _polarity_score(text: str, is_fx: bool = False) -> float:
     )
     matched_pos = set()
     matched_neg = set()
-
     for match in pattern.finditer(lowered):
         normalized = " ".join(re.split(r"[\s-]+", match.group(0)))
         entry = lookup.get(normalized)
@@ -76,14 +62,11 @@ def _polarity_score(text: str, is_fx: bool = False) -> float:
             matched_pos.add(canonical)
         else:
             matched_neg.add(canonical)
-
     pos = len(matched_pos)
     neg = len(matched_neg)
     if pos == 0 and neg == 0:
         return 0.0
     return (pos - neg) / (pos + neg)
-
-
 def _allocate_percentages(items: list[tuple[str, float]]) -> list[int]:
     total = sum(v for _, v in items)
     if total <= 0:

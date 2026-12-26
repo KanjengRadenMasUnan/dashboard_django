@@ -13,19 +13,15 @@ if (edaTahunEl && edaStartEl && edaEndEl) {
     edaTahunEl.value = "Semua";
   });
 }
-
 function openEdaChartModal(chartId, title, subtitle) {
   const sourceEl = document.getElementById(chartId);
   const modalEl = document.getElementById("eda-fullscreen-modal");
   const canvasEl = document.getElementById("eda-fullscreen-canvas");
   if (!sourceEl || !sourceEl.data || !modalEl || !canvasEl) return;
-
   document.getElementById("eda-fullscreen-title").textContent = title || "Detail Matriks Korelasi";
   if (subtitle) document.getElementById("eda-fullscreen-subtitle").textContent = subtitle;
-
   modalEl.classList.remove("hidden");
   document.body.classList.add("overflow-hidden");
-
   const clonedData = JSON.parse(JSON.stringify(sourceEl.data));
   const clonedLayout = JSON.parse(JSON.stringify(sourceEl.layout || {}));
   delete clonedLayout.width;
@@ -37,11 +33,9 @@ function openEdaChartModal(chartId, title, subtitle) {
   clonedLayout.font = { family: "Plus Jakarta Sans, Inter, sans-serif", size: 13, color: "#0F172A" };
   clonedLayout.margin = { t: 24, r: 40, b: 110, l: 210 };
   if (clonedData[0] && clonedData[0].textfont) clonedData[0].textfont.size = 15;
-
   Plotly.purge(canvasEl);
   Plotly.newPlot(canvasEl, clonedData, clonedLayout, { responsive: true, displayModeBar: false, scrollZoom: false });
 }
-
 function closeEdaChartModal() {
   const modalEl = document.getElementById("eda-fullscreen-modal");
   const canvasEl = document.getElementById("eda-fullscreen-canvas");
@@ -49,7 +43,6 @@ function closeEdaChartModal() {
   document.body.classList.remove("overflow-hidden");
   if (canvasEl) Plotly.purge(canvasEl);
 }
-
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeEdaChartModal(); });
 window.addEventListener("resize", () => {
   const modalEl = document.getElementById("eda-fullscreen-modal");
@@ -58,13 +51,11 @@ window.addEventListener("resize", () => {
     Plotly.Plots.resize(canvasEl);
   }
 });
-
 function formatCorrValue(v) {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
   const rounded = Number(v.toFixed(2));
   return (rounded === 0 ? 0 : rounded).toFixed(2).replace(".", ",");
 }
-
 const corrDataEl = document.getElementById("corr-data");
 const corr = JSON.parse(corrDataEl ? corrDataEl.textContent || "{}" : "{}");
 if (corr && corr.z) {

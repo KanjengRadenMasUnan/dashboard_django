@@ -1,16 +1,8 @@
 import re
 from dashboard.services.market_common import COMMODITIES, DEFAULT_CSV_PATH
-
-
 CSV_PATH = DEFAULT_CSV_PATH
-
-
 NEWS_TICKERS = {c["ticker"]: c["komoditas"] for c in COMMODITIES}
-
-
 NEWS_TICKERS["IDR=X"] = "Kurs USD/IDR"
-
-
 FACTOR_THEMES = {
     "geopolitik_pasokan": {
         "label": "Geopolitik, Konflik & Gangguan Pasokan",
@@ -66,8 +58,6 @@ FACTOR_THEMES = {
         "flat_note": "Kurs Rupiah terhadap Dolar AS yang relatif stabil menahan perubahan nilai konversi domestik.",
     },
 }
-
-
 _TOPIC_PHRASE_MAP = [
     (re.compile(r"\bsoybean\s+oil\b", re.IGNORECASE), "soybean_oil"),
     (re.compile(r"\bpalm\s+oil\b", re.IGNORECASE), "palm_oil"),
@@ -79,8 +69,6 @@ _TOPIC_PHRASE_MAP = [
     (re.compile(r"\bmineral\s+oil\b", re.IGNORECASE), "mineral_oil"),
     (re.compile(r"\busd\s*/\s*idr\b", re.IGNORECASE), "usd_idr"),
 ]
-
-
 _NEGATION_TOKENS = {
     "no", "not", "never", "without", "unlikely",
     "denies", "denied", "fails", "failed", "avoid", "avoids", "ruled", "averted",

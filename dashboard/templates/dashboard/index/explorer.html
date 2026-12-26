@@ -49,16 +49,18 @@
           </span>
         {% endif %}
       </div>
-      <button type="button" onclick="openChartModal('chart-normalized', 'Perbandingan Kenaikan Lintas Komoditas (Indeks Awal = 100)', 'Semua aset dimulai dari indeks 100 agar persentase kenaikannya mudah dibandingkan.')" class="px-3 py-1 rounded-full bg-[#F0F9FF] hover:bg-[#E0F2FE] border border-[#BAE6FD] text-[#0369A1] text-xs font-bold self-start sm:self-auto shrink-0 transition cursor-pointer">
-        Perbesar ⛶
-      </button>
-      <button type="button" id="btn-reset-zoom-norm" onclick="resetChartZoom('chart-normalized')" class="hidden px-3 py-1 rounded-full border text-xs font-bold text-slate-700 hover:text-[#0F172A] transition cursor-pointer" style="background-color: #ffffff; border-color: #cbd5e1;">
-        Reset Zoom
-      </button>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" onclick="openChartModal('chart-normalized', 'Perbandingan Kenaikan Lintas Komoditas (Indeks Awal = 100)', 'Semua aset dimulai dari indeks 100 agar persentase kenaikannya mudah dibandingkan.')" class="px-3 py-1 rounded-full bg-[#F0F9FF] hover:bg-[#E0F2FE] border border-[#BAE6FD] text-[#0369A1] text-xs font-bold self-start sm:self-auto shrink-0 transition cursor-pointer">
+          Perbesar ⛶
+        </button>
+        <button type="button" id="btn-reset-zoom-norm" onclick="resetChartZoom('chart-normalized')" class="hidden px-3 py-1 rounded-full border text-xs font-bold text-slate-700 hover:text-[#0F172A] transition cursor-pointer" style="background-color: #ffffff; border-color: #cbd5e1;">
+          Reset Zoom
+        </button>
+      </div>
     </div>
     <p id="norm-summary-text" class="text-xs font-semibold text-[#0F172A] mb-1.5">{% if charts_payload.norm_summary.summary_text %}{{ charts_payload.norm_summary.summary_text }}{% endif %}</p>
     <p class="text-[11px] font-medium text-slate-500 mb-2">Cara baca: garis di atas 100 berarti naik dibanding awal periode, di bawah 100 berarti turun; scroll pada grafik untuk zoom hingga detail harian, geser untuk pan, klik 2x untuk reset; klik nama di legenda untuk menyembunyikan atau menampilkan seri.</p>
-    <div id="chart-normalized" role="button" tabindex="0" aria-label="Perbesar grafik perbandingan indeks Base=100 ke layar penuh" onclick="if (!event.target.closest('.legend')) openChartModal('chart-normalized', 'Perbandingan Kenaikan Lintas Komoditas (Indeks Awal = 100)', 'Semua aset dimulai dari indeks 100 agar persentase kenaikannya mudah dibandingkan.')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openChartModal('chart-normalized', 'Perbandingan Kenaikan Lintas Komoditas (Indeks Awal = 100)', 'Semua aset dimulai dari indeks 100 agar persentase kenaikannya mudah dibandingkan.'); }" class="w-full h-72 cursor-zoom-in"></div>
+    <div id="chart-normalized" role="button" tabindex="0" aria-label="Perbesar grafik perbandingan indeks Base=100 ke layar penuh" onclick="if (!event.target.closest('.legend') && !shouldSuppressChartModalClick('chart-normalized')) openChartModal('chart-normalized', 'Perbandingan Kenaikan Lintas Komoditas (Indeks Awal = 100)', 'Semua aset dimulai dari indeks 100 agar persentase kenaikannya mudah dibandingkan.')" onkeydown="if ((event.key === 'Enter' || event.key === ' ') && !shouldSuppressChartModalClick('chart-normalized')) { event.preventDefault(); openChartModal('chart-normalized', 'Perbandingan Kenaikan Lintas Komoditas (Indeks Awal = 100)', 'Semua aset dimulai dari indeks 100 agar persentase kenaikannya mudah dibandingkan.'); }" class="w-full min-h-[320px] sm:min-h-[400px] cursor-zoom-in overflow-visible"></div>
   </div>
 
   <div id="tab-panel-yoy" role="tabpanel" aria-labelledby="tab-btn-yoy" class="hidden">
@@ -101,10 +103,10 @@
     </div>
     <p id="scatter-summary-text" class="text-xs font-semibold text-[#0F172A] mb-1.5"></p>
     <p class="text-[11px] font-medium text-slate-500 mb-2">Cara baca: pola menanjak ke kanan atas berarti cenderung searah dengan kurs, menurun berarti berlawanan arah; scroll pada grafik untuk zoom hingga detail harian, geser untuk pan, klik 2x untuk reset; arahkan kursor untuk melihat tanggal observasi.</p>
-    <div id="chart-scatter" role="button" tabindex="0" aria-label="Perbesar grafik scatter kurs vs harga ke layar penuh" onclick="if (!event.target.closest('.legend')) openChartModal('chart-scatter', 'Hubungan Kurs USD/IDR vs. Pergerakan Komoditas (Scatter Plot)', 'Pola sebaran titik harian antara nilai tukar Dolar dan pergerakan komoditas beserta garis tren linear.')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openChartModal('chart-scatter', 'Hubungan Kurs USD/IDR vs. Pergerakan Komoditas (Scatter Plot)', 'Pola sebaran titik harian antara nilai tukar Dolar dan pergerakan komoditas beserta garis tren linear.'); }" class="w-full h-72 cursor-zoom-in"></div>
+    <div id="chart-scatter" role="button" tabindex="0" aria-label="Perbesar grafik scatter kurs vs harga ke layar penuh" onclick="if (!event.target.closest('.legend') && !shouldSuppressChartModalClick('chart-scatter')) openChartModal('chart-scatter', 'Hubungan Kurs USD/IDR vs. Pergerakan Komoditas (Scatter Plot)', 'Pola sebaran titik harian antara nilai tukar Dolar dan pergerakan komoditas beserta garis tren linear.')" onkeydown="if ((event.key === 'Enter' || event.key === ' ') && !shouldSuppressChartModalClick('chart-scatter')) { event.preventDefault(); openChartModal('chart-scatter', 'Hubungan Kurs USD/IDR vs. Pergerakan Komoditas (Scatter Plot)', 'Pola sebaran titik harian antara nilai tukar Dolar dan pergerakan komoditas beserta garis tren linear.'); }" class="w-full h-72 cursor-zoom-in"></div>
   </div>
 
-<div id="tab-panel-dist" role="tabpanel" aria-labelledby="tab-btn-dist" class="hidden">
+  <div id="tab-panel-dist" role="tabpanel" aria-labelledby="tab-btn-dist" class="hidden">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
       <p class="text-xs font-semibold text-slate-600">Sebaran kuartil dan frekuensi perubahan persentase harga harian antar komoditas.</p>
       <div class="flex items-center gap-2 shrink-0">

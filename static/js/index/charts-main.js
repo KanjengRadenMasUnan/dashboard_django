@@ -1,18 +1,15 @@
 const chartsDataEl = document.getElementById("charts-data");
 const payload = JSON.parse(chartsDataEl ? chartsDataEl.textContent || "{}" : "{}");
 const heroModalSubtitle = "Sumbu kiri (biru) menampilkan skala Kurs USD/IDR, sumbu kanan (hitam) menampilkan skala harga/indeks komoditas, dan batang bawah menunjukkan volatilitas harian.";
-
 const okabeItoColors = ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00"];
 const markerSymbols = ["circle", "square", "diamond", "triangle-up", "cross"];
-
 const sharedFont = { family: "Plus Jakarta Sans, Inter, sans-serif", size: 12, color: "#1E293B" };
 const floatingTooltip = {
   bgcolor: "#FFFFFF",
   bordercolor: "#CBD5E1",
   font: { family: "Plus Jakarta Sans, sans-serif", size: 12, color: "#0F172A" }
 };
-const cfg = { responsive: true, displayModeBar: false, scrollZoom: true, doubleClick: false };
-
+const cfg = { responsive: true, displayModeBar: false, scrollZoom: false, doubleClick: false };
 function fmtPctIdNoNegZero(val, decimals) {
   const n = Number(val);
   if (!Number.isFinite(n)) return "";
@@ -23,12 +20,10 @@ function fmtPctIdNoNegZero(val, decimals) {
   const sign = n > 0 ? "+" : n < 0 ? "\u2212" : "";
   return sign + s + "%";
 }
-
 if (payload.dual_axis) {
   const totalPoints = payload.dual_axis.dates.length || 1;
   const secPeakPos = payload.dual_axis.peak_sec_idx > totalPoints * 0.82 ? "top left" : "top center";
   const kursPeakPos = payload.dual_axis.peak_kurs_idx > totalPoints * 0.82 ? "bottom left" : "top center";
-
   Plotly.newPlot("chart-overview-main", [
     {
       x: payload.dual_axis.dates,
@@ -36,15 +31,15 @@ if (payload.dual_axis) {
       name: payload.dual_axis.secondary_title,
       type: "scatter",
       mode: "lines",
-      line: { color: "#F8FAFC", width: 2.3, shape: "spline", smoothing: 0.7 },
+      line: { color: "#F8FAFC", width: 2.3, shape: "linear" },
       fill: "tozeroy",
       fillcolor: "rgba(248, 250, 252, 0.05)",
       customdata: payload.dual_axis.is_single_commodity
         ? payload.dual_axis.sec_return_pct.map((r, i) => [fmtPctIdNoNegZero(r), payload.dual_axis.harga_usd[i] || null])
         : payload.dual_axis.sec_return_pct.map((r) => [fmtPctIdNoNegZero(r), null]),
       hovertemplate: payload.dual_axis.is_single_commodity
-        ? "<b>Rp %{customdata[1]:,.0f}</b><br>Return: %{customdata[0]}<extra>" + payload.dual_axis.secondary_title + "</extra>"
-        : "<b>%{y:,.1f}</b><br>Return: %{customdata[0]}<extra>" + payload.dual_axis.secondary_title + "</extra>"
+        ? "<b>Rp %{y:,.0f}</b><br>Global: $%{customdata[1]:,.2f}<br>Return: %{customdata[0]}<extra>" + payload.dual_axis.secondary_title + "</extra>"
+        : "<b>Indeks: %{y:,.1f}</b><br>Return: %{customdata[0]}<extra>" + payload.dual_axis.secondary_title + "</extra>"
     },
     {
       x: payload.dual_axis.dates,
@@ -53,7 +48,7 @@ if (payload.dual_axis) {
       yaxis: "y2",
       type: "scatter",
       mode: "lines",
-      line: { color: "#38BDF8", width: 2.1, shape: "spline", smoothing: 0.7, dash: "6px,4px" },
+      line: { color: "#38BDF8", width: 2.1, shape: "linear", dash: "6px,4px" },
       customdata: payload.dual_axis.kurs_return_pct.map((r) => [fmtPctIdNoNegZero(r)]),
       hovertemplate: "<b>Rp %{y:,.2f}</b><br>Return Kurs: %{customdata[0]}<extra>Kurs USD/IDR</extra>"
     },
@@ -148,10 +143,14 @@ if (payload.dual_axis) {
       tickvals: payload.dual_axis.x_tickvals,
       ticktext: payload.dual_axis.x_ticktext,
       hoverformat: "%d/%m/%Y",
-      tickfont: { size: 11, color: "#CBD5E1" }
+      tickfont: { size: 11, color: "#CBD5E1" },
+      minallowed: payload.dual_axis.axis_start,
+      maxallowed: payload.dual_axis.axis_end
     },
     yaxis: {
       range: payload.dual_axis.secondary_range,
+      minallowed: payload.dual_axis.secondary_range ? payload.dual_axis.secondary_range[0] : undefined,
+      maxallowed: payload.dual_axis.secondary_range ? payload.dual_axis.secondary_range[1] : undefined,
       side: "right",
       gridcolor: "rgba(148, 163, 184, 0.08)",
       zeroline: false,
@@ -160,6 +159,8 @@ if (payload.dual_axis) {
     },
     yaxis2: {
       range: payload.dual_axis.kurs_range,
+      minallowed: payload.dual_axis.kurs_range ? payload.dual_axis.kurs_range[0] : undefined,
+      maxallowed: payload.dual_axis.kurs_range ? payload.dual_axis.kurs_range[1] : undefined,
       overlaying: "y",
       side: "left",
       showgrid: false,
@@ -170,6 +171,7 @@ if (payload.dual_axis) {
     },
     yaxis3: {
       range: payload.dual_axis.volatility_range,
+      fixedrange: true,
       overlaying: "y",
       side: "right",
       showgrid: false,
@@ -184,8 +186,8 @@ if (payload.dual_axis) {
       initialYRange: payload.dual_axis.secondary_range ? [payload.dual_axis.secondary_range[0], payload.dual_axis.secondary_range[1]] : null,
       initialY2Range: payload.dual_axis.kurs_range ? [payload.dual_axis.kurs_range[0], payload.dual_axis.kurs_range[1]] : null,
       dates: payload.dual_axis.dates,
-      seriesY: payload.dual_axis.secondary,
-      seriesY2: payload.dual_axis.kurs,
+      seriesYList: [{ dates: payload.dual_axis.dates, values: payload.dual_axis.secondary }],
+      seriesY2List: [{ dates: payload.dual_axis.dates, values: payload.dual_axis.kurs }],
       baseTickvals: payload.dual_axis.x_tickvals,
       baseTicktext: payload.dual_axis.x_ticktext
     });

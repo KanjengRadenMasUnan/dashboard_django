@@ -12,11 +12,16 @@ from .chart_yoy import _build_yoy_series
 from .cleaning import reanchor_norm_index
 from .core import fmt_id, fmt_id_signed
 from .kpis import _safe_pearson
-
-
-def _build_daily_norm_points(frame: pd.DataFrame, value_col: str) -> tuple[list[str], list[float], list[float]] | None:
+def _build_daily_norm_points(
+    frame: pd.DataFrame,
+    value_col: str,
+    agg_daily_mean: bool = False,
+) -> tuple[list[str], list[float], list[float]] | None:
     g = frame[["tanggal", value_col]].dropna(subset=[value_col]).sort_values("tanggal")
-    g = g.drop_duplicates(subset=["tanggal"], keep="last")
+    if agg_daily_mean:
+        g = g.groupby("tanggal", as_index=False)[value_col].mean().sort_values("tanggal")
+    else:
+        g = g.drop_duplicates(subset=["tanggal"], keep="last")
     if g.empty:
         return None
     base_val = float(g[value_col].iloc[0])
@@ -28,8 +33,6 @@ def _build_daily_norm_points(frame: pd.DataFrame, value_col: str) -> tuple[list[
     norm_vals = g["norm_val"].round(2).tolist()
     raw_vals = g[value_col].round(4).tolist()
     return dates, norm_vals, raw_vals
-
-
 def _correlation_strength_label(r: float) -> str:
     ar = abs(r)
     if ar < 0.15:
@@ -41,8 +44,6 @@ def _correlation_strength_label(r: float) -> str:
     if ar < 0.85:
         return "Kuat"
     return "Sangat kuat"
-
-
 def _compute_regression_stats(x_series: pd.Series, y_series: pd.Series) -> dict:
     aligned = (
         pd.DataFrame({"x": pd.to_numeric(x_series, errors="coerce"), "y": pd.to_numeric(y_series, errors="coerce")})
@@ -77,8 +78,6 @@ def _compute_regression_stats(x_series: pd.Series, y_series: pd.Series) -> dict:
         "x_line": [round(x_min, 4), round(x_max, 4)],
         "y_line": [round(float(slope * x_min + intercept), 4), round(float(slope * x_max + intercept), 4)],
     }
-
-
 def _compute_adaptive_nbins(values: list[float]) -> int:
     n = len(values)
     if n < 2:
@@ -99,12 +98,13 @@ def _compute_adaptive_nbins(values: list[float]) -> int:
                 fd_bins = int(round(span / width))
                 nbins = int(round((nbins + max(8, min(40, fd_bins))) / 2.0))
     return max(8, min(40, nbins))
-
-
 def _norm_series_entry(name: str, points: tuple, is_kurs: bool, trading_days: int = 0, raw_values: list | None = None) -> dict:
     dates, values, _raw_vals = points
     last_val = values[-1]
-    delta_pct = round(float(last_val) - 100.0, 2)
+    if _raw_vals and len(_raw_vals) >= 1 and float(_raw_vals[0]) > 0:
+        delta_pct = round(((float(_raw_vals[-1]) / float(_raw_vals[0])) - 1.0) * 100.0, 2)
+    else:
+        delta_pct = round(float(last_val) - 100.0, 2)
     peak_idx, low_idx = int(np.argmax(values)), int(np.argmin(values))
     peak_date, low_date = dates[peak_idx], dates[low_idx]
     out = {
@@ -118,13 +118,11 @@ def _norm_series_entry(name: str, points: tuple, is_kurs: bool, trading_days: in
     if raw_values is not None:
         out["raw_values"] = raw_values
     return out
-
-
 def _build_norm_series(work: pd.DataFrame, span_days: int) -> tuple[list, str]:
     granularity_label = "Harian"
     series = []
     kurs_days = int(work[["tanggal", "kurs_usd_idr"]].dropna(subset=["kurs_usd_idr"])["tanggal"].nunique())
-    kurs_points = _build_daily_norm_points(work, "kurs_usd_idr")
+    kurs_points = _build_daily_norm_points(work, "kurs_usd_idr", agg_daily_mean=True)
     if kurs_points is not None:
         series.append(_norm_series_entry("Kurs USD/IDR", kurs_points, True, trading_days=kurs_days, raw_values=kurs_points[2]))
     for kom, grp in work.groupby("komoditas"):
@@ -133,8 +131,6 @@ def _build_norm_series(work: pd.DataFrame, span_days: int) -> tuple[list, str]:
         if kom_points is not None:
             series.append(_norm_series_entry(f"{kom} (IDR)", kom_points, False, trading_days=kom_days, raw_values=kom_points[2]))
     return series, granularity_label
-
-
 def _build_norm_summary(norm_series: list, range_label: str) -> dict:
     if not norm_series:
         return {
@@ -165,8 +161,6 @@ def _build_norm_summary(norm_series: list, range_label: str) -> dict:
         "leader_name": l_name, "leader_delta_fmt": l_fmt, "laggard_name": g_name,
         "laggard_delta_fmt": g_fmt, "kurs_delta_fmt": kurs_fmt, "summary_text": text, "empty_reason": "",
     }
-
-
 def _build_chart_meta(work, axis_start, axis_end, range_key, kategori, komoditas, tahun, is_single_commodity, granularity_label) -> dict:
     rk = (range_key or "ALL").upper()
     range_label = _range_key_label(rk, tahun)
@@ -183,8 +177,6 @@ def _build_chart_meta(work, axis_start, axis_end, range_key, kategori, komoditas
         "data_min_date": data_min_dt.strftime("%Y-%m-%d"), "data_max_date": data_max_dt.strftime("%Y-%m-%d"),
         "data_min_date_fmt": _format_date_id(data_min_dt), "data_max_date_fmt": _format_date_id(data_max_dt),
     }
-
-
 def _build_dist_series(work: pd.DataFrame) -> tuple[list, dict]:
     series, total_obs, max_len, longest_vals = [], 0, 0, []
     most_name, most_std, has_enough = "", 0.0, False
@@ -246,8 +238,6 @@ def _build_dist_series(work: pd.DataFrame) -> tuple[list, dict]:
         "most_volatile_std_fmt": std_fmt, "summary_text": summary, "empty_reason": empty_reason,
     }
     return series, meta
-
-
 def _build_scatter_series(work: pd.DataFrame, max_points: int = 2500) -> list:
     series = []
     for kom, grp in work.groupby("komoditas"):
@@ -274,8 +264,6 @@ def _build_scatter_series(work: pd.DataFrame, max_points: int = 2500) -> list:
             "stats": stats,
         })
     return series
-
-
 def build_charts_payload(
     df: pd.DataFrame, filters_komoditas: str = "Semua", df_ref: pd.DataFrame | None = None,
     range_key: str = "ALL", axis_start_dt: pd.Timestamp | None = None, axis_end_dt: pd.Timestamp | None = None,

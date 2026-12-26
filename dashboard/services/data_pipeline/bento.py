@@ -1,8 +1,6 @@
 import numpy as np
 import pandas as pd
 from .core import fmt_id, fmt_id_signed, get_commodity_meta
-
-
 def _allocate_int_percentages(values: list[float], target_sum: int = 100) -> list[int]:
     total = float(sum(values))
     if not values or total <= 0:
@@ -18,8 +16,6 @@ def _allocate_int_percentages(values: list[float], target_sum: int = 100) -> lis
     for idx in order[:remainder]:
         floors[idx] += 1
     return floors
-
-
 def compute_bento_summary(df_all: pd.DataFrame, df_active: pd.DataFrame) -> dict:
     source_cards_df = df_all if (df_all is not None and not df_all.empty) else df_active
     if source_cards_df is None or source_cards_df.empty:
@@ -29,19 +25,16 @@ def compute_bento_summary(df_all: pd.DataFrame, df_active: pd.DataFrame) -> dict
             "allocation_ticks": [],
             "window_total_rows_fmt": "0",
         }
-
     preferred_order = [
         "Minyak Mentah WTI",
         "Emas",
         "Tembaga",
         "Minyak Nabati (Soybean Oil)",
     ]
-
     grouped = {kom: grp.sort_values("tanggal") for kom, grp in source_cards_df.groupby("komoditas")}
     ordered_names = [k for k in preferred_order if k in grouped] + [
         k for k in sorted(grouped.keys()) if k not in preferred_order
     ]
-
     commodity_cards = []
     for kom in ordered_names:
         grp = grouped[kom]
@@ -68,7 +61,6 @@ def compute_bento_summary(df_all: pd.DataFrame, df_active: pd.DataFrame) -> dict
                 "badge_text": meta["badge_text"],
             }
         )
-
     sector_palette = [
         {"dot_class": "bg-[#0072B2]", "bar_color": "#0072B2"},
         {"dot_class": "bg-[#D55E00]", "bar_color": "#D55E00"},
@@ -79,13 +71,10 @@ def compute_bento_summary(df_all: pd.DataFrame, df_active: pd.DataFrame) -> dict
     counts_list = [int(v) for v in sector_counts["count"].tolist()]
     total_obs = sum(counts_list) or 1
     total_ticks = 30
-
     pct_ints = _allocate_int_percentages(counts_list, target_sum=100)
     tick_counts = _allocate_int_percentages(counts_list, target_sum=total_ticks)
-
     sector_breakdown = []
     allocation_ticks = []
-
     for idx, (kat, row) in enumerate(sector_counts.iterrows()):
         style = sector_palette[idx % len(sector_palette)]
         cnt = int(row["count"])
@@ -102,7 +91,6 @@ def compute_bento_summary(df_all: pd.DataFrame, df_active: pd.DataFrame) -> dict
                 "bar_color": style["bar_color"],
             }
         )
-
     return {
         "commodity_cards": commodity_cards,
         "sector_breakdown": sector_breakdown,

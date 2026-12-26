@@ -25,8 +25,6 @@ COMMODITY_BULLISH_GROUPS = {
     "drought": ("drought", "droughts", "flood", "floods", "freeze", "crop loss"),
     "bullish": ("bullish", "safe haven", "drawdown", "inventory draw"),
 }
-
-
 COMMODITY_BEARISH_GROUPS = {
     "fall": ("fall", "falls", "falling", "fell", "fallen"),
     "drop": ("drop", "drops", "dropping", "dropped"),
@@ -55,8 +53,6 @@ COMMODITY_BEARISH_GROUPS = {
         "output hike", "output increase", "production increase", "supply boost",
     ),
 }
-
-
 FX_IDR_UP_GROUPS = {
     "strong_dollar": (
         "strong dollar", "stronger dollar", "firm dollar",
@@ -73,8 +69,6 @@ FX_IDR_UP_GROUPS = {
     ),
     "surge": ("surge", "surges", "surging", "surged", "rally", "rallies", "jump", "jumps", "higher"),
 }
-
-
 FX_IDR_DOWN_GROUPS = {
     "weak_dollar": (
         "weak dollar", "weaker dollar", "soft dollar",

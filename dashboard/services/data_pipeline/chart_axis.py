@@ -1,7 +1,5 @@
 import numpy as np
 import pandas as pd
-
-
 def _padded_range(series: pd.Series, pad_ratio: float = 0.12) -> list:
     vmin = float(series.min())
     vmax = float(series.max())
@@ -10,8 +8,6 @@ def _padded_range(series: pd.Series, pad_ratio: float = 0.12) -> list:
         return [round(vmin - delta, 2), round(vmax + delta, 2)]
     pad = (vmax - vmin) * pad_ratio
     return [round(vmin - pad, 2), round(vmax + pad, 2)]
-
-
 def _clip_resampled_dates(resampled: pd.DataFrame, max_dt: pd.Timestamp) -> pd.DataFrame:
     if resampled.empty:
         return resampled
@@ -20,8 +16,6 @@ def _clip_resampled_dates(resampled: pd.DataFrame, max_dt: pd.Timestamp) -> pd.D
     out.index = out.index.where(out.index <= max_dt, max_dt)
     out.index.name = idx_name
     return out[~out.index.duplicated(keep="last")]
-
-
 def _build_normalized_series_points(
     frame: pd.DataFrame,
     value_col: str,
@@ -34,12 +28,10 @@ def _build_normalized_series_points(
     base_val = float(g[value_col].iloc[0])
     if base_val <= 0:
         return None
-
     first_date = g["tanggal"].iloc[0]
     series_max_dt = g["tanggal"].max()
     g = g.copy()
     g["norm_val"] = (g[value_col] / base_val) * 100.0
-
     if resample_rule:
         resampled = _clip_resampled_dates(
             g.set_index("tanggal")[["norm_val"]].resample(resample_rule).last().dropna(),
@@ -55,13 +47,10 @@ def _build_normalized_series_points(
             out = resampled
     else:
         out = g[["tanggal", "norm_val"]]
-
     return (
         out["tanggal"].dt.strftime("%Y-%m-%d").tolist(),
         out["norm_val"].round(2).tolist(),
     )
-
-
 _MONTH_NAMES_ID = {
     1: "Jan",
     2: "Feb",
@@ -76,7 +65,6 @@ _MONTH_NAMES_ID = {
     11: "Nov",
     12: "Des",
 }
-
 _RANGE_LABELS = {
     "1M": "1 Bulan",
     "3M": "3 Bulan",
@@ -87,12 +75,8 @@ _RANGE_LABELS = {
     "YEAR": "Tahun Tertentu",
     "CUSTOM": "Rentang Kustom",
 }
-
-
 def _format_date_id(dt: pd.Timestamp) -> str:
     return f"{dt.day:02d} {_MONTH_NAMES_ID[dt.month]} {dt.year}"
-
-
 def _format_period_range_id(start_dt: pd.Timestamp, end_dt: pd.Timestamp) -> str:
     start_norm = pd.to_datetime(start_dt).normalize()
     end_norm = pd.to_datetime(end_dt).normalize()
@@ -101,8 +85,6 @@ def _format_period_range_id(start_dt: pd.Timestamp, end_dt: pd.Timestamp) -> str
     if start_norm == end_norm:
         return _format_date_id(start_norm)
     return f"{_format_date_id(start_norm)} – {_format_date_id(end_norm)}"
-
-
 def _format_month_range_id(start_dt: pd.Timestamp, end_dt: pd.Timestamp) -> str:
     start_norm = pd.to_datetime(start_dt).normalize()
     end_norm = pd.to_datetime(end_dt).normalize()
@@ -116,15 +98,11 @@ def _format_month_range_id(start_dt: pd.Timestamp, end_dt: pd.Timestamp) -> str:
         f"{_MONTH_NAMES_ID[start_norm.month]} {start_norm.year}"
         f"–{_MONTH_NAMES_ID[end_norm.month]} {end_norm.year}"
     )
-
-
 def _range_key_label(range_key: str, tahun: str | None = None) -> str:
     rk = (range_key or "").upper()
     if rk == "YEAR" and tahun not in (None, "", "Semua"):
         return f"Tahun {tahun}"
     return _RANGE_LABELS.get(rk, "Rentang Kustom")
-
-
 def _is_partial_year(
     year: int,
     max_dt: pd.Timestamp,
@@ -136,8 +114,6 @@ def _is_partial_year(
         else pd.to_datetime(max_dt).normalize()
     )
     return bool(ref_dt.year == int(year) and (ref_dt.month < 12 or ref_dt.day < 31))
-
-
 def _should_use_calendar_yoy(
     start_dt: pd.Timestamp,
     end_dt: pd.Timestamp,
@@ -159,8 +135,6 @@ def _should_use_calendar_yoy(
             return True
         return False
     return False
-
-
 def _build_date_axis_ticks(
     start_dt: pd.Timestamp,
     end_dt: pd.Timestamp,
@@ -170,11 +144,9 @@ def _build_date_axis_ticks(
     end_norm = pd.to_datetime(end_dt).normalize()
     if start_norm > end_norm:
         start_norm, end_norm = end_norm, start_norm
-
     span_days = int((end_norm - start_norm).days)
     if span_days <= 0:
         return [start_norm.strftime("%Y-%m-%d")], [_format_date_id(start_norm)]
-
     if span_days > 1400:
         min_gap_days = max(1, int(span_days * 0.08))
         inner_dates = []
@@ -197,20 +169,15 @@ def _build_date_axis_ticks(
                 candidates.append(dt)
         if candidates[-1] != end_norm:
             candidates[-1] = end_norm
-
     tickvals = [dt.strftime("%Y-%m-%d") for dt in candidates]
     ticktext = [_format_date_id(dt) for dt in candidates]
     return tickvals, ticktext
-
-
 def _resolve_axis_bounds(work, axis_start_dt, axis_end_dt):
     start = work["tanggal"].min() if axis_start_dt is None else pd.to_datetime(axis_start_dt).normalize()
     end = work["tanggal"].max() if axis_end_dt is None else pd.to_datetime(axis_end_dt).normalize()
     if start > end:
         start, end = end, start
     return start, end
-
-
 def _build_axis_info(start: pd.Timestamp, end: pd.Timestamp) -> dict:
     tickvals, ticktext = _build_date_axis_ticks(start, end)
     if start == end:

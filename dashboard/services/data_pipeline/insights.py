@@ -1,32 +1,27 @@
 import pandas as pd
+from .cleaning import enrich_dataframe
 from .core import fmt_id, fmt_id_signed
 from .kpis import _compute_correlation_summary
-
-
 def compute_insights(df: pd.DataFrame) -> list:
     if df is None or df.empty:
         return []
-
+    df = enrich_dataframe(df)
     findings = []
-
     corr = _compute_correlation_summary(df)
     corr_usd = corr["r_level_usd"]
     corr_idr = corr["r_level_idr"]
     corr_ret_usd = corr["r_return_usd"]
     corr_ret_idr = corr["r_return_idr"]
-
     if abs(corr_usd) < 0.05:
         arah_usd = "sangat lemah atau cenderung netral"
     elif corr_usd < 0:
         arah_usd = "negatif"
     else:
         arah_usd = "positif"
-
     if corr["is_multi"]:
         cakupan_desc = "indeks gabungan (Base=100) lintas komoditas"
     else:
         cakupan_desc = f"harga {df['komoditas'].iloc[0]}"
-
     findings.append(
         {
             "judul": "1. Hubungan Nilai Tukar USD/IDR dengan Harga Global (USD) dan Konversi Rupiah (IDR)",
@@ -44,7 +39,6 @@ def compute_insights(df: pd.DataFrame) -> list:
             ),
         }
     )
-
     perf_list = []
     for kom, grp in df.groupby("komoditas"):
         grp_s = grp.sort_values("tanggal")
@@ -56,7 +50,6 @@ def compute_insights(df: pd.DataFrame) -> list:
         pct_idr = ((float(grp_s["harga_idr"].iloc[-1]) - first_idr) / first_idr) * 100.0
         gap_pct = pct_idr - pct_usd
         perf_list.append((kom, pct_usd, pct_idr, gap_pct))
-
     if perf_list:
         perf_list.sort(key=lambda x: abs(x[3]), reverse=True)
         top_kom, top_usd, top_idr, selisih_konversi = perf_list[0]
@@ -68,12 +61,10 @@ def compute_insights(df: pd.DataFrame) -> list:
             arah_kurs = "penguatan kurs USD/IDR (termasuk efek interaksi perkalian dengan return global USD)"
         else:
             arah_kurs = "pergerakan kurs USD/IDR yang relatif stabil"
-
         if len(perf_list) > 1:
             judul_efek = f"2. Selisih Konversi Rupiah Terbesar Terlihat pada Komoditas {top_kom}"
         else:
             judul_efek = f"2. Dampak Konversi Rupiah pada Komoditas {top_kom}"
-
         findings.append(
             {
                 "judul": judul_efek,
@@ -89,7 +80,6 @@ def compute_insights(df: pd.DataFrame) -> list:
                 ),
             }
         )
-
     vol_df = (
         df.groupby("komoditas")["daily_return_komoditas_pct"]
         .std()
@@ -98,7 +88,6 @@ def compute_insights(df: pd.DataFrame) -> list:
     )
     most_vol_kom = vol_df.index[0]
     most_vol_std = float(vol_df.iloc[0])
-
     if len(vol_df) > 1:
         least_vol_kom = vol_df.index[-1]
         least_vol_std = float(vol_df.iloc[-1])
@@ -115,7 +104,6 @@ def compute_insights(df: pd.DataFrame) -> list:
             f"perbandingan lintas komoditas. Standar deviasi return harian {most_vol_kom} tercatat sebesar "
             f"{fmt_id(most_vol_std, 2)}% per hari."
         )
-
     findings.append(
         {
             "judul": vol_judul,
@@ -127,7 +115,6 @@ def compute_insights(df: pd.DataFrame) -> list:
             ),
         }
     )
-
     kurs_daily = (
         df.groupby("tanggal", as_index=False)["kurs_usd_idr"]
         .mean()
@@ -139,7 +126,6 @@ def compute_insights(df: pd.DataFrame) -> list:
     peak_kurs_val = float(yearly_kurs.max())
     low_year = int(yearly_kurs.idxmin())
     low_kurs_val = float(yearly_kurs.min())
-
     if len(yearly_kurs) > 1:
         kurs_judul = "4. Pergeseran Rata-rata Tahunan Kurs USD/IDR Berhubungan dengan Biaya Lintas Sektor"
         if round(peak_kurs_val, 2) != round(low_kurs_val, 2):
@@ -166,7 +152,6 @@ def compute_insights(df: pd.DataFrame) -> list:
             f"Data pada filter aktif hanya mencakup tahun {single_year} dengan rata-rata kurs USD/IDR "
             f"sebesar Rp {fmt_id(single_val, 2)}, sehingga belum tersedia perbandingan pergeseran antar tahun."
         )
-
     findings.append(
         {
             "judul": kurs_judul,
@@ -178,5 +163,4 @@ def compute_insights(df: pd.DataFrame) -> list:
             ),
         }
     )
-
     return findings

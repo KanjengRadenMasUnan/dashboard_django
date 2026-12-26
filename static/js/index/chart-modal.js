@@ -4,18 +4,14 @@ function openChartModal(chartId, title, subtitle) {
   const modalEl = document.getElementById("chart-fullscreen-modal");
   const canvasEl = document.getElementById("fullscreen-chart-canvas");
   if (!sourceEl || !Array.isArray(sourceEl.data) || sourceEl.data.length === 0 || !modalEl || !canvasEl) return;
-
   document.getElementById("fullscreen-chart-title").textContent = title || "Detail Grafik";
   if (subtitle) {
     document.getElementById("fullscreen-chart-subtitle").textContent = subtitle;
   }
-
   modalEl.classList.remove("hidden");
   document.body.classList.add("overflow-hidden");
-
   const clonedData = JSON.parse(JSON.stringify(sourceEl.data));
   const clonedLayout = JSON.parse(JSON.stringify(sourceEl.layout || {}));
-
   delete clonedLayout.width;
   delete clonedLayout.height;
   clonedLayout.autosize = true;
@@ -23,7 +19,6 @@ function openChartModal(chartId, title, subtitle) {
   clonedLayout.dragmode = (chartId === "chart-overview-main" || chartId === "chart-normalized" || chartId === "chart-scatter") ? "pan" : false;
   clonedLayout.paper_bgcolor = "#FFFFFF";
   clonedLayout.plot_bgcolor = "#FFFFFF";
-
   if (chartId === "chart-overview-main") {
     if (clonedData[0] && clonedData[0].line) {
       clonedData[0].line.color = "#0F172A";
@@ -87,14 +82,42 @@ function openChartModal(chartId, title, subtitle) {
       return next;
     });
   }
-
+  const zoomableModal = chartId === "chart-overview-main" || chartId === "chart-normalized" || chartId === "chart-scatter";
+  const sourceZoomState = zoomableModal && typeof chartZoomState !== "undefined" ? chartZoomState.get(chartId) : null;
+  const isDateModal = chartId === "chart-overview-main" || chartId === "chart-normalized";
+  const modalXRange = sourceZoomState && sourceZoomState.xBounds
+    ? [formatAxisBound(sourceZoomState.xBounds[0], isDateModal), formatAxisBound(sourceZoomState.xBounds[1], isDateModal)]
+    : (clonedLayout.xaxis && clonedLayout.xaxis.range ? clonedLayout.xaxis.range : null);
+  const modalYRange = sourceZoomState && sourceZoomState.yBounds
+    ? [sourceZoomState.yBounds[0], sourceZoomState.yBounds[1]]
+    : (clonedLayout.yaxis && clonedLayout.yaxis.range ? clonedLayout.yaxis.range : null);
+  const modalY2Range = sourceZoomState && sourceZoomState.y2Bounds
+    ? [sourceZoomState.y2Bounds[0], sourceZoomState.y2Bounds[1]]
+    : (clonedLayout.yaxis2 && clonedLayout.yaxis2.range ? clonedLayout.yaxis2.range : null);
   if (clonedLayout.xaxis) {
-    clonedLayout.xaxis.fixedrange = (chartId === "chart-overview-main" || chartId === "chart-normalized" || chartId === "chart-scatter") ? false : true;
+    clonedLayout.xaxis.fixedrange = !zoomableModal;
+    if (zoomableModal && modalXRange) {
+      clonedLayout.xaxis.range = modalXRange;
+      clonedLayout.xaxis.autorange = false;
+      clonedLayout.xaxis.minallowed = modalXRange[0];
+      clonedLayout.xaxis.maxallowed = modalXRange[1];
+      if (isDateModal && sourceZoomState && sourceZoomState.baseTickvals.length > 0) {
+        clonedLayout.xaxis.tickmode = "array";
+        clonedLayout.xaxis.tickvals = sourceZoomState.baseTickvals.slice();
+        clonedLayout.xaxis.ticktext = sourceZoomState.baseTicktext.slice();
+      }
+    }
     clonedLayout.xaxis.tickfont = { size: 12, color: "#1E293B" };
     clonedLayout.xaxis.gridcolor = "#E2E8F0";
   }
   if (clonedLayout.yaxis) {
-    clonedLayout.yaxis.fixedrange = (chartId === "chart-overview-main" || chartId === "chart-normalized" || chartId === "chart-scatter") ? false : true;
+    clonedLayout.yaxis.fixedrange = !zoomableModal;
+    if (zoomableModal && modalYRange) {
+      clonedLayout.yaxis.range = modalYRange;
+      clonedLayout.yaxis.autorange = false;
+      clonedLayout.yaxis.minallowed = modalYRange[0];
+      clonedLayout.yaxis.maxallowed = modalYRange[1];
+    }
     clonedLayout.yaxis.tickfont = {
       size: 12,
       color: chartId === "chart-overview-main" ? "#0F172A" : "#1E293B"
@@ -102,11 +125,19 @@ function openChartModal(chartId, title, subtitle) {
     clonedLayout.yaxis.gridcolor = "#E2E8F0";
   }
   if (clonedLayout.yaxis2) {
-    clonedLayout.yaxis2.fixedrange = (chartId === "chart-overview-main" || chartId === "chart-normalized" || chartId === "chart-scatter") ? false : true;
+    clonedLayout.yaxis2.fixedrange = !zoomableModal;
+    if (zoomableModal && modalY2Range) {
+      clonedLayout.yaxis2.range = modalY2Range;
+      clonedLayout.yaxis2.autorange = false;
+      clonedLayout.yaxis2.minallowed = modalY2Range[0];
+      clonedLayout.yaxis2.maxallowed = modalY2Range[1];
+    }
     clonedLayout.yaxis2.showticklabels = true;
     clonedLayout.yaxis2.tickfont = { size: 12, color: "#0369A1" };
   }
-
+  if (clonedLayout.yaxis3) {
+    clonedLayout.yaxis3.fixedrange = true;
+  }
   const marginMap = {
     "chart-overview-main": { t: 36, r: 88, b: 72, l: 76 },
     "chart-normalized": { t: 36, r: 132, b: 84, l: 72 },
@@ -116,7 +147,6 @@ function openChartModal(chartId, title, subtitle) {
     "chart-histogram": { t: 36, r: 48, b: 84, l: 72 }
   };
   const legendY = (chartId === "chart-scatter" || chartId === "chart-histogram") ? -0.2 : -0.15;
-
   clonedLayout.font = { family: "Plus Jakarta Sans, Inter, sans-serif", size: 13, color: "#0F172A" };
   clonedLayout.margin = marginMap[chartId] || {
     t: 36,
@@ -131,42 +161,56 @@ function openChartModal(chartId, title, subtitle) {
     itemclick: "toggle",
     itemdoubleclick: "toggleothers"
   };
-
+  if (typeof detachChartZoom === "function") {
+    detachChartZoom("fullscreen-chart-canvas");
+  }
   Plotly.purge(canvasEl);
-  const zoomableModal = chartId === "chart-overview-main" || chartId === "chart-normalized" || chartId === "chart-scatter";
   Plotly.newPlot(canvasEl, clonedData, clonedLayout, {
     responsive: true,
     displayModeBar: false,
-    scrollZoom: zoomableModal,
+    scrollZoom: false,
     doubleClick: zoomableModal ? false : undefined
   }).then(() => {
     if (zoomableModal) {
+      const modalSeriesYList = sourceZoomState
+        ? sourceZoomState.seriesYList.map((s) => ({
+          dates: s.datesMs.map(formatPlotlyDate),
+          values: s.values
+        }))
+        : [];
+      const modalSeriesY2List = sourceZoomState
+        ? sourceZoomState.seriesY2List.map((s) => ({
+          dates: s.datesMs.map(formatPlotlyDate),
+          values: s.values
+        }))
+        : [];
       attachScrollZoom("fullscreen-chart-canvas", {
-        isDateAxis: chartId === "chart-overview-main" || chartId === "chart-normalized",
+        isDateAxis: isDateModal,
         isDualAxis: chartId === "chart-overview-main",
-        initialXRange: clonedLayout.xaxis && clonedLayout.xaxis.range ? clonedLayout.xaxis.range : null,
-        initialYRange: clonedLayout.yaxis && clonedLayout.yaxis.range ? clonedLayout.yaxis.range : null,
-        initialY2Range: clonedLayout.yaxis2 && clonedLayout.yaxis2.range ? clonedLayout.yaxis2.range : null,
-        dates: [],
-        seriesY: [],
-        seriesY2: [],
-        baseTickvals: clonedLayout.xaxis && clonedLayout.xaxis.tickvals ? clonedLayout.xaxis.tickvals : [],
-        baseTicktext: clonedLayout.xaxis && clonedLayout.xaxis.ticktext ? clonedLayout.xaxis.ticktext : []
+        initialXRange: modalXRange,
+        initialYRange: modalYRange,
+        initialY2Range: modalY2Range,
+        dates: sourceZoomState ? sourceZoomState.dates : [],
+        seriesYList: modalSeriesYList,
+        seriesY2List: modalSeriesY2List,
+        baseTickvals: sourceZoomState ? sourceZoomState.baseTickvals : (clonedLayout.xaxis && clonedLayout.xaxis.tickvals ? clonedLayout.xaxis.tickvals : []),
+        baseTicktext: sourceZoomState ? sourceZoomState.baseTicktext : (clonedLayout.xaxis && clonedLayout.xaxis.ticktext ? clonedLayout.xaxis.ticktext : [])
       });
     }
   });
 }
-
 function closeChartModal() {
   const modalEl = document.getElementById("chart-fullscreen-modal");
   const canvasEl = document.getElementById("fullscreen-chart-canvas");
   const resetBtn = document.getElementById("btn-reset-zoom-modal");
+  if (typeof detachChartZoom === "function") {
+    detachChartZoom("fullscreen-chart-canvas");
+  }
   if (modalEl) modalEl.classList.add("hidden");
   document.body.classList.remove("overflow-hidden");
   if (canvasEl) Plotly.purge(canvasEl);
   if (resetBtn) resetBtn.classList.add("hidden");
 }
-
 document.addEventListener("keydown", function (e) {
   if (e.key === "Escape") {
     closeChartModal();
@@ -176,7 +220,6 @@ document.addEventListener("keydown", function (e) {
     }
   }
 });
-
 window.addEventListener("resize", function () {
   const modalEl = document.getElementById("chart-fullscreen-modal");
   const canvasEl = document.getElementById("fullscreen-chart-canvas");

@@ -1,9 +1,5 @@
 import numpy as np
-
-
 REQUIRED_COLUMNS = ["tanggal", "kategori", "komoditas", "kurs_usd_idr", "harga_usd"]
-
-
 COMMODITY_META = {
     "Minyak Mentah WTI": {
         "ticker": "CL=F",
@@ -38,8 +34,12 @@ COMMODITY_META = {
         "accent": "#009E73",
     },
 }
-
-
+LEGACY_KATEGORI = {
+    ("Logam", "Emas"): "Logam Mulia",
+    ("Logam", "Tembaga"): "Logam Industri",
+}
+def normalize_kategori(kategori: str, komoditas: str) -> str:
+    return LEGACY_KATEGORI.get((str(kategori).strip(), str(komoditas).strip()), kategori)
 def get_commodity_meta(nama: str) -> dict:
     return COMMODITY_META.get(
         nama,
@@ -52,16 +52,12 @@ def get_commodity_meta(nama: str) -> dict:
             "accent": "#0072B2",
         },
     )
-
-
 def fmt_id(value: float, decimals: int = 2) -> str:
     val = float(value)
     if not np.isfinite(val) or round(val, decimals) == 0:
         val = 0.0
     formatted = f"{val:,.{decimals}f}"
     return formatted.replace(",", "X").replace(".", ",").replace("X", ".")
-
-
 def fmt_id_signed(value: float, decimals: int = 2) -> str:
     val = float(value)
     if not np.isfinite(val) or round(val, decimals) == 0:

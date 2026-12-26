@@ -4,8 +4,6 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
 from django.utils import timezone as dj_timezone
 from .common import _get_filtered_dataframe
-
-
 @login_required
 def eda_view(request):
     df, _, filter_ctx = _get_filtered_dataframe(request, include_window=False)
@@ -16,8 +14,6 @@ def eda_view(request):
         "eda": eda_data,
     }
     return render(request, "dashboard/eda.html", context)
-
-
 @login_required
 def insight_view(request):
     df, _, filter_ctx = _get_filtered_dataframe(request, include_window=False)
@@ -28,8 +24,6 @@ def insight_view(request):
         "insights": insights,
     }
     return render(request, "dashboard/insight.html", context)
-
-
 @login_required
 def about_view(request):
     total_records = KomoditasKurs.objects.filter(tanggal__lte=dj_timezone.localdate()).count()
